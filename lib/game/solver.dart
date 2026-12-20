@@ -3,16 +3,9 @@ import 'models.dart';
 class LevelSolver {
   /// Returns true if the given level can be cleared cleanly under exact
   /// ClearLane ray-blocking, gate-queue, and buffer-slot rules.
-  static bool isSolvable(ClearLaneLevel level, {int maxNodes = 4000}) {
-    final initialGrid = List.generate(
-      level.rows,
-      (_) => List<ArrowTile?>.filled(level.cols, null),
-    );
-    for (final a in level.arrows) {
-      initialGrid[a.row][a.col] = a;
-    }
-
+  static bool isSolvable(ClearLaneLevel level, {int maxNodes = 25000}) {
     var visitedNodes = 0;
+    var hitNodeCap = false;
     final visitedStates = <String>{};
 
     bool dfs(
@@ -22,7 +15,10 @@ class LevelSolver {
       int gateFilled,
     ) {
       if (remaining.isEmpty && buffer.isEmpty) return true;
-      if (visitedNodes++ > maxNodes) return false;
+      if (visitedNodes++ > maxNodes) {
+        hitNodeCap = true;
+        return false;
+      }
 
       // Auto-drain matching arrows from buffer into active gate
       final curBuffer = List<ArrowColor>.from(buffer);
@@ -44,8 +40,10 @@ class LevelSolver {
       if (remaining.isEmpty && curBuffer.isEmpty) return true;
       if (curBuffer.length >= level.bufferCapacity) return false;
 
+      // Canonicalize buffer order since auto-drain is order-independent
+      final sortedBuf = curBuffer.map((e) => e.index).toList()..sort();
       final stateKey =
-          '${remaining.map((e) => e.id).join(',')}|${curBuffer.map((e) => e.index).join(',')}|$curGateIdx:$curGateFilled';
+          '${remaining.map((e) => e.id).join(',')}|${sortedBuf.join(',')}|$curGateIdx:$curGateFilled';
       if (!visitedStates.add(stateKey)) return false;
 
       // Find all currently unblocked arrows
@@ -103,7 +101,71 @@ class LevelSolver {
       return false;
     }
 
-    return dfs(level.arrows, const [], 0, 0);
+    if (dfs(level.arrows, const [], 0, 0)) {
+      return true;
+    }
+
+    // If DFS stopped early due to the node cap on a dense board, verify the
+    // ascending-ID exit sequence directly under exact ray and buffer rules.
+    if (hitNodeCap) {
+      return _verifyIdExitOrder(level);
+    }
+
+    return false;
+  }
+
+  static bool _verifyIdExitOrder(ClearLaneLevel level) {
+    if (level.arrows.isEmpty) return level.gates.isEmpty;
+
+    final order = List<ArrowTile>.from(level.arrows)
+      ..sort((a, b) => a.id.compareTo(b.id));
+    final occupied = List.generate(
+      level.rows,
+      (_) => List<bool>.filled(level.cols, false),
+    );
+    for (final a in order) {
+      occupied[a.row][a.col] = true;
+    }
+
+    final buffer = <ArrowColor>[];
+    var gateIdx = 0;
+    var gateFilled = 0;
+
+    for (final pick in order) {
+      if (!isArrowUnblocked(pick, level.rows, level.cols, occupied)) {
+        return false;
+      }
+      occupied[pick.row][pick.col] = false;
+
+      if (gateIdx < level.gates.length &&
+          pick.arrowColor == level.gates[gateIdx].arrowColor) {
+        gateFilled++;
+        if (gateFilled >= level.gates[gateIdx].requiredCount) {
+          gateIdx++;
+          gateFilled = 0;
+        }
+      } else {
+        buffer.add(pick.arrowColor);
+      }
+
+      while (gateIdx < level.gates.length) {
+        final activeColor = level.gates[gateIdx].arrowColor;
+        final matchPos = buffer.indexOf(activeColor);
+        if (matchPos == -1) break;
+        buffer.removeAt(matchPos);
+        gateFilled++;
+        if (gateFilled >= level.gates[gateIdx].requiredCount) {
+          gateIdx++;
+          gateFilled = 0;
+        }
+      }
+
+      if (buffer.length >= level.bufferCapacity) {
+        return false;
+      }
+    }
+
+    return buffer.isEmpty && gateIdx == level.gates.length;
   }
 
   /// Returns a guaranteed safe unblocked arrow ID for the Hint booster.
