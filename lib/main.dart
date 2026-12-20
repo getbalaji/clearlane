@@ -52,13 +52,13 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
         useMaterial3: true,
         colorSchemeSeed: const Color(0xFF1982C4),
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF6F8FC),
+        scaffoldBackgroundColor: const Color(0xFFF3F6FB),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
         colorSchemeSeed: const Color(0xFF2EC4B6),
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF10131A),
+        scaffoldBackgroundColor: const Color(0xFF0E1118),
       ),
       home: ClearLaneScreen(
         isDarkMode: _darkMode,
@@ -100,11 +100,11 @@ class ClearLaneScreen extends StatefulWidget {
 
 class _ClearLaneScreenState extends State<ClearLaneScreen> {
   final AdPolicy _adPolicy = AdPolicy();
-
   int _stageNumber = 1;
   bool _isDailyMode = false;
   bool _hapticsEnabled = true;
   int _bufferCapacity = 5;
+  bool _levelEnded = false;
 
   late ClearLaneLevel _level;
   late ClearLaneGame _game;
@@ -157,7 +157,6 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
     final nextLevel = daily
         ? LevelGenerator.generateDaily(DateTime.now().toUtc())
         : LevelGenerator.generateStage(stage);
-
     setState(() {
       _isDailyMode = daily;
       _bufferCapacity = nextLevel.bufferCapacity;
@@ -167,6 +166,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
       _buffer = [];
       _combo = 0;
       _movesMade = 0;
+      _levelEnded = false;
       _undoStack.clear();
     });
     _game.loadLevel(nextLevel, darkMode: widget.isDarkMode);
@@ -179,7 +179,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
   }
 
   void _onArrowCleared(ArrowTile arrow) {
-    // Save snapshot BEFORE applying move (including the arrow that just exited)
+    if (_levelEnded) return;
+
     final prevArrows = [arrow, ..._game.activeArrows];
     _undoStack.add(
       _MoveSnapshot(
@@ -210,11 +211,21 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
       _drainMatchingBuffer();
     });
 
-    // Check Win / Soft Fail
+    if (_combo >= 2) {
+      _game.triggerComboPopup(_combo, arrow);
+    }
+
     if (_game.activeArrows.isEmpty && _buffer.isEmpty) {
-      _handleWin();
+      _levelEnded = true;
+      _game.triggerWinCelebration();
+      Future.delayed(const Duration(milliseconds: 480), () {
+        if (mounted) _handleWin();
+      });
     } else if (_buffer.length >= _bufferCapacity) {
-      _handleSoftFail();
+      _levelEnded = true;
+      Future.delayed(const Duration(milliseconds: 340), () {
+        if (mounted) _handleSoftFail();
+      });
     }
   }
 
@@ -242,6 +253,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
     final snap = _undoStack.removeLast();
     if (_hapticsEnabled) HapticFeedback.selectionClick();
     setState(() {
+      _levelEnded = false;
       _buffer = snap.buffer;
       _gates = snap.gates;
       _activeGateIndex = snap.activeGateIndex;
@@ -268,7 +280,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
   void _handleAddSlot() {
     if (_bufferCapacity >= 6) return;
     if (_hapticsEnabled) HapticFeedback.mediumImpact();
-    setState(() => _bufferCapacity++);
+    setState(() {
+      _levelEnded = false;
+      _bufferCapacity++;
+    });
   }
 
   void _handleWin() {
@@ -281,7 +296,6 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
       _saveStage(_stageNumber);
     }
 
-    // Hook point for Milestone 4 AdMob interstitial (enforces Level 1-5 ad-free ramp)
     final shouldShowInterstitial = _adPolicy.canShowInterstitialBetweenLevels(
       completedLevel: completed,
       isAdFreeOrVip: false,
@@ -297,7 +311,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
             'Play ClearLane: Arrow Jam Puzzle'
         : null;
 
-    showDialog<void>(
+    showDialog(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
@@ -344,7 +358,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
   }
 
   void _handleSoftFail() {
-    showDialog<void>(
+    showDialog(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
@@ -395,8 +409,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
                             ? 'Daily ${_level.dailyLabel}'
                             : 'Stage $_stageNumber',
                         style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                       if (_level.difficulty == LevelDifficulty.hard)
@@ -404,7 +418,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
                           'HARD STAGE',
                           style: TextStyle(
                             fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             color: Color(0xFFFF595E),
                           ),
                         )
@@ -413,7 +427,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
                           'FLOW RELIEF',
                           style: TextStyle(
                             fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             color: Color(0xFF2EC4B6),
                           ),
                         ),
@@ -424,17 +438,21 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
-                        vertical: 4,
+                        vertical: 5,
                       ),
-                      margin: const EdgeInsets.only(right: 8),
+                      margin: const EdgeInsets.only(right: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFCA3A).withOpacity(0.22),
+                        color: const Color(0xFFFFCA3A).withAlpha(50),
                         borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFFFFCA3A).withAlpha(140),
+                        ),
                       ),
                       child: Text(
                         'x$_combo FLOW',
                         style: const TextStyle(
-                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
                           color: Color(0xFFFFCA3A),
                         ),
                       ),
@@ -444,7 +462,9 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
                     onPressed: () =>
                         _startLevel(stage: _stageNumber, daily: !_isDailyMode),
                     icon: Icon(
-                      _isDailyMode ? Icons.grid_view_rounded : Icons.calendar_today_rounded,
+                      _isDailyMode
+                          ? Icons.grid_view_rounded
+                          : Icons.calendar_today_rounded,
                     ),
                   ),
                   IconButton(
@@ -496,34 +516,64 @@ class _ClearLaneScreenState extends State<ClearLaneScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: widget.isDarkMode
-                    ? const Color(0xFF1A1D26)
-                    : const Color(0xFFE9EEF5),
-                borderRadius: BorderRadius.circular(16),
+                    ? const Color(0xFF171B26)
+                    : const Color(0xFFE6ECF5),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: dangerBuffer
                       ? const Color(0xFFFF595E)
-                      : Colors.transparent,
-                  width: 2,
+                      : Colors.white.withAlpha(widget.isDarkMode ? 20 : 140),
+                  width: dangerBuffer ? 2.2 : 1.2,
                 ),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: List.generate(_bufferCapacity, (index) {
                   final hasItem = index < _buffer.length;
-                  return Container(
-                    width: 44,
-                    height: 44,
+                  final slotColor = hasItem ? _buffer[index].color : null;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 46,
+                    height: 46,
                     decoration: BoxDecoration(
+                      gradient: hasItem
+                          ? LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                HSLColor.fromColor(slotColor!)
+                                    .withLightness(
+                                      (HSLColor.fromColor(slotColor).lightness +
+                                              0.12)
+                                          .clamp(0.0, 1.0),
+                                    )
+                                    .toColor(),
+                                slotColor,
+                              ],
+                            )
+                          : null,
                       color: hasItem
-                          ? _buffer[index].color
+                          ? null
                           : (widget.isDarkMode
-                              ? const Color(0xFF262B3A)
-                              : const Color(0xFFD5DCE8)),
-                      borderRadius: BorderRadius.circular(10),
+                              ? const Color(0xFF232838)
+                              : const Color(0xFFD2DCEB)),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: hasItem
+                          ? [
+                              BoxShadow(
+                                color: Colors.black.withAlpha(65),
+                                offset: const Offset(0, 3),
+                                blurRadius: 4,
+                              ),
+                            ]
+                          : null,
                     ),
                     child: hasItem
-                        ? const Icon(Icons.arrow_upward_rounded,
-                            color: Colors.white, size: 22)
+                        ? const Icon(
+                            Icons.arrow_upward_rounded,
+                            color: Colors.white,
+                            size: 24,
+                          )
                         : null,
                   );
                 }),
@@ -575,31 +625,61 @@ class _GateBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = gate.arrowColor.color;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       margin: const EdgeInsets.symmetric(horizontal: 6),
       padding: EdgeInsets.symmetric(
-        horizontal: isActive ? 16 : 10,
+        horizontal: isActive ? 18 : 11,
         vertical: isActive ? 10 : 6,
       ),
       decoration: BoxDecoration(
-        color: gate.arrowColor.color.withOpacity(isActive ? 1.0 : 0.45),
-        borderRadius: BorderRadius.circular(14),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            HSLColor.fromColor(c)
+                .withLightness(
+                    (HSLColor.fromColor(c).lightness + 0.12).clamp(0.0, 1.0))
+                .toColor()
+                .withAlpha(isActive ? 255 : 130),
+            c.withAlpha(isActive ? 255 : 130),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(15),
         border: isActive ? Border.all(color: Colors.white, width: 2.5) : null,
+        boxShadow: isActive
+            ? [
+                BoxShadow(
+                  color: c.withAlpha(110),
+                  blurRadius: 12,
+                  offset: const Offset(0, 3),
+                ),
+              ]
+            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < gate.requiredCount; i++)
-            Container(
-              width: isActive ? 12 : 8,
-              height: isActive ? 12 : 8,
-              margin: const EdgeInsets.symmetric(horizontal: 2.5),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: isActive ? 13 : 8,
+              height: isActive ? 13 : 8,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: i < gate.filledCount
                     ? Colors.white
-                    : Colors.white.withOpacity(0.32),
+                    : Colors.white.withAlpha(80),
+                boxShadow: i < gate.filledCount
+                    ? [
+                        BoxShadow(
+                          color: Colors.white.withAlpha(180),
+                          blurRadius: 6,
+                        ),
+                      ]
+                    : null,
               ),
             ),
         ],
