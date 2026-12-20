@@ -7,9 +7,13 @@ void main() {
   test('1,000 consecutive generated stages are 100% solvable', () {
     for (var stage = 1; stage <= 1000; stage++) {
       final level = LevelGenerator.generateStage(stage);
+      final totalGateCapacity = level.gates.fold<int>(
+        0,
+        (sum, gate) => sum + gate.requiredCount,
+      );
       expect(
         level.arrows.length,
-        equals(level.gates.length * 3),
+        equals(totalGateCapacity),
         reason: 'Stage $stage arrow count must match gate capacity',
       );
       expect(
@@ -25,6 +29,15 @@ void main() {
     for (var day = 0; day < 30; day++) {
       final date = start.add(Duration(days: day));
       final level = LevelGenerator.generateDaily(date);
+      final totalGateCapacity = level.gates.fold<int>(
+        0,
+        (sum, gate) => sum + gate.requiredCount,
+      );
+      expect(
+        level.arrows.length,
+        equals(totalGateCapacity),
+        reason: 'Daily ${level.dailyLabel} arrow count must match gate capacity',
+      );
       expect(
         LevelSolver.isSolvable(level),
         isTrue,
