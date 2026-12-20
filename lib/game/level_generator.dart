@@ -55,14 +55,12 @@ class LevelGenerator {
   }
 
   /// 10-Level Sawtooth Beat Sheet inside every Stage:
-  /// L1–3: Flow | L4: Relief | L5: Sprint/Hard-lite (Flow in S1)
+  /// L1–3: Flow | L4: Relief | L5: Sprint (Flow in S1)
   /// L6: Relief | L7–8: Tight Flow | L9: Hard | L10: Boss (Hard)
   static LevelDifficulty _stageSawtoothDifficulty(int stage, int levelInStage) {
     if (stage == 1 && levelInStage <= 3) return LevelDifficulty.flow;
     if (levelInStage == 4 || levelInStage == 6) return LevelDifficulty.relief;
-    if (levelInStage == 5) {
-      return stage == 1 ? LevelDifficulty.flow : LevelDifficulty.flow;
-    }
+    if (levelInStage == 5) return LevelDifficulty.flow;
     if (levelInStage == 9 || levelInStage == 10) return LevelDifficulty.hard;
     return LevelDifficulty.flow;
   }
@@ -82,7 +80,7 @@ class LevelGenerator {
     final isOnboarding = !isDaily && stageIndex == 1 && levelInStage <= 3;
 
     // Spin up multiple deterministic seeds and pick the one that trips a
-    // naive greedy bot most often while remaining 100% reverse-solvable.
+    // naive greedy bot most often while remaining reverse-solvable.
     final candidateCount = isOnboarding
         ? 1
         : (difficulty == LevelDifficulty.relief
@@ -118,7 +116,7 @@ class LevelGenerator {
       if (winRate < bestBotWinRate) {
         bestBotWinRate = winRate;
         bestLevel = candidate;
-        if (winRate == 0.0) break; // Optimal thinker puzzle found
+        if (winRate == 0.0) break; // Strong thinker puzzle found
       }
     }
 
@@ -181,16 +179,16 @@ class LevelGenerator {
       rows = stageIndex >= 9 ? 7 : 6;
       cols = rows;
       targetArrows = rows == 7
-          ? min(44, 38 + (stageIndex ~/ 4))
-          : min(33, 29 + stageIndex); // ~83-92% density
+          ? min(40, 36 + (stageIndex ~/ 8))
+          : min(32, 28 + stageIndex); // ~78-89% density
       colorVariety = 6;
       gateChoices = const [3, 4];
     } else if (difficulty == LevelDifficulty.hard) {
       rows = stageIndex >= 10 ? 7 : 6;
       cols = rows;
       targetArrows = rows == 7
-          ? min(42, 36 + (stageIndex ~/ 5))
-          : min(32, 27 + stageIndex); // ~80-89% density
+          ? min(38, 34 + (stageIndex ~/ 10))
+          : min(31, 27 + stageIndex); // ~76-86% density
       colorVariety = min(6, 5 + (stageIndex ~/ 4));
       gateChoices = const [2, 3, 4];
     } else {
@@ -270,9 +268,9 @@ class LevelGenerator {
     List<ArrowTile> placed = [];
     final dirs = ArrowDirection.values;
 
-    // 40 attempts with progressive bias relaxation guarantee zero empty boards
-    // even at 90% density across 1,000+ CI seed checks.
-    for (var attempt = 0; attempt < 40; attempt++) {
+    // 50 attempts with progressive bias relaxation keep dense 6x6 and 7x7
+    // boards placing reliably across CI seed checks.
+    for (var attempt = 0; attempt < 50; attempt++) {
       final currentBias = attempt < 15
           ? baseBias
           : (attempt < 25 ? max(0, baseBias - 2) : 0);
