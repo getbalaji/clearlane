@@ -22,8 +22,7 @@ class LevelGenerator {
     final m = utcDate.month;
     final d = utcDate.day;
     final seed = y * 10000 + m * 100 + d;
-    final label =
-        '$y-${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
+    final label = '$y-${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
     return _generate(
       seed: seed,
       stageNumber: 0,
@@ -34,10 +33,6 @@ class LevelGenerator {
     );
   }
 
-  /// Sawtooth difficulty curve:
-  /// Levels 1-4: Flow (hook ramp)
-  /// Every 5th level: Hard
-  /// Every 6th level (right after Hard): Relief
   static LevelDifficulty _sawtoothDifficulty(int stage) {
     if (stage <= 4) return LevelDifficulty.flow;
     final mod = stage % 6;
@@ -56,7 +51,6 @@ class LevelGenerator {
   }) {
     final rng = Random(seed);
 
-    // Grid size and arrow group scaling
     late final int rows;
     late final int cols;
     late final int numGroups;
@@ -70,7 +64,7 @@ class LevelGenerator {
     } else if (stageNumber <= 2) {
       rows = 4;
       cols = 4;
-      numGroups = 3; // 9 arrows (fast 15-second hook win)
+      numGroups = 3; // 9 arrows
       colorVariety = 3;
     } else if (stageNumber <= 5) {
       rows = 5;
@@ -85,19 +79,18 @@ class LevelGenerator {
     } else if (difficulty == LevelDifficulty.hard) {
       rows = 6;
       cols = 6;
-      numGroups = min(10, 6 + (stageNumber ~/ 12)); // 18 to 30 arrows
+      numGroups = min(9, 6 + (stageNumber ~/ 12)); // 18 to 27 arrows
       colorVariety = min(6, 4 + (stageNumber ~/ 15));
     } else {
       rows = stageNumber < 12 ? 5 : 6;
       cols = rows;
-      final maxGroups = (rows * cols) ~/ 3 - 2;
+      final maxGroups = (rows * cols) ~/ 3 - 3;
       numGroups = min(maxGroups, 5 + (stageNumber ~/ 10));
       colorVariety = min(6, 4 + (stageNumber ~/ 20));
     }
 
-    // Build gate queue (each gate consumes 3 matching arrows)
     final palette = ArrowColor.values.sublist(0, colorVariety);
-    final gates = <ColorGate>[];
+    final List<ColorGate> gates = [];
     for (var i = 0; i < numGroups; i++) {
       ArrowColor pick;
       if (i > 0 && palette.length > 1) {
@@ -109,16 +102,13 @@ class LevelGenerator {
       gates.add(ColorGate(arrowColor: pick, requiredCount: 3));
     }
 
-    // Build target exit color sequence (3 arrows per gate)
-    final exitColors = <ArrowColor>[];
+    final List<ArrowColor> exitColors = [];
     for (final gate in gates) {
       for (var k = 0; k < gate.requiredCount; k++) {
         exitColors.add(gate.arrowColor);
       }
     }
 
-    // Add tactical buffer tension while strictly verifying peak buffer usage stays
-    // safely below bufferCapacity (guarantees 100% solvability for every seed).
     final maxAllowedBuffer = switch (difficulty) {
       LevelDifficulty.relief => 1,
       LevelDifficulty.flow => stageNumber <= 3 ? 0 : min(2, bufferCapacity - 2),
@@ -131,57 +121,58 @@ class LevelGenerator {
         final i = rng.nextInt(exitColors.length - 1);
         final j = min(exitColors.length - 1, i + 1 + rng.nextInt(3));
         if (exitColors[i] == exitColors[j]) continue;
-
         final tmp = exitColors[i];
         exitColors[i] = exitColors[j];
         exitColors[j] = tmp;
-
         if (!_sequenceFitsBuffer(exitColors, gates, maxAllowedBuffer)) {
-          // Revert swap if it pushes buffer usage past target difficulty ceiling
           exitColors[j] = exitColors[i];
           exitColors[i] = tmp;
         }
       }
     }
 
-    // Reverse-construction placement:
-    // Place arrows from LAST-to-exit (index N-1) down to FIRST-to-exit (index 0).
-    // Each arrow placed at step k chooses a cell (r, c) and direction d whose ray
-    // to the board edge contains ZERO already-placed arrows (which exit AFTER it).
-    final occupied = List.generate(rows, (_) => List<bool>.filled(cols, false));
-    final placed = <ArrowTile>[];
+    // Retry reverse-construction placement until all arrows are placed cleanly
+    List<ArrowTile> placed = [];
     final dirs = ArrowDirection.values;
+    for (var attempt = 0; attempt < 30; attempt++) {
+      final occupied = List.generate(rows, (_) => List.filled(cols, false));
+      final current = <ArrowTile>[];
+      var failed = false;
 
-    for (var idx = exitColors.length - 1; idx >= 0; idx--) {
-      final candidates = <(int, int, ArrowDirection)>[];
-
-      for (var r = 0; r < rows; r++) {
-        for (var c = 0; c < cols; c++) {
-          if (occupied[r][c]) continue;
-          for (final d in dirs) {
-            if (_isRayClear(r, c, d, rows, cols, occupied)) {
-              candidates.add((r, c, d));
+      for (var idx = exitColors.length - 1; idx >= 0; idx--) {
+        final candidates = <(int, int, ArrowDirection)>[];
+        for (var r = 0; r < rows; r++) {
+          for (var c = 0; c < cols; c++) {
+            if (occupied[r][c]) continue;
+            for (final d in dirs) {
+              if (_isRayClear(r, c, d, rows, cols, occupied)) {
+                candidates.add((r, c, d));
+              }
             }
           }
         }
+        if (candidates.isEmpty) {
+          failed = true;
+          break;
+        }
+        candidates.shuffle(rng);
+        final choice = candidates.first;
+        occupied[choice.$1][choice.$2] = true;
+        current.add(
+          ArrowTile(
+            id: idx + 1,
+            row: choice.$1,
+            col: choice.$2,
+            direction: choice.$3,
+            arrowColor: exitColors[idx],
+          ),
+        );
       }
 
-      if (candidates.isEmpty) {
+      if (!failed && current.length == exitColors.length) {
+        placed = current;
         break;
       }
-
-      candidates.shuffle(rng);
-      final choice = candidates.first;
-      occupied[choice.$1][choice.$2] = true;
-      placed.add(
-        ArrowTile(
-          id: idx + 1,
-          row: choice.$1,
-          col: choice.$2,
-          direction: choice.$3,
-          arrowColor: exitColors[idx],
-        ),
-      );
     }
 
     placed.sort((a, b) => a.id.compareTo(b.id));
@@ -205,10 +196,9 @@ class LevelGenerator {
     List<ColorGate> gates,
     int maxAllowedBuffer,
   ) {
-    final buf = <ArrowColor>[];
+    final List<ArrowColor> buf = [];
     var gIdx = 0;
     var gFill = 0;
-
     for (final c in seq) {
       if (gIdx < gates.length && c == gates[gIdx].arrowColor) {
         gFill++;
@@ -219,7 +209,6 @@ class LevelGenerator {
       } else {
         buf.add(c);
       }
-
       while (gIdx < gates.length) {
         final matchPos = buf.indexOf(gates[gIdx].arrowColor);
         if (matchPos == -1) break;
@@ -230,12 +219,10 @@ class LevelGenerator {
           gFill = 0;
         }
       }
-
       if (buf.length > maxAllowedBuffer) {
         return false;
       }
     }
-
     return buf.isEmpty && gIdx == gates.length;
   }
 
