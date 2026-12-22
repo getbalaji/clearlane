@@ -80,23 +80,35 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate native Android project if missing
+      - name: Generate native Android project & apply ClearLane Adaptive Icons
         run: |
           if [ ! -d "android" ]; then
             flutter create --org com.balaji --project-name clearlane --platforms=android .
             rm -f test/widget_test.dart
           fi
+          if [ -d "android_icons_res" ]; then
+            cp -rf android_icons_res/* android/app/src/main/res/
+          fi
+          sed -i 's/android:label="clearlane"/android:label="ClearLane"/g' android/app/src/main/AndroidManifest.xml
 
-      - name: Install dependencies & run all tests (1,000 seeds + 24 locales + RTL + overflow)
+      - name: Install dependencies & run all tests (1,000 seeds + 24 locales + RTL + overflow + legal/tiers)
         run: |
           flutter pub get
           flutter test
 
-      - name: Build Release APK
-        run: flutter build apk --release
+      - name: Build Release APK & Play Store App Bundle (AAB)
+        run: |
+          flutter build apk --release
+          flutter build appbundle --release
 
       - name: Upload Playable Release APK
         uses: actions/upload-artifact@v4
         with:
           name: ClearLane-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload Google Play App Bundle (AAB)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClearLane-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
