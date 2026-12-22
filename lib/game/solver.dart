@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'models.dart';
 
 class LevelSolver {
@@ -20,7 +21,6 @@ class LevelSolver {
         return false;
       }
 
-      // Auto-drain matching arrows from buffer into active gate
       final curBuffer = List<ArrowColor>.from(buffer);
       var curGateIdx = gateIdx;
       var curGateFilled = gateFilled;
@@ -40,13 +40,11 @@ class LevelSolver {
       if (remaining.isEmpty && curBuffer.isEmpty) return true;
       if (curBuffer.length >= level.bufferCapacity) return false;
 
-      // Canonicalize buffer order since auto-drain is order-independent
       final sortedBuf = curBuffer.map((e) => e.index).toList()..sort();
       final stateKey =
           '${remaining.map((e) => e.id).join(',')}|${sortedBuf.join(',')}|$curGateIdx:$curGateFilled';
       if (!visitedStates.add(stateKey)) return false;
 
-      // Find all currently unblocked arrows
       final occupied = List.generate(
         level.rows,
         (_) => List<bool>.filled(level.cols, false),
@@ -64,7 +62,6 @@ class LevelSolver {
 
       if (unblocked.isEmpty) return false;
 
-      // Prioritize arrows matching the active gate first (fast heuristic)
       final activeColor = curGateIdx < level.gates.length
           ? level.gates[curGateIdx].arrowColor
           : null;
@@ -105,13 +102,176 @@ class LevelSolver {
       return true;
     }
 
-    // If DFS stopped early due to the node cap on a dense board, verify the
-    // ascending-ID exit sequence directly under exact ray and buffer rules.
     if (hitNodeCap) {
       return _verifyIdExitOrder(level);
     }
 
     return false;
+  }
+
+  /// Fast Beam-25 Par calculator (< 20ms on mobile).
+  /// Computes a realistic solver target (upper bound on minimum buffer parks),
+  /// taking the better of width-25 beam search and reverse-construction order.
+  static ParEstimate calculateParEffort(
+    ClearLaneLevel level, {
+    int beamWidth = 25,
+  }) {
+    final arrowCount = level.arrows.length;
+    if (arrowCount == 0) {
+      return const ParEstimate(parEffort: 0, parParks: 0);
+    }
+
+    final sortedArrows = List<ArrowTile>.from(level.arrows)
+      ..sort((a, b) => a.id.compareTo(b.id));
+    final arrowMap = <int, ArrowTile>{
+      for (final a in sortedArrows) a.id: a,
+    };
+
+    final idBuf = <ArrowColor>[];
+    var idGateIdx = 0;
+    var idGateFill = 0;
+    var bestParks = 0;
+    for (final a in sortedArrows) {
+      if (idGateIdx < level.gates.length &&
+          a.arrowColor == level.gates[idGateIdx].arrowColor) {
+        idGateFill++;
+        if (idGateFill >= level.gates[idGateIdx].requiredCount) {
+          idGateIdx++;
+          idGateFill = 0;
+        }
+      } else {
+        idBuf.add(a.arrowColor);
+        bestParks++;
+      }
+      while (idGateIdx < level.gates.length) {
+        final pos = idBuf.indexOf(level.gates[idGateIdx].arrowColor);
+        if (pos == -1) break;
+        idBuf.removeAt(pos);
+        idGateFill++;
+        if (idGateFill >= level.gates[idGateIdx].requiredCount) {
+          idGateIdx++;
+          idGateFill = 0;
+        }
+      }
+    }
+
+    final initIds = sortedArrows.map((e) => e.id).toList();
+    var beam = <String, _BeamState>{
+      '${initIds.join(',')}||0:0': _BeamState(
+        remainingIds: initIds,
+        buffer: const [],
+        gateIdx: 0,
+        gateFilled: 0,
+        parks: 0,
+      ),
+    };
+
+    for (var step = 0; step < arrowCount; step++) {
+      final nextBeam = <String, _BeamState>{};
+
+      for (final state in beam.values) {
+        if (state.parks > bestParks) continue;
+
+        final occupied = List.generate(
+          level.rows,
+          (_) => List<bool>.filled(level.cols, false),
+        );
+        for (final id in state.remainingIds) {
+          final a = arrowMap[id]!;
+          occupied[a.row][a.col] = true;
+        }
+
+        final unblocked = <ArrowTile>[];
+        for (final id in state.remainingIds) {
+          final a = arrowMap[id]!;
+          if (isArrowUnblocked(a, level.rows, level.cols, occupied)) {
+            unblocked.add(a);
+          }
+        }
+        if (unblocked.isEmpty) continue;
+
+        final activeColor = state.gateIdx < level.gates.length
+            ? level.gates[state.gateIdx].arrowColor
+            : null;
+        final matches =
+            unblocked.where((a) => a.arrowColor == activeColor).toList();
+        final picks = matches.isNotEmpty ? [matches.first] : unblocked;
+
+        for (final pick in picks) {
+          final nextRem =
+              state.remainingIds.where((id) => id != pick.id).toList();
+          final nextBuf = List<ArrowColor>.from(state.buffer);
+          var ng = state.gateIdx;
+          var nf = state.gateFilled;
+          var cost = 0;
+
+          if (ng < level.gates.length &&
+              pick.arrowColor == level.gates[ng].arrowColor) {
+            nf++;
+            if (nf >= level.gates[ng].requiredCount) {
+              ng++;
+              nf = 0;
+            }
+          } else {
+            nextBuf.add(pick.arrowColor);
+            cost = 1;
+          }
+
+          while (ng < level.gates.length) {
+            final pos = nextBuf.indexOf(level.gates[ng].arrowColor);
+            if (pos == -1) break;
+            nextBuf.removeAt(pos);
+            nf++;
+            if (nf >= level.gates[ng].requiredCount) {
+              ng++;
+              nf = 0;
+            }
+          }
+
+          if (nextBuf.length >= level.bufferCapacity) continue;
+
+          final nextParks = state.parks + cost;
+          if (nextParks > bestParks) continue;
+
+          if (nextRem.isEmpty && nextBuf.isEmpty) {
+            bestParks = min(bestParks, nextParks);
+            continue;
+          }
+
+          final sortedBufIdx = nextBuf.map((e) => e.index).toList()..sort();
+          final key = '${nextRem.join(',')}|${sortedBufIdx.join(',')}|$ng:$nf';
+          final existing = nextBeam[key];
+          if (existing == null || nextParks < existing.parks) {
+            nextBeam[key] = _BeamState(
+              remainingIds: nextRem,
+              buffer: nextBuf,
+              gateIdx: ng,
+              gateFilled: nf,
+              parks: nextParks,
+            );
+          }
+        }
+      }
+
+      if (nextBeam.isEmpty) break;
+      final ranked = nextBeam.entries.toList()
+        ..sort((a, b) {
+          final pCmp = a.value.parks.compareTo(b.value.parks);
+          if (pCmp != 0) return pCmp;
+          final bCmp = a.value.buffer.length.compareTo(b.value.buffer.length);
+          if (bCmp != 0) return bCmp;
+          return b.value.gateIdx.compareTo(a.value.gateIdx);
+        });
+
+      beam = {
+        for (final entry in ranked.take(beamWidth)) entry.key: entry.value,
+      };
+    }
+
+    return ParEstimate(
+      parEffort: arrowCount + bestParks,
+      parParks: bestParks,
+    );
   }
 
   static bool _verifyIdExitOrder(ClearLaneLevel level) {
@@ -168,7 +328,6 @@ class LevelSolver {
     return buffer.isEmpty && gateIdx == level.gates.length;
   }
 
-  /// Returns a guaranteed safe unblocked arrow ID for the Hint booster.
   static int? findHintArrowId({
     required List<ArrowTile> remaining,
     required List<ArrowColor> buffer,
@@ -187,13 +346,11 @@ class LevelSolver {
         .toList();
     if (unblocked.isEmpty) return null;
 
-    // Prefer an unblocked arrow matching the active gate
     if (activeGateIndex < gates.length) {
       final activeColor = gates[activeGateIndex].arrowColor;
       for (final a in unblocked) {
         if (a.arrowColor == activeColor) return a.id;
       }
-      // Next prefer an arrow matching the upcoming gate
       if (activeGateIndex + 1 < gates.length) {
         final nextColor = gates[activeGateIndex + 1].arrowColor;
         for (final a in unblocked) {
@@ -202,7 +359,6 @@ class LevelSolver {
       }
     }
 
-    // Fallback: lowest ID (closest to reverse-construction exit order)
     unblocked.sort((a, b) => a.id.compareTo(b.id));
     return unblocked.first.id;
   }
@@ -234,4 +390,20 @@ class LevelSolver {
       }
     }
   }
+}
+
+class _BeamState {
+  final List<int> remainingIds;
+  final List<ArrowColor> buffer;
+  final int gateIdx;
+  final int gateFilled;
+  final int parks;
+
+  const _BeamState({
+    required this.remainingIds,
+    required this.buffer,
+    required this.gateIdx,
+    required this.gateFilled,
+    required this.parks,
+  });
 }

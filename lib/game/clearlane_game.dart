@@ -2,11 +2,12 @@ import 'dart:math';
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
+import '../core/theme_catalog.dart';
 import 'models.dart';
 
 class ClearLaneGame extends FlameGame with TapCallbacks {
   ClearLaneLevel level;
-  bool isDarkMode;
+  ClearLaneTheme theme;
   final void Function(ArrowTile arrow) onArrowCleared;
   final void Function() onArrowBlocked;
 
@@ -29,7 +30,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
   ClearLaneGame({
     required this.level,
-    required this.isDarkMode,
+    required this.theme,
     required this.onArrowCleared,
     required this.onArrowBlocked,
   }) {
@@ -39,9 +40,9 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   @override
   Color backgroundColor() => Colors.transparent;
 
-  void loadLevel(ClearLaneLevel newLevel, {bool? darkMode}) {
+  void loadLevel(ClearLaneLevel newLevel, {ClearLaneTheme? newTheme}) {
     level = newLevel;
-    if (darkMode != null) isDarkMode = darkMode;
+    if (newTheme != null) theme = newTheme;
     activeArrows = List<ArrowTile>.from(newLevel.arrows);
     hintedArrowId = null;
     _particles.clear();
@@ -62,8 +63,8 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     hintedArrowId = arrowId;
   }
 
-  void setDarkMode(bool dark) {
-    isDarkMode = dark;
+  void setTheme(ClearLaneTheme newTheme) {
+    theme = newTheme;
   }
 
   void triggerComboPopup(int combo, ArrowTile arrow) {
@@ -123,7 +124,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     if (_visuals.isEmpty) {
       _rebuildVisuals(animateEntrance: true);
     } else {
-      // Reposition stationary tiles ONLY — never kill arrows mid-flight
       for (final vis in _visuals.values) {
         if (!vis.isExiting) {
           vis.pos = _cellCenter(vis.tile.row, vis.tile.col);
@@ -247,7 +247,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       _spawnParticles(vis.pos, arrow.arrowColor.color, count: 14);
       onArrowCleared(arrow);
     } else {
-      // Blocked: recoil lunge + impact sparks + flash the blocking tile
       vis.bumpTimer = 0.24;
       final blockerVis = _visuals[blocker.id];
       if (blockerVis != null) {
@@ -312,7 +311,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         vis.exitElapsed += safeDt;
         final unit = _directionUnit(vis.tile.direction);
 
-        // Phase 1: Snappy anticipation pull-back (75ms)
         const windUpDuration = 0.075;
         if (vis.exitElapsed < windUpDuration) {
           final t = vis.exitElapsed / windUpDuration;
@@ -321,7 +319,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           vis.scaleAlong = 1.0 - 0.14 * sin(t * pi);
           vis.scalePerp = 1.0 + 0.12 * sin(t * pi);
         } else {
-          // Phase 2: Accelerating rocket shoot-off with trail & sparks
           final launchT = vis.exitElapsed - windUpDuration;
           final speed = _cellSize * (6.2 + launchT * 42.0);
           vis.pos += unit * (speed * safeDt);
@@ -398,7 +395,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       canvas.translate(dx, dy);
     }
 
-    // Board tray with subtle outer shadow and inner bevel
     final boardRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(
         _boardLeft - 10,
@@ -410,27 +406,21 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     );
     canvas.drawRRect(
       boardRect.shift(const Offset(0, 6)),
-      Paint()..color = Colors.black.withAlpha(isDarkMode ? 95 : 32),
+      Paint()..color = Colors.black.withAlpha(theme.isDark ? 95 : 32),
+    );
+    canvas.drawRRect(
+      boardRect,
+      Paint()..color = theme.boardBg.withAlpha(theme.isDark ? 228 : 235),
     );
     canvas.drawRRect(
       boardRect,
       Paint()
-        ..color =
-            isDarkMode ? const Color(0xFF171B26) : const Color(0xFFE6ECF5),
-    );
-    canvas.drawRRect(
-      boardRect,
-      Paint()
-        ..color = isDarkMode
-            ? Colors.white.withAlpha(18)
-            : Colors.white.withAlpha(170)
+        ..color = theme.accent.withAlpha(theme.isDark ? 55 : 70)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,
     );
 
-    // Recessed grid slots
-    final slotPaint = Paint()
-      ..color = isDarkMode ? const Color(0xFF212636) : const Color(0xFFD5DFED);
+    final slotPaint = Paint()..color = theme.slotBg;
     for (var r = 0; r < level.rows; r++) {
       for (var c = 0; c < level.cols; c++) {
         final center = _cellCenter(r, c);
@@ -446,7 +436,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       }
     }
 
-    // Glowing escape lane beams
     for (final b in _beams) {
       final t = (b.life / b.maxLife).clamp(0.0, 1.0);
       final beamPaint = Paint()
@@ -456,7 +445,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       canvas.drawLine(b.start, b.end, beamPaint);
     }
 
-    // Draw stationary tiles first, then exiting rockets on top
     for (final vis in _visuals.values) {
       if (!vis.isExiting) {
         _drawArrowTile(canvas, vis);
@@ -469,14 +457,12 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       }
     }
 
-    // Sparkle & burst particles
     for (final p in _particles) {
       final t = (p.life / p.maxLife).clamp(0.0, 1.0);
       final paint = Paint()..color = p.color.withAlpha((255 * t).round());
       canvas.drawCircle(p.pos, p.radius * (0.4 + 0.6 * t), paint);
     }
 
-    // Floating combo popups
     for (final pop in _popups) {
       final t = (pop.life / pop.maxLife).clamp(0.0, 1.0);
       final scale = t > 0.75 ? 1.0 + (1.0 - t) * 0.8 : 1.0;
@@ -531,7 +517,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       center += _directionUnit(vis.tile.direction) * bump;
     }
 
-    // Pop-in spring curve
     final sp = vis.spawnProgress;
     final popScale = sp < 1.0 ? _easeOutBack(sp) : 1.0;
 
@@ -560,19 +545,16 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       radius,
     );
 
-    // 1. Soft ground shadow
     canvas.drawRRect(
       lipRRect.shift(const Offset(0, 3.5)),
-      Paint()..color = Colors.black.withAlpha(isDarkMode ? 110 : 52),
+      Paint()..color = Colors.black.withAlpha(theme.isDark ? 110 : 52),
     );
 
-    // 2. 3D Keycap Bottom Lip
     canvas.drawRRect(
       lipRRect,
       Paint()..color = _darken(baseColor, 0.22),
     );
 
-    // 3. Vibrant Gradient Top Face
     final faceGradient = LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
@@ -585,7 +567,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     ).createShader(faceRect);
     canvas.drawRRect(faceRRect, Paint()..shader = faceGradient);
 
-    // 4. Glossy top glass sheen
     final sheenRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(
         faceRect.left + tileSize * 0.12,
@@ -600,7 +581,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       Paint()..color = Colors.white.withAlpha(65),
     );
 
-    // 5. Crisp inner rim highlight
     canvas.drawRRect(
       faceRRect.deflate(0.8),
       Paint()
@@ -609,7 +589,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         ..strokeWidth = 1.2,
     );
 
-    // Blocker impact flash ring (shows player which tile blocked them)
     if (vis.flashTimer > 0) {
       final ft = (vis.flashTimer / 0.30).clamp(0.0, 1.0);
       canvas.drawRRect(
@@ -621,7 +600,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       );
     }
 
-    // Animated pulsing Hint halo
     if (hintedArrowId == vis.tile.id && !vis.isExiting) {
       final pulse = 0.5 + 0.5 * sin(_elapsed * 7.5);
       canvas.drawRRect(
@@ -633,7 +611,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       );
     }
 
-    // 6. Bold, chunky filled directional arrow with drop shadow
     canvas.save();
     canvas.translate(0, -depth * 0.35);
     final angle = switch (vis.tile.direction) {
@@ -655,7 +632,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       ..lineTo(-s * 0.92, s * 0.33)
       ..close();
 
-    // Subtle shadow underneath the arrow icon
     canvas.save();
     canvas.translate(0, 2.2);
     canvas.drawPath(
@@ -664,7 +640,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     );
     canvas.restore();
 
-    // Filled white arrow + smooth rounded outline
     canvas.drawPath(arrowPath, Paint()..color = Colors.white);
     canvas.drawPath(
       arrowPath,
@@ -676,7 +651,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     );
     canvas.restore();
 
-    // 7. Colorblind geometric badge in top-right corner
     final badgePos = Offset(
       faceRect.right - tileSize * 0.18,
       faceRect.top + tileSize * 0.18,

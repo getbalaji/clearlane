@@ -93,3 +93,118 @@ class ClearLaneLevel {
     required this.gates,
   });
 }
+
+class ParEstimate {
+  final int parEffort;
+  final int parParks;
+
+  const ParEstimate({
+    required this.parEffort,
+    required this.parParks,
+  });
+}
+
+class RunTelemetry {
+  final int arrowCount;
+  final int bufferParks;
+  final int blockedTaps;
+  final int undosUsed;
+  final int maxCombo;
+  final int maxDrainChain;
+  final int peakBufferCount;
+  final int elapsedSeconds;
+  final int? timeLimitSeconds;
+  final int? timeRemainingSeconds;
+
+  const RunTelemetry({
+    required this.arrowCount,
+    required this.bufferParks,
+    required this.blockedTaps,
+    required this.undosUsed,
+    required this.maxCombo,
+    required this.maxDrainChain,
+    required this.peakBufferCount,
+    required this.elapsedSeconds,
+    this.timeLimitSeconds,
+    this.timeRemainingSeconds,
+  });
+
+  /// Model B Efficiency Moves: Arrows + Buffer Parks + Blocked Taps + Undos.
+  int get playerEffort => arrowCount + bufferParks + blockedTaps + undosUsed;
+}
+
+class LocalRunRecord {
+  final int score;
+  final int playerEffort;
+  final int parEffort;
+  final int elapsedSeconds;
+  final int stars;
+  final bool isGenius;
+  final int timestampMs;
+
+  const LocalRunRecord({
+    required this.score,
+    required this.playerEffort,
+    required this.parEffort,
+    required this.elapsedSeconds,
+    required this.stars,
+    required this.isGenius,
+    required this.timestampMs,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'score': score,
+        'effort': playerEffort,
+        'par': parEffort,
+        'time': elapsedSeconds,
+        'stars': stars,
+        'genius': isGenius,
+        'ts': timestampMs,
+      };
+
+  factory LocalRunRecord.fromJson(Map<String, dynamic> json) {
+    return LocalRunRecord(
+      score: (json['score'] as num?)?.toInt() ?? 0,
+      playerEffort: (json['effort'] as num?)?.toInt() ?? 0,
+      parEffort: (json['par'] as num?)?.toInt() ?? 0,
+      elapsedSeconds: (json['time'] as num?)?.toInt() ?? 0,
+      stars: (json['stars'] as num?)?.toInt() ?? 1,
+      isGenius: json['genius'] == true,
+      timestampMs: (json['ts'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class PlayStyleMetrics {
+  final int planning;
+  final int precision;
+  final int memory;
+  final int speed;
+  final int focus;
+
+  const PlayStyleMetrics({
+    required this.planning,
+    required this.precision,
+    required this.memory,
+    required this.speed,
+    required this.focus,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'pl': planning,
+        'pr': precision,
+        'me': memory,
+        'sp': speed,
+        'fo': focus,
+      };
+
+  factory PlayStyleMetrics.fromJson(Map<String, dynamic> json) {
+    return PlayStyleMetrics(
+      planning: (json['pl'] as num?)?.toInt() ?? 50,
+      precision: (json['pr'] as num?)?.toInt() ?? 50,
+      memory: (json['me'] as num?)?.toInt() ?? 50,
+      speed: (json['sp'] as num?)?.toInt() ?? 50,
+      focus: (json['fo'] as num?)?.toInt() ?? 50,
+    );
+  }
+}
