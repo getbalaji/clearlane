@@ -24,6 +24,7 @@ class WinAchievementModal extends StatefulWidget {
   final VoidCallback onDoubleBaseAd;
   final VoidCallback onRetry;
   final VoidCallback onNext;
+  final VoidCallback? onHome;
 
   const WinAchievementModal({
     super.key,
@@ -44,6 +45,7 @@ class WinAchievementModal extends StatefulWidget {
     required this.onDoubleBaseAd,
     required this.onRetry,
     required this.onNext,
+    this.onHome,
   });
 
   @override
@@ -296,10 +298,11 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                         const SizedBox(height: 8),
                         Divider(height: 1, color: t.textMuted.withAlpha(35)),
                         const SizedBox(height: 7),
-                        // Transparent Model B micro-breakdown (icons + numbers)
+                        // Transparent Model B micro-breakdown + tappable '?' visual legend
                         Wrap(
                           alignment: WrapAlignment.center,
-                          spacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 9,
                           runSpacing: 4,
                           children: [
                             _MiniIconStat(
@@ -335,6 +338,22 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                                 text: 'x${widget.telemetry.maxCombo}',
                                 color: t.secondaryAccent,
                               ),
+                            InkWell(
+                              key: const ValueKey('move_legend_btn'),
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => _showMoveLegend(context, l10n, t),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                child: Icon(
+                                  Icons.help_outline_rounded,
+                                  size: 16,
+                                  color: t.accent,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ],
@@ -558,9 +577,29 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                     const SizedBox(height: 4),
                   ],
 
-                  // Action Row: Retry (with Stage pool left) + Next
+                  // Action Row: Home + Retry (with Stage pool left) + Next
                   Row(
                     children: [
+                      if (widget.onHome != null) ...[
+                        SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: OutlinedButton(
+                            key: const ValueKey('win_home_btn'),
+                            onPressed: widget.onHome,
+                            style: OutlinedButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              foregroundColor: t.textPrimary,
+                              side: BorderSide(color: t.textMuted.withAlpha(110)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Icon(Icons.home_rounded, size: 20),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: widget.onRetry,
@@ -594,7 +633,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        flex: widget.stars >= 5 ? 2 : 1,
+                        flex: (widget.onHome == null && widget.stars >= 5) ? 2 : 1,
                         child: FilledButton(
                           onPressed: widget.onNext,
                           style: FilledButton.styleFrom(
@@ -629,6 +668,17 @@ class _WinAchievementModalState extends State<WinAchievementModal>
           ),
         ),
       ),
+    );
+  }
+
+  void _showMoveLegend(
+    BuildContext context,
+    AppStrings l10n,
+    ClearLaneTheme t,
+  ) {
+    showDialog(
+      context: context,
+      builder: (_) => MoveLegendDialog(theme: t),
     );
   }
 
@@ -726,7 +776,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                     ),
                   ),
                   Text(
-                    '${b.effort}m · ${_formatDuration(b.timeSeconds)}',
+                    '→${b.effort} · ${_formatDuration(b.timeSeconds)}',
                     style: TextStyle(fontSize: 10.5, color: t.textMuted),
                   ),
                   const SizedBox(width: 8),
@@ -765,7 +815,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                 ),
               ),
               Text(
-                '${widget.telemetry.playerEffort}m · ${_formatDuration(widget.telemetry.elapsedSeconds)}',
+                '→${widget.telemetry.playerEffort} · ${_formatDuration(widget.telemetry.elapsedSeconds)}',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -873,6 +923,141 @@ class _MiniIconStat extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Ultra-simple icon-first legend explaining how Moves & 5 Stars work for ages 5–100.
+class MoveLegendDialog extends StatelessWidget {
+  final ClearLaneTheme theme;
+
+  const MoveLegendDialog({super.key, required this.theme});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppStrings.of(context);
+    return AlertDialog(
+      scrollable: true,
+      backgroundColor: theme.cardBg,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          l10n.t('howMovesWork'),
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            color: theme.textPrimary,
+          ),
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _LegendRow(
+            icon: Icons.arrow_forward_rounded,
+            label: l10n.t('arrowsLabel'),
+            theme: theme,
+          ),
+          _LegendRow(
+            icon: Icons.dock_rounded,
+            label: l10n.t('dockLabel'),
+            theme: theme,
+          ),
+          _LegendRow(
+            icon: Icons.close_rounded,
+            label: l10n.t('bumpsLabel'),
+            theme: theme,
+          ),
+          _LegendRow(
+            icon: Icons.undo_rounded,
+            label: l10n.t('undoLabel'),
+            theme: theme,
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: theme.boardBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFFFFCA3A).withAlpha(110),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.star_rounded,
+                  color: Color(0xFFFFCA3A),
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.t('goalRule'),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: theme.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.t('close')),
+        ),
+      ],
+    );
+  }
+}
+
+class _LegendRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final ClearLaneTheme theme;
+
+  const _LegendRow({
+    required this.icon,
+    required this.label,
+    required this.theme,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: theme.boardBg,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 17, color: theme.accent),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: theme.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

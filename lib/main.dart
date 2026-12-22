@@ -10,9 +10,11 @@ import 'game/level_generator.dart';
 import 'game/models.dart';
 import 'game/solver.dart';
 import 'game/stage_blueprint.dart';
+import 'game/training_levels.dart';
 import 'l10n/app_strings.dart';
 import 'services/ad_policy.dart';
 import 'services/progress_service.dart';
+import 'ui/home_screen.dart';
 import 'ui/modals.dart';
 import 'ui/win_modal.dart';
 
@@ -23,8 +25,13 @@ void main() {
 
 class ClearLaneApp extends StatefulWidget {
   final Locale? initialLocaleOverride;
+  final bool startOnBoard;
 
-  const ClearLaneApp({super.key, this.initialLocaleOverride});
+  const ClearLaneApp({
+    super.key,
+    this.initialLocaleOverride,
+    this.startOnBoard = false,
+  });
 
   @override
   State<ClearLaneApp> createState() => _ClearLaneAppState();
@@ -33,18 +40,60 @@ class ClearLaneApp extends StatefulWidget {
 class _ClearLaneAppState extends State<ClearLaneApp> {
   final ProgressService _progress = ProgressService();
   bool _loaded = false;
+  late bool _showHome;
+
+  int _launchGlobalLevel = 1;
+  bool _launchDaily = false;
+  bool _launchPractice = false;
+  int _launchPracticeStage = 1;
+  PausedRunSnapshot? _pausedRun;
+  bool _resumeFromPaused = false;
+  int _sessionCounter = 0;
 
   @override
   void initState() {
     super.initState();
+    _showHome = !widget.startOnBoard;
     _init();
   }
 
   Future<void> _init() async {
     await _progress.load();
     if (mounted) {
-      setState(() => _loaded = true);
+      setState(() {
+        _loaded = true;
+        _launchGlobalLevel = _progress.currentGlobalLevel;
+      });
     }
+  }
+
+  void _openGame({
+    required int globalLevel,
+    bool daily = false,
+    bool practice = false,
+    int practiceStage = 1,
+    bool resumePaused = false,
+  }) {
+    setState(() {
+      _launchGlobalLevel = max(1, globalLevel);
+      _launchDaily = daily;
+      _launchPractice = practice;
+      _launchPracticeStage = practiceStage;
+      _resumeFromPaused = resumePaused;
+      if (!resumePaused) {
+        _pausedRun = null;
+      }
+      _sessionCounter++;
+      _showHome = false;
+    });
+  }
+
+  void _returnToHome(PausedRunSnapshot? snapshot) {
+    setState(() {
+      _pausedRun = snapshot;
+      _resumeFromPaused = false;
+      _showHome = true;
+    });
   }
 
   @override
@@ -71,13 +120,58 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
         colorSchemeSeed: activeTheme.accent,
         scaffoldBackgroundColor: activeTheme.bgTop,
       ),
-      home: ClearLaneScreen(
-        progress: _progress,
-        isProgressLoaded: _loaded,
-        onAppStateChanged: () {
-          if (mounted) setState(() {});
-        },
-      ),
+      home: _showHome
+          ? ClearLaneHomeScreen(
+              progress: _progress,
+              pausedRun: _pausedRun,
+              onPlayFrontier: () => _openGame(
+                globalLevel: _progress.currentGlobalLevel,
+              ),
+              onResumePaused: () {
+                final snap = _pausedRun;
+                if (snap == null) {
+                  _openGame(globalLevel: _progress.currentGlobalLevel);
+                } else {
+                  _openGame(
+                    globalLevel: snap.globalLevel,
+                    daily: snap.isDaily,
+                    resumePaused: true,
+                  );
+                }
+              },
+              onPlaySpecificLevel: (lv) => _openGame(globalLevel: lv),
+              onPlayDaily: () => _openGame(
+                globalLevel: _progress.currentGlobalLevel,
+                daily: true,
+              ),
+              onStartPractice: (stage) => _openGame(
+                globalLevel: (stage - 1) * 10 + 1,
+                practice: true,
+                practiceStage: stage,
+              ),
+              onLanguageChanged: (code) {
+                _progress.languageCode = code;
+                _progress.save();
+                if (mounted) setState(() {});
+              },
+              onStateChanged: () {
+                if (mounted) setState(() {});
+              },
+            )
+          : ClearLaneScreen(
+              key: ValueKey('clearlane_session_$_sessionCounter'),
+              progress: _progress,
+              isProgressLoaded: _loaded,
+              initialGlobalLevel: _launchGlobalLevel,
+              initialDaily: _launchDaily,
+              initialPractice: _launchPractice,
+              initialPracticeStage: _launchPracticeStage,
+              resumeSnapshot: _resumeFromPaused ? _pausedRun : null,
+              onReturnHome: _returnToHome,
+              onAppStateChanged: () {
+                if (mounted) setState(() {});
+              },
+            ),
     );
   }
 }
@@ -103,12 +197,24 @@ class _MoveSnapshot {
 class ClearLaneScreen extends StatefulWidget {
   final ProgressService progress;
   final bool isProgressLoaded;
+  final int initialGlobalLevel;
+  final bool initialDaily;
+  final bool initialPractice;
+  final int initialPracticeStage;
+  final PausedRunSnapshot? resumeSnapshot;
+  final ValueChanged<PausedRunSnapshot?> onReturnHome;
   final VoidCallback onAppStateChanged;
 
   const ClearLaneScreen({
     super.key,
     required this.progress,
     required this.isProgressLoaded,
+    required this.initialGlobalLevel,
+    required this.initialDaily,
+    required this.initialPractice,
+    required this.initialPracticeStage,
+    required this.resumeSnapshot,
+    required this.onReturnHome,
     required this.onAppStateChanged,
   });
 
@@ -121,10 +227,14 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   final AdPolicy _adPolicy = AdPolicy();
 
   bool _isDailyMode = false;
+  bool _isTrainingMode = false;
+  StageTrainingLevel? _activeTraining;
+  int _trainingStepIndex = 0;
   int _playingGlobalLevel = 1;
   int _bufferCapacity = 5;
   bool _levelEnded = false;
-  bool _didLoadInitialSavedLevel = false;
+  bool _pauseDialogOpen = false;
+  bool _didInitSession = false;
 
   late ClearLaneLevel _level;
   late StageAddress _address;
@@ -156,7 +266,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _playingGlobalLevel = widget.progress.currentGlobalLevel;
+    _playingGlobalLevel = max(1, widget.initialGlobalLevel);
     _level = LevelGenerator.generateStage(_playingGlobalLevel);
     _address = StageBlueprint.forGlobalLevel(
       _playingGlobalLevel,
@@ -172,15 +282,103 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       onArrowCleared: _onArrowCleared,
       onArrowBlocked: _onArrowBlocked,
     );
+
+    if (widget.isProgressLoaded) {
+      _didInitSession = true;
+      _bootstrapSession();
+    }
+  }
+
+  void _bootstrapSession() {
+    final snap = widget.resumeSnapshot;
+    if (snap != null) {
+      _restoreFromPausedSnapshot(snap);
+      return;
+    }
+    if (widget.initialPractice) {
+      _startTrainingForStage(widget.initialPracticeStage);
+      return;
+    }
+    _startLevel(
+      globalLevel: widget.initialGlobalLevel,
+      daily: widget.initialDaily,
+    );
+  }
+
+  void _restoreFromPausedSnapshot(PausedRunSnapshot snap) {
+    _clockTimer?.cancel();
+    final addr = StageBlueprint.forGlobalLevel(
+      snap.isDaily ? 1 : snap.globalLevel,
+      arrowCount: snap.level.arrows.length,
+      lifetimeStars: widget.progress.lifetimeStars,
+    );
+    final par = LevelSolver.calculateParEffort(snap.level);
+
+    _isDailyMode = snap.isDaily;
+    _isTrainingMode = false;
+    _activeTraining = null;
+    _trainingStepIndex = 0;
+    _playingGlobalLevel = snap.globalLevel;
+    _bufferCapacity = snap.bufferCapacity;
+    _level = snap.level;
+    _address = addr;
+    _par = par;
+    _gates = snap.gates.map((g) => g.clone()).toList();
+    _activeGateIndex = snap.activeGateIndex;
+    _buffer = List<ArrowColor>.from(snap.buffer);
+    _combo = snap.combo;
+    _maxCombo = snap.maxCombo;
+    _bufferParks = snap.bufferParks;
+    _blockedTaps = snap.blockedTaps;
+    _undosUsed = snap.undosUsed;
+    _maxDrainChain = snap.maxDrainChain;
+    _peakBufferCount = snap.peakBufferCount;
+    _elapsedSeconds = snap.elapsedSeconds;
+    _timeLimitSeconds = snap.timeLimitSeconds;
+    _timerStarted = false;
+    _timerPaused = false;
+    _levelEnded = false;
+    _undoStack.clear();
+
+    _game.loadLevel(snap.level, newTheme: _theme);
+    _game.restoreArrows(snap.activeArrows);
+    _game.setInputLocked(false);
+
+    if (_elapsedSeconds > 0) {
+      _ensureTimerStarted();
+    }
+    if (mounted) setState(() {});
+  }
+
+  PausedRunSnapshot _buildPausedSnapshot() {
+    return PausedRunSnapshot(
+      globalLevel: _playingGlobalLevel,
+      isDaily: _isDailyMode,
+      level: _level,
+      activeArrows: List<ArrowTile>.from(_game.activeArrows),
+      buffer: List<ArrowColor>.from(_buffer),
+      gates: _gates.map((g) => g.clone()).toList(),
+      activeGateIndex: _activeGateIndex,
+      bufferCapacity: _bufferCapacity,
+      combo: _combo,
+      maxCombo: _maxCombo,
+      bufferParks: _bufferParks,
+      blockedTaps: _blockedTaps,
+      undosUsed: _undosUsed,
+      maxDrainChain: _maxDrainChain,
+      peakBufferCount: _peakBufferCount,
+      elapsedSeconds: _elapsedSeconds,
+      timeLimitSeconds: _timeLimitSeconds,
+    );
   }
 
   @override
   void didUpdateWidget(covariant ClearLaneScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     _game.setTheme(_theme);
-    if (widget.isProgressLoaded && !_didLoadInitialSavedLevel) {
-      _didLoadInitialSavedLevel = true;
-      _startLevel(globalLevel: widget.progress.currentGlobalLevel, daily: false);
+    if (widget.isProgressLoaded && !_didInitSession) {
+      _didInitSession = true;
+      _bootstrapSession();
     }
   }
 
@@ -193,18 +391,17 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Auto-pause both count-up stopwatch and countdown whenever app backgrounds
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden) {
       _timerPaused = true;
     } else if (state == AppLifecycleState.resumed) {
-      if (!_levelEnded) _timerPaused = false;
+      if (!_levelEnded && !_pauseDialogOpen) _timerPaused = false;
     }
   }
 
   void _ensureTimerStarted() {
-    if (_timerStarted || _levelEnded) return;
+    if (_timerStarted || _levelEnded || _isTrainingMode) return;
     _timerStarted = true;
     _timerPaused = false;
     _clockTimer?.cancel();
@@ -215,13 +412,78 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       });
       if (_timeLimitSeconds != null && _elapsedSeconds >= _timeLimitSeconds!) {
         _levelEnded = true;
+        _game.setInputLocked(true);
         _clockTimer?.cancel();
         _handleTimeout();
       }
     });
   }
 
-  void _startLevel({required int globalLevel, required bool daily}) {
+  void _startTrainingForStage(int stage) {
+    _clockTimer?.cancel();
+    final training = TrainingLevels.forStage(stage);
+    final addr = StageBlueprint.forGlobalLevel(
+      (stage - 1) * 10 + 1,
+      arrowCount: training.level.arrows.length,
+      lifetimeStars: widget.progress.lifetimeStars,
+    );
+    _isDailyMode = false;
+    _isTrainingMode = true;
+    _activeTraining = training;
+    _trainingStepIndex = 0;
+    _playingGlobalLevel = (stage - 1) * 10 + 1;
+    _bufferCapacity = training.level.bufferCapacity;
+    _level = training.level;
+    _address = addr;
+    _par = ParEstimate(parEffort: training.level.arrows.length, parParks: 0);
+    _gates = training.level.gates.map((g) => g.clone()).toList();
+    _activeGateIndex = 0;
+    _buffer = [];
+    _combo = 0;
+    _maxCombo = 0;
+    _bufferParks = 0;
+    _blockedTaps = 0;
+    _undosUsed = 0;
+    _maxDrainChain = 0;
+    _peakBufferCount = 0;
+    _elapsedSeconds = 0;
+    _timerStarted = false;
+    _timerPaused = false;
+    _timeLimitSeconds = null;
+    _levelEnded = false;
+    _undoStack.clear();
+
+    _game.loadLevel(training.level, newTheme: _theme);
+    _game.setInputLocked(false);
+    _game.setGuidedArrow(
+      training.guidedSteps.isNotEmpty ? training.guidedSteps.first.arrowId : null,
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _skipOrFinishTraining() {
+    final stage = _activeTraining?.stage ?? _address.stage;
+    widget.progress.markTrainingDoneForStage(stage);
+    _startLevel(
+      globalLevel: _playingGlobalLevel,
+      daily: false,
+      allowAutoTraining: false,
+    );
+  }
+
+  void _startLevel({
+    required int globalLevel,
+    required bool daily,
+    bool allowAutoTraining = true,
+  }) {
+    if (!daily && allowAutoTraining) {
+      final levelInStage = (max(1, globalLevel) - 1) % 10 + 1;
+      final stage = (max(1, globalLevel) - 1) ~/ 10 + 1;
+      if (levelInStage == 1 && !widget.progress.hasSeenTrainingForStage(stage)) {
+        _startTrainingForStage(stage);
+        return;
+      }
+    }
     _clockTimer?.cancel();
     final nextLevel = daily
         ? LevelGenerator.generateDaily(DateTime.now().toUtc())
@@ -236,31 +498,171 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     }
     final nextPar = LevelSolver.calculateParEffort(nextLevel);
 
-    setState(() {
-      _isDailyMode = daily;
-      _playingGlobalLevel = daily ? _playingGlobalLevel : globalLevel;
-      _bufferCapacity = nextLevel.bufferCapacity;
-      _level = nextLevel;
-      _address = nextAddress;
-      _par = nextPar;
-      _gates = nextLevel.gates.map((g) => g.clone()).toList();
-      _activeGateIndex = 0;
-      _buffer = [];
-      _combo = 0;
-      _maxCombo = 0;
-      _bufferParks = 0;
-      _blockedTaps = 0;
-      _undosUsed = 0;
-      _maxDrainChain = 0;
-      _peakBufferCount = 0;
-      _elapsedSeconds = 0;
-      _timerStarted = false;
-      _timerPaused = false;
-      _timeLimitSeconds = daily ? null : nextAddress.recommendedTimeSeconds;
-      _levelEnded = false;
-      _undoStack.clear();
-    });
+    _isDailyMode = daily;
+    _isTrainingMode = false;
+    _activeTraining = null;
+    _trainingStepIndex = 0;
+    _playingGlobalLevel = daily ? _playingGlobalLevel : globalLevel;
+    _bufferCapacity = nextLevel.bufferCapacity;
+    _level = nextLevel;
+    _address = nextAddress;
+    _par = nextPar;
+    _gates = nextLevel.gates.map((g) => g.clone()).toList();
+    _activeGateIndex = 0;
+    _buffer = [];
+    _combo = 0;
+    _maxCombo = 0;
+    _bufferParks = 0;
+    _blockedTaps = 0;
+    _undosUsed = 0;
+    _maxDrainChain = 0;
+    _peakBufferCount = 0;
+    _elapsedSeconds = 0;
+    _timerStarted = false;
+    _timerPaused = false;
+    _timeLimitSeconds = daily ? null : nextAddress.recommendedTimeSeconds;
+    _levelEnded = false;
+    _undoStack.clear();
+
     _game.loadLevel(nextLevel, newTheme: _theme);
+    _game.setInputLocked(false);
+    if (mounted) setState(() {});
+  }
+
+  /// Handles Android back-swipe or top-left Home tap without EVER leaving a blank screen!
+  void _handleBackOrHome() {
+    if (_pauseDialogOpen) return;
+    if (_isTrainingMode) {
+      _clockTimer?.cancel();
+      widget.onReturnHome(null);
+      return;
+    }
+    if (_levelEnded) {
+      _clockTimer?.cancel();
+      widget.onReturnHome(null);
+      return;
+    }
+    _showPauseDialog();
+  }
+
+  Future<void> _showPauseDialog() async {
+    if (_pauseDialogOpen) return;
+    final l10n = AppStrings.of(context);
+    final canSkipToNext = !_isDailyMode &&
+        _playingGlobalLevel < widget.progress.currentGlobalLevel;
+    _pauseDialogOpen = true;
+    _timerPaused = true;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) => AlertDialog(
+        scrollable: true,
+        backgroundColor: _theme.cardBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Row(
+          children: [
+            Icon(Icons.pause_circle_rounded, color: _theme.accent, size: 26),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  l10n.t('paused'),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    color: _theme.textPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              key: const ValueKey('pause_resume_btn'),
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              style: FilledButton.styleFrom(
+                backgroundColor: _theme.accent,
+                foregroundColor:
+                    _theme.isDark ? const Color(0xFF0A1416) : Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 11),
+              ),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  l10n.t('resume'),
+                  maxLines: 1,
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                Navigator.of(dialogCtx).pop();
+                await _attemptRetry();
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _isDailyMode
+                      ? l10n.t('retry')
+                      : l10n.t('retryLeft', {
+                          'left': widget.progress.retryPoolRemaining,
+                        }),
+                  maxLines: 1,
+                ),
+              ),
+            ),
+            if (canSkipToNext) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.of(dialogCtx).pop();
+                  _startLevel(
+                    globalLevel: _playingGlobalLevel + 1,
+                    daily: false,
+                  );
+                },
+                icon: const Icon(Icons.skip_next_rounded, size: 19),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(l10n.t('nextLevel'), maxLines: 1),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const ValueKey('pause_home_btn'),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                _clockTimer?.cancel();
+                final hasProgress = _game.activeArrows.length < _level.arrows.length ||
+                    _elapsedSeconds > 0;
+                widget.onReturnHome(hasProgress ? _buildPausedSnapshot() : null);
+              },
+              icon: const Icon(Icons.home_rounded, size: 18),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(l10n.t('home'), maxLines: 1),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    _pauseDialogOpen = false;
+    if (mounted && !_levelEnded) {
+      _timerPaused = false;
+    }
   }
 
   void _onArrowBlocked() {
@@ -314,18 +716,43 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _game.triggerComboPopup(_combo, arrow);
     }
 
+    if (_isTrainingMode && _activeTraining != null) {
+      final steps = _activeTraining!.guidedSteps;
+      if (_trainingStepIndex < steps.length &&
+          arrow.id == steps[_trainingStepIndex].arrowId) {
+        setState(() => _trainingStepIndex++);
+        _game.setGuidedArrow(
+          _trainingStepIndex < steps.length
+              ? steps[_trainingStepIndex].arrowId
+              : null,
+        );
+      }
+    }
+
     if (_game.activeArrows.isEmpty && _buffer.isEmpty) {
       _levelEnded = true;
+      _game.setInputLocked(true);
       _clockTimer?.cancel();
       _game.triggerWinCelebration();
       Future.delayed(const Duration(milliseconds: 480), () {
-        if (mounted) _handleWin();
+        if (!mounted) return;
+        if (_isTrainingMode) {
+          _handleTrainingComplete();
+        } else {
+          _handleWin();
+        }
       });
     } else if (_buffer.length >= _bufferCapacity) {
       _levelEnded = true;
+      _game.setInputLocked(true);
       _timerPaused = true;
       Future.delayed(const Duration(milliseconds: 340), () {
-        if (mounted) _handleSoftFail();
+        if (!mounted) return;
+        if (_isTrainingMode) {
+          _startTrainingForStage(_activeTraining?.stage ?? _address.stage);
+        } else {
+          _handleSoftFail();
+        }
       });
     }
   }
@@ -445,6 +872,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _bufferParks = snap.bufferParks;
     });
     _game.restoreArrows(snap.arrows);
+    _game.setInputLocked(false);
   }
 
   Future<void> _handleHint() async {
@@ -473,14 +901,14 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     setState(() {});
   }
 
-  Future<void> _handleAddSlot() async {
-    if (_bufferCapacity >= 6) return;
+  Future<bool> _handleAddSlot() async {
+    if (_bufferCapacity >= 6) return false;
     final allowed = await _authorizeBooster(
       coinCost: EconomyConfig.extraSlotCost,
       hasFreeToken: false,
       consumeFreeToken: () {},
     );
-    if (!allowed) return;
+    if (!allowed) return false;
 
     if (widget.progress.hapticsEnabled) HapticFeedback.mediumImpact();
     setState(() {
@@ -488,21 +916,98 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _timerPaused = false;
       _bufferCapacity++;
     });
+    _game.setInputLocked(false);
+    return true;
   }
 
-  Future<void> _attemptRetry({bool fromWinModal = false}) async {
+  void _handleTrainingComplete() {
+    final l10n = AppStrings.of(context);
+    final stage = _activeTraining?.stage ?? _address.stage;
+    widget.progress.markTrainingDoneForStage(stage);
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          scrollable: true,
+          backgroundColor: _theme.cardBg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Row(
+            children: [
+              const Icon(
+                Icons.check_circle_rounded,
+                color: Color(0xFF2EC4B6),
+                size: 28,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    l10n.t('practiceDone'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: _theme.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            l10n.t('goalRule'),
+            style: TextStyle(color: _theme.textMuted, fontSize: 13.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                widget.onReturnHome(null);
+              },
+              child: Text(l10n.t('home')),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                _skipOrFinishTraining();
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: _theme.accent,
+                foregroundColor: _theme.isDark ? Colors.black : Colors.white,
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${l10n.t('startStage', {'stage': stage})} →',
+                  maxLines: 1,
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _attemptRetry({bool fromWinModal = false}) async {
+    if (_isTrainingMode) {
+      _startTrainingForStage(_activeTraining?.stage ?? _address.stage);
+      return true;
+    }
     if (_isDailyMode) {
       _startLevel(globalLevel: _playingGlobalLevel, daily: true);
-      return;
+      return true;
     }
 
     final stage = _address.stage;
     if (widget.progress.consumeFreeRetryForStage(stage)) {
       _startLevel(globalLevel: _playingGlobalLevel, daily: false);
-      return;
+      return true;
     }
 
-    // Stage shared retry pool is at 0: let player choose Ad (+2) or Coins
     _timerPaused = true;
     final granted = await showDialog<bool>(
       context: context,
@@ -531,10 +1036,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
     if (granted == true && widget.progress.consumeFreeRetryForStage(stage)) {
       _startLevel(globalLevel: _playingGlobalLevel, daily: false);
-    } else if (!fromWinModal && !_levelEnded) {
+      return true;
+    }
+    if (!fromWinModal && !_levelEnded) {
       _timerPaused = false;
     }
-    setState(() {});
+    if (mounted) setState(() {});
+    return false;
   }
 
   void _handleWin() {
@@ -609,7 +1117,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     final shareText = _isDailyMode
         ? 'ClearLane Daily ${_level.dailyLabel}\n'
             '${_gates.map((g) => g.arrowColor.emoji).join()}\n'
-            '$starGlyphs${isGenius ? ' 👑G' : ''} · YOU ${telemetry.playerEffort} / PAR ${_par.parEffort} · ${_formatClock(telemetry.elapsedSeconds)}\n'
+            '$starGlyphs${isGenius ? ' 👑G' : ''} · YOU ${telemetry.playerEffort} / GOAL ${_par.parEffort} · ${_formatClock(telemetry.elapsedSeconds)}\n'
             'Play ClearLane: https://play.google.com/store/apps/details?id=com.balaji.clearlane'
         : null;
 
@@ -621,39 +1129,54 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogCtx) => WinAchievementModal(
-        theme: _theme,
-        address: _address,
-        isDaily: _isDailyMode,
-        dailyLabel: _level.dailyLabel,
-        telemetry: telemetry,
-        par: _par,
-        stars: stars,
-        score: score,
-        skillHighlight: skillHighlight,
-        settlement: settlement,
-        personalTopRuns: widget.progress.topRunsForKey(scoreKey),
-        benchmarks: benchmarks,
-        stageRetriesRemaining: widget.progress.retryPoolRemaining,
-        dailyShareText: shareText,
-        onDoubleBaseAd: () {
-          widget.progress.addCoins(settlement.baseCoinsEarned);
-          setState(() {});
-        },
-        onRetry: () {
+      builder: (dialogCtx) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          // Back swipe on Win Modal cleanly returns to Home Hub instead of blank screen!
           Navigator.of(dialogCtx).pop();
-          _attemptRetry(fromWinModal: true);
+          widget.onReturnHome(null);
         },
-        onNext: () {
-          Navigator.of(dialogCtx).pop();
-          if (shouldShowInterstitial) {
-            _adPolicy.markInterstitialShown(DateTime.now());
-          }
-          final nextLvl = _isDailyMode
-              ? widget.progress.currentGlobalLevel
-              : _address.globalLevel + 1;
-          _startLevel(globalLevel: nextLvl, daily: false);
-        },
+        child: WinAchievementModal(
+          theme: _theme,
+          address: _address,
+          isDaily: _isDailyMode,
+          dailyLabel: _level.dailyLabel,
+          telemetry: telemetry,
+          par: _par,
+          stars: stars,
+          score: score,
+          skillHighlight: skillHighlight,
+          settlement: settlement,
+          personalTopRuns: widget.progress.topRunsForKey(scoreKey),
+          benchmarks: benchmarks,
+          stageRetriesRemaining: widget.progress.retryPoolRemaining,
+          dailyShareText: shareText,
+          onDoubleBaseAd: () {
+            widget.progress.addCoins(settlement.baseCoinsEarned);
+            setState(() {});
+          },
+          onHome: () {
+            Navigator.of(dialogCtx).pop();
+            widget.onReturnHome(null);
+          },
+          onRetry: () async {
+            final restarted = await _attemptRetry(fromWinModal: true);
+            if (restarted && dialogCtx.mounted) {
+              Navigator.of(dialogCtx).pop();
+            }
+          },
+          onNext: () {
+            Navigator.of(dialogCtx).pop();
+            if (shouldShowInterstitial) {
+              _adPolicy.markInterstitialShown(DateTime.now());
+            }
+            final nextLvl = _isDailyMode
+                ? widget.progress.currentGlobalLevel
+                : _address.globalLevel + 1;
+            _startLevel(globalLevel: nextLvl, daily: false);
+          },
+        ),
       ),
     );
   }
@@ -663,44 +1186,63 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogCtx) => AlertDialog(
-        scrollable: true,
-        backgroundColor: _theme.cardBg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: Text(
-          l10n.t('laneJammed'),
-          style: TextStyle(
-            fontWeight: FontWeight.w900,
-            color: _theme.textPrimary,
+      builder: (dialogCtx) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          Navigator.of(dialogCtx).pop();
+          widget.onReturnHome(null);
+        },
+        child: AlertDialog(
+          scrollable: true,
+          backgroundColor: _theme.cardBg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: Text(
+            l10n.t('laneJammed'),
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              color: _theme.textPrimary,
+            ),
           ),
-        ),
-        content: Text(
-          l10n.t('jamDesc'),
-          style: TextStyle(color: _theme.textMuted),
-        ),
-        actions: [
-          if (_bufferCapacity < 6)
-            FilledButton.tonal(
+          content: Text(
+            l10n.t('jamDesc'),
+            style: TextStyle(color: _theme.textMuted),
+          ),
+          actions: [
+            TextButton(
               onPressed: () {
                 Navigator.of(dialogCtx).pop();
-                _handleAddSlot();
+                widget.onReturnHome(null);
               },
-              child: Text(l10n.t('addSlot')),
+              child: Text(l10n.t('home')),
             ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogCtx).pop();
-              _attemptRetry();
-            },
-            child: Text(
-              _isDailyMode
-                  ? l10n.t('retry')
-                  : l10n.t('retryLeft', {
-                      'left': widget.progress.retryPoolRemaining,
-                    }),
+            if (_bufferCapacity < 6)
+              FilledButton.tonal(
+                onPressed: () async {
+                  final revived = await _handleAddSlot();
+                  if (revived && dialogCtx.mounted) {
+                    Navigator.of(dialogCtx).pop();
+                  }
+                },
+                child: Text(l10n.t('addSlot')),
+              ),
+            FilledButton(
+              onPressed: () async {
+                final restarted = await _attemptRetry();
+                if (restarted && dialogCtx.mounted) {
+                  Navigator.of(dialogCtx).pop();
+                }
+              },
+              child: Text(
+                _isDailyMode
+                    ? l10n.t('retry')
+                    : l10n.t('retryLeft', {
+                        'left': widget.progress.retryPoolRemaining,
+                      }),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -710,53 +1252,69 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogCtx) => AlertDialog(
-        scrollable: true,
-        backgroundColor: _theme.cardBg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: Text(
-          l10n.t('timeUp'),
-          style: TextStyle(
-            fontWeight: FontWeight.w900,
-            color: _theme.textPrimary,
+      builder: (dialogCtx) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          Navigator.of(dialogCtx).pop();
+          widget.onReturnHome(null);
+        },
+        child: AlertDialog(
+          scrollable: true,
+          backgroundColor: _theme.cardBg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: Text(
+            l10n.t('timeUp'),
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              color: _theme.textPrimary,
+            ),
           ),
+          content: Text(
+            l10n.t('timeUpDesc'),
+            style: TextStyle(color: _theme.textMuted),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                widget.onReturnHome(null);
+              },
+              child: Text(l10n.t('home')),
+            ),
+            FilledButton.tonal(
+              onPressed: () async {
+                final ok = await _authorizeBooster(
+                  coinCost: EconomyConfig.timeoutContinueCoinCost,
+                  hasFreeToken: false,
+                  consumeFreeToken: () {},
+                );
+                if (ok && mounted) {
+                  if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                  setState(() {
+                    _timeLimitSeconds =
+                        (_timeLimitSeconds ?? _elapsedSeconds) +
+                            EconomyConfig.timeoutExtraSeconds;
+                    _levelEnded = false;
+                    _timerStarted = false;
+                  });
+                  _game.setInputLocked(false);
+                  _ensureTimerStarted();
+                }
+              },
+              child: Text(l10n.t('addTime')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final restarted = await _attemptRetry();
+                if (restarted && dialogCtx.mounted) {
+                  Navigator.of(dialogCtx).pop();
+                }
+              },
+              child: Text(l10n.t('retry')),
+            ),
+          ],
         ),
-        content: Text(
-          l10n.t('timeUpDesc'),
-          style: TextStyle(color: _theme.textMuted),
-        ),
-        actions: [
-          FilledButton.tonal(
-            onPressed: () async {
-              Navigator.of(dialogCtx).pop();
-              final ok = await _authorizeBooster(
-                coinCost: EconomyConfig.timeoutContinueCoinCost,
-                hasFreeToken: false,
-                consumeFreeToken: () {},
-              );
-              if (ok && mounted) {
-                setState(() {
-                  _timeLimitSeconds =
-                      (_timeLimitSeconds ?? _elapsedSeconds) +
-                          EconomyConfig.timeoutExtraSeconds;
-                  _levelEnded = false;
-                  _timerStarted = false;
-                });
-                _ensureTimerStarted();
-              } else if (mounted) {
-                _attemptRetry();
-              }
-            },
-            child: Text(l10n.t('addTime')),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogCtx).pop();
-              _attemptRetry();
-            },
-            child: Text(l10n.t('retry')),
-          ),
-        ],
       ),
     );
   }
@@ -779,7 +1337,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         ),
       ),
     ).whenComplete(() {
-      if (!_levelEnded) _timerPaused = false;
+      if (!_levelEnded && !_pauseDialogOpen) _timerPaused = false;
     });
   }
 
@@ -807,8 +1365,17 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         ),
       ),
     ).whenComplete(() {
-      if (!_levelEnded) _timerPaused = false;
+      if (!_levelEnded && !_pauseDialogOpen) _timerPaused = false;
     });
+  }
+
+  String _trainingTipText(AppStrings l10n) {
+    final tr = _activeTraining;
+    if (tr == null) return '';
+    if (_trainingStepIndex < tr.guidedSteps.length) {
+      return l10n.t(tr.guidedSteps[_trainingStepIndex].tipKey);
+    }
+    return l10n.t('trainFreeFinish');
   }
 
   String _formatClock(int sec) {
@@ -839,332 +1406,485 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _ => null,
     };
 
-    return Scaffold(
-      body: ProceduralThemeBackdrop(
-        theme: t,
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Top HUD
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 8, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Text(
-                              _isDailyMode
-                                  ? l10n.t('dailyTitle', {
-                                      'date': _level.dailyLabel ?? '',
-                                    })
-                                  : l10n.t('stageHud', {
-                                      'stage': _address.stage,
-                                      'level': _address.levelInStage,
-                                    }),
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleBackOrHome();
+      },
+      child: Scaffold(
+        body: ProceduralThemeBackdrop(
+          theme: t,
+          child: SafeArea(
+            child: Column(
+              children: [
+                // Top HUD (Practice Bar OR Standard Game Bar with Home button)
+                if (_isTrainingMode)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 12, 4),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 34,
+                                minHeight: 34,
+                              ),
+                              tooltip: l10n.t('home'),
+                              onPressed: _handleBackOrHome,
+                              icon: Icon(
+                                Icons.home_rounded,
                                 color: t.textPrimary,
+                                size: 21,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFCA3A).withAlpha(38),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: const Color(0xFFFFCA3A).withAlpha(150),
+                                  ),
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.school_rounded,
+                                        size: 15,
+                                        color: Color(0xFFFFCA3A),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        l10n.t('practiceStage', {
+                                          'stage': _activeTraining?.stage ??
+                                              _address.stage,
+                                        }),
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: Color(0xFFFFCA3A),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.tonal(
+                              key: const ValueKey('skip_training_btn'),
+                              onPressed: _skipOrFinishTraining,
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                minimumSize: const Size(0, 34),
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${l10n.t('skip')} →',
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: t.boardBg.withAlpha(220),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: t.accent.withAlpha(90)),
+                          ),
+                          child: Text(
+                            _trainingTipText(l10n),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: t.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 6, 8, 4),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          key: const ValueKey('hud_home_btn'),
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 34,
+                            minHeight: 34,
+                          ),
+                          tooltip: l10n.t('home'),
+                          onPressed: _handleBackOrHome,
+                          icon: Icon(
+                            Icons.home_rounded,
+                            color: t.textPrimary,
+                            size: 21,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  _isDailyMode
+                                      ? l10n.t('dailyTitle', {
+                                          'date': _level.dailyLabel ?? '',
+                                        })
+                                      : l10n.t('stageHud', {
+                                          'stage': _address.stage,
+                                          'level': _address.levelInStage,
+                                        }),
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w900,
+                                    color: t.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: urgentClock
+                                            ? const Color(0xFFFF595E)
+                                                .withAlpha(55)
+                                            : t.boardBg.withAlpha(180),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: urgentClock
+                                              ? const Color(0xFFFF595E)
+                                              : t.textMuted.withAlpha(45),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            isCountdown
+                                                ? Icons.hourglass_bottom_rounded
+                                                : Icons.timer_outlined,
+                                            size: 12,
+                                            color: urgentClock
+                                                ? const Color(0xFFFF595E)
+                                                : t.textMuted,
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Text(
+                                            _formatClock(displaySeconds),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: urgentClock
+                                                  ? const Color(0xFFFF595E)
+                                                  : t.textPrimary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (!_isDailyMode && roleTag != null) ...[
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        roleTag.$1,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: roleTag.$2,
+                                        ),
+                                      ),
+                                    ],
+                                    if (_combo >= 2) ...[
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'x$_combo',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w900,
+                                          color: t.secondaryAccent,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          onTap: _openThemeShop,
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: t.boardBg.withAlpha(200),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: t.secondaryAccent.withAlpha(110),
+                              ),
+                            ),
+                            child: Text(
+                              '🪙 ${widget.progress.coins}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                color: t.secondaryAccent,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              // Uncapped Stopwatch OR Countdown Clock
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: urgentClock
-                                      ? const Color(0xFFFF595E).withAlpha(55)
-                                      : t.boardBg.withAlpha(180),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: urgentClock
-                                        ? const Color(0xFFFF595E)
-                                        : t.textMuted.withAlpha(45),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      isCountdown
-                                          ? Icons.hourglass_bottom_rounded
-                                          : Icons.timer_outlined,
-                                      size: 12,
-                                      color: urgentClock
-                                          ? const Color(0xFFFF595E)
-                                          : t.textMuted,
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      _formatClock(displaySeconds),
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        color: urgentClock
-                                            ? const Color(0xFFFF595E)
-                                            : t.textPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (!_isDailyMode && roleTag != null) ...[
-                                const SizedBox(width: 6),
-                                Text(
-                                  roleTag.$1,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: roleTag.$2,
-                                  ),
-                                ),
-                              ],
-                              if (_combo >= 2) ...[
-                                const SizedBox(width: 6),
-                                Text(
-                                  'x$_combo',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                    color: t.secondaryAccent,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Coin Balance Pill (tap opens Theme Shop)
-                    InkWell(
-                      onTap: _openThemeShop,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 5,
                         ),
-                        decoration: BoxDecoration(
-                          color: t.boardBg.withAlpha(200),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: t.secondaryAccent.withAlpha(110),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          tooltip: l10n.t('profileVaults'),
+                          onPressed: _openProfileVaults,
+                          icon: Icon(
+                            Icons.emoji_events_rounded,
+                            color: t.textPrimary,
+                            size: 20,
                           ),
                         ),
-                        child: Text(
-                          '🪙 ${widget.progress.coins}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                            color: t.secondaryAccent,
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          tooltip: l10n.t('themesShop'),
+                          onPressed: _openThemeShop,
+                          icon: Icon(
+                            Icons.palette_outlined,
+                            color: t.accent,
+                            size: 20,
                           ),
                         ),
-                      ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          tooltip: l10n.t('practice'),
+                          onPressed: () =>
+                              _startTrainingForStage(_address.stage),
+                          icon: Icon(
+                            Icons.help_outline_rounded,
+                            color: t.textMuted,
+                            size: 19,
+                          ),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: l10n.t('profileVaults'),
-                      onPressed: _openProfileVaults,
-                      icon: Icon(
-                        Icons.emoji_events_rounded,
-                        color: t.textPrimary,
-                        size: 21,
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: l10n.t('themesShop'),
-                      onPressed: _openThemeShop,
-                      icon: Icon(
-                        Icons.palette_outlined,
-                        color: t.accent,
-                        size: 21,
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: 'Daily',
-                      onPressed: () => _startLevel(
-                        globalLevel: widget.progress.currentGlobalLevel,
-                        daily: !_isDailyMode,
-                      ),
-                      icon: Icon(
-                        _isDailyMode
-                            ? Icons.grid_view_rounded
-                            : Icons.calendar_today_rounded,
-                        color: t.textPrimary,
-                        size: 20,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Active & Upcoming Exit Gates (locked LTR so arrow geometry matches)
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (var i = 0; i < upcomingGates.length; i++)
-                        _GateBadge(
-                          gate: upcomingGates[i],
-                          isActive: i == 0,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
 
-              // Interactive Flame Board — strictly LTR even in Arabic RTL locale!
-              Expanded(
-                child: Directionality(
-                  key: const ValueKey('clearlane_board_ltr'),
+                // Active & Upcoming Exit Gates (LTR locked)
+                Directionality(
                   textDirection: TextDirection.ltr,
-                  child: GameWidget(game: _game),
-                ),
-              ),
-
-              // Buffer Dock (LTR)
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: t.boardBg.withAlpha(220),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: dangerBuffer
-                          ? const Color(0xFFFF595E)
-                          : t.accent.withAlpha(55),
-                      width: dangerBuffer ? 2.2 : 1.2,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < upcomingGates.length; i++)
+                          _GateBadge(
+                            gate: upcomingGates[i],
+                            isActive: i == 0,
+                          ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: List.generate(_bufferCapacity, (index) {
-                      final hasItem = index < _buffer.length;
-                      final slotColor = hasItem ? _buffer[index].color : null;
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        width: _bufferCapacity >= 6 ? 40 : 44,
-                        height: _bufferCapacity >= 6 ? 40 : 44,
-                        decoration: BoxDecoration(
-                          gradient: hasItem
-                              ? LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    HSLColor.fromColor(slotColor!)
-                                        .withLightness(
-                                          (HSLColor.fromColor(slotColor)
-                                                      .lightness +
-                                                  0.12)
-                                              .clamp(0.0, 1.0),
-                                        )
-                                        .toColor(),
-                                    slotColor,
-                                  ],
+                ),
+
+                // Interactive Flame Board — strictly LTR even in Arabic RTL locale
+                Expanded(
+                  child: Directionality(
+                    key: const ValueKey('clearlane_board_ltr'),
+                    textDirection: TextDirection.ltr,
+                    child: GameWidget(game: _game),
+                  ),
+                ),
+
+                // Buffer Dock (LTR locked)
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: t.boardBg.withAlpha(220),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: dangerBuffer
+                            ? const Color(0xFFFF595E)
+                            : t.accent.withAlpha(55),
+                        width: dangerBuffer ? 2.2 : 1.2,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: List.generate(_bufferCapacity, (index) {
+                        final hasItem = index < _buffer.length;
+                        final slotColor = hasItem ? _buffer[index].color : null;
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: _bufferCapacity >= 6 ? 40 : 44,
+                          height: _bufferCapacity >= 6 ? 40 : 44,
+                          decoration: BoxDecoration(
+                            gradient: hasItem
+                                ? LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      HSLColor.fromColor(slotColor!)
+                                          .withLightness(
+                                            (HSLColor.fromColor(slotColor)
+                                                        .lightness +
+                                                    0.12)
+                                                .clamp(0.0, 1.0),
+                                          )
+                                          .toColor(),
+                                      slotColor,
+                                    ],
+                                  )
+                                : null,
+                            color: hasItem ? null : t.slotBg,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: hasItem
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.black.withAlpha(65),
+                                      offset: const Offset(0, 3),
+                                      blurRadius: 4,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: hasItem
+                              ? const Icon(
+                                  Icons.arrow_upward_rounded,
+                                  color: Colors.white,
+                                  size: 22,
                                 )
                               : null,
-                          color: hasItem ? null : t.slotBg,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: hasItem
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withAlpha(65),
-                                    offset: const Offset(0, 3),
-                                    blurRadius: 4,
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: hasItem
-                            ? const Icon(
-                                Icons.arrow_upward_rounded,
-                                color: Colors.white,
-                                size: 22,
-                              )
-                            : null,
-                      );
-                    }),
+                        );
+                      }),
+                    ),
                   ),
                 ),
-              ),
 
-              // Bottom Booster Bar
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-                child: Row(
-                  children: [
-                    _BoosterButton(
-                      icon: Icons.undo_rounded,
-                      label: l10n.t('undo'),
-                      badge: widget.progress.freeUndos > 0
-                          ? '${widget.progress.freeUndos}'
-                          : '${EconomyConfig.undoCost}',
-                      color: t.textPrimary,
-                      accent: t.accent,
-                      onTap: _undoStack.isEmpty ? null : _handleUndo,
+                // Bottom Booster Bar (hidden during simple guided practice)
+                if (!_isTrainingMode)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                    child: Row(
+                      children: [
+                        _BoosterButton(
+                          icon: Icons.undo_rounded,
+                          label: l10n.t('undo'),
+                          badge: widget.progress.freeUndos > 0
+                              ? '${widget.progress.freeUndos}'
+                              : '${EconomyConfig.undoCost}',
+                          color: t.textPrimary,
+                          accent: t.accent,
+                          onTap: _undoStack.isEmpty ? null : _handleUndo,
+                        ),
+                        _BoosterButton(
+                          icon: Icons.lightbulb_outline_rounded,
+                          label: l10n.t('hint'),
+                          badge: widget.progress.freeHints > 0
+                              ? '${widget.progress.freeHints}'
+                              : '${EconomyConfig.hintCost}',
+                          color: t.textPrimary,
+                          accent: t.accent,
+                          onTap: _handleHint,
+                        ),
+                        _BoosterButton(
+                          icon: Icons.add_box_outlined,
+                          label: l10n.t('addSlot'),
+                          badge: '${EconomyConfig.extraSlotCost}',
+                          color: t.textPrimary,
+                          accent: t.accent,
+                          onTap: _bufferCapacity >= 6 ? null : _handleAddSlot,
+                        ),
+                        _BoosterButton(
+                          icon: Icons.refresh_rounded,
+                          label: _isDailyMode
+                              ? l10n.t('retry')
+                              : l10n.t('retryLeft', {
+                                  'left': widget.progress.retryPoolRemaining,
+                                }),
+                          badge: null,
+                          color: t.textPrimary,
+                          accent: t.secondaryAccent,
+                          onTap: () => _attemptRetry(),
+                        ),
+                      ],
                     ),
-                    _BoosterButton(
-                      icon: Icons.lightbulb_outline_rounded,
-                      label: l10n.t('hint'),
-                      badge: widget.progress.freeHints > 0
-                          ? '${widget.progress.freeHints}'
-                          : '${EconomyConfig.hintCost}',
-                      color: t.textPrimary,
-                      accent: t.accent,
-                      onTap: _handleHint,
-                    ),
-                    _BoosterButton(
-                      icon: Icons.add_box_outlined,
-                      label: l10n.t('addSlot'),
-                      badge: '${EconomyConfig.extraSlotCost}',
-                      color: t.textPrimary,
-                      accent: t.accent,
-                      onTap: _bufferCapacity >= 6 ? null : _handleAddSlot,
-                    ),
-                    _BoosterButton(
-                      icon: Icons.refresh_rounded,
-                      label: _isDailyMode
-                          ? l10n.t('retry')
-                          : l10n.t('retryLeft', {
-                              'left': widget.progress.retryPoolRemaining,
-                            }),
-                      badge: null,
-                      color: t.textPrimary,
-                      accent: t.secondaryAccent,
-                      onTap: () => _attemptRetry(),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),

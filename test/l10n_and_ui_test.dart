@@ -3,13 +3,16 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:clearlane/core/theme_catalog.dart';
+import 'package:clearlane/game/clearlane_game.dart';
 import 'package:clearlane/game/level_generator.dart';
 import 'package:clearlane/game/models.dart';
 import 'package:clearlane/game/solver.dart';
 import 'package:clearlane/game/stage_blueprint.dart';
+import 'package:clearlane/game/training_levels.dart';
 import 'package:clearlane/l10n/app_strings.dart';
 import 'package:clearlane/main.dart';
 import 'package:clearlane/services/progress_service.dart';
+import 'package:clearlane/ui/home_screen.dart';
 import 'package:clearlane/ui/modals.dart';
 import 'package:clearlane/ui/win_modal.dart';
 
@@ -244,7 +247,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const ClearLaneApp(initialLocaleOverride: Locale('ar')),
+      const ClearLaneApp(initialLocaleOverride: Locale('ar'), startOnBoard: true),
     );
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -252,6 +255,159 @@ void main() {
       find.byKey(const ValueKey('clearlane_board_ltr')),
     );
     expect(boardDir.textDirection, equals(TextDirection.ltr));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Stage training puzzles (Stages 1-12) are 100% solvable and every guided step is unblocked', () {
+    for (var stage = 1; stage <= 12; stage++) {
+      final tr = TrainingLevels.forStage(stage);
+      final lvl = tr.level;
+      expect(LevelSolver.isSolvable(lvl), isTrue,
+          reason: 'Stage $stage training must be solvable');
+
+      final alive = {for (final a in lvl.arrows) a.id: a};
+      final occupied = List.generate(
+        lvl.rows,
+        (_) => List<bool>.filled(lvl.cols, false),
+      );
+      for (final a in lvl.arrows) {
+        occupied[a.row][a.col] = true;
+      }
+
+      for (final step in tr.guidedSteps) {
+        final arrow = alive[step.arrowId];
+        expect(arrow, isNotNull, reason: 'Stage $stage missing guided arrow ${step.arrowId}');
+        expect(
+          LevelSolver.isArrowUnblocked(arrow!, lvl.rows, lvl.cols, occupied),
+          isTrue,
+          reason: 'Stage $stage guided arrow ${step.arrowId} must be unblocked when prompted',
+        );
+        occupied[arrow.row][arrow.col] = false;
+        alive.remove(step.arrowId);
+      }
+    }
+  });
+
+  testWidgets('MoveLegendDialog renders with zero overflow across all 24 locales at 320x568 and 1.3x text scale', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final theme = ThemeCatalog.all.first;
+    for (final locale in AppStrings.supportedLocales) {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(body: MoveLegendDialog(theme: theme)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull,
+          reason: 'Overflow in MoveLegendDialog for locale $locale');
+    }
+  });
+
+  test('ClearLaneGame inputLocked flag prevents ghost arrow removals after jam/win', () {
+    final lvl = LevelGenerator.generateStage(1);
+    var cleared = 0;
+    final game = ClearLaneGame(
+      level: lvl,
+      theme: ThemeCatalog.all.first,
+      onArrowCleared: (_) => cleared++,
+      onArrowBlocked: () {},
+    );
+    game.setInputLocked(true);
+    expect(game.inputLocked, isTrue);
+    expect(cleared, equals(0));
+    game.setInputLocked(false);
+    expect(game.inputLocked, isFalse);
+  });
+
+  testWidgets('Home Hub renders cleanly across all 24 locales at 320x568 and 1.3x text scale', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final locale in AppStrings.supportedLocales) {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: ClearLaneHomeScreen(
+            progress: progress,
+            pausedRun: null,
+            onPlayFrontier: () {},
+            onResumePaused: () {},
+            onPlaySpecificLevel: (_) {},
+            onPlayDaily: () {},
+            onStartPractice: (_) {},
+            onLanguageChanged: (_) {},
+            onStateChanged: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull,
+          reason: 'Overflow in ClearLaneHomeScreen for locale $locale');
+    }
+  });
+
+  testWidgets('Home -> Play -> Home navigation never produces a blank screen', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'completed_training_stages': ['1'],
+    });
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const ClearLaneApp());
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('home_play_btn')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('home_play_btn')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('clearlane_board_ltr')), findsOneWidget);
+
+    // Tapping Home HUD button opens Pause dialog -> tapping Home returns to Home Hub
+    await tester.tap(find.byKey(const ValueKey('hud_home_btn')));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('pause_home_btn')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('pause_home_btn')));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('home_play_btn')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

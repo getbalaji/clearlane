@@ -18,6 +18,8 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   final List<_LaneBeam> _beams = [];
 
   int? hintedArrowId;
+  int? guidedArrowId;
+  bool inputLocked = false;
   double _shakeTime = 0;
   double _elapsed = 0;
   final _rng = Random();
@@ -45,6 +47,8 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     if (newTheme != null) theme = newTheme;
     activeArrows = List<ArrowTile>.from(newLevel.arrows);
     hintedArrowId = null;
+    guidedArrowId = null;
+    inputLocked = false;
     _particles.clear();
     _popups.clear();
     _beams.clear();
@@ -61,6 +65,14 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
   void setHint(int? arrowId) {
     hintedArrowId = arrowId;
+  }
+
+  void setGuidedArrow(int? arrowId) {
+    guidedArrowId = arrowId;
+  }
+
+  void setInputLocked(bool locked) {
+    inputLocked = locked;
   }
 
   void setTheme(ClearLaneTheme newTheme) {
@@ -169,6 +181,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
   @override
   void onTapDown(TapDownEvent event) {
+    if (inputLocked) return;
     final tap = event.localPosition;
     for (final arrow in List<ArrowTile>.from(activeArrows)) {
       final vis = _visuals[arrow.id];
@@ -230,6 +243,14 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   }
 
   void _handleArrowTap(ArrowTile arrow, _ArrowVisual vis) {
+    if (guidedArrowId != null && arrow.id != guidedArrowId) {
+      final targetVis = _visuals[guidedArrowId!];
+      if (targetVis != null) {
+        targetVis.flashTimer = 0.30;
+      }
+      return;
+    }
+
     final blocker = _findFirstBlocker(arrow);
 
     if (blocker == null) {
@@ -600,7 +621,38 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       );
     }
 
-    if (hintedArrowId == vis.tile.id && !vis.isExiting) {
+    if (guidedArrowId != null && guidedArrowId != vis.tile.id && !vis.isExiting) {
+      canvas.drawRRect(
+        faceRRect,
+        Paint()..color = Colors.black.withAlpha(115),
+      );
+    }
+
+    if (guidedArrowId == vis.tile.id && !vis.isExiting) {
+      final pulse = 0.5 + 0.5 * sin(_elapsed * 6.5);
+      canvas.drawRRect(
+        faceRRect.inflate(3.0 + pulse * 4.5),
+        Paint()
+          ..color = const Color(0xFFFFCA3A).withAlpha((185 + 70 * pulse).round())
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4.0,
+      );
+      // Friendly pulsing tap ripple at bottom-right of guided tile
+      final tapCenter = Offset(tileSize * 0.24, tileSize * 0.24 - pulse * 5.0);
+      canvas.drawCircle(
+        tapCenter,
+        tileSize * (0.14 + pulse * 0.06),
+        Paint()
+          ..color = const Color(0xFFFFCA3A).withAlpha((120 * (1.0 - pulse * 0.5)).round())
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4,
+      );
+      canvas.drawCircle(
+        tapCenter,
+        tileSize * 0.08,
+        Paint()..color = Colors.white.withAlpha(235),
+      );
+    } else if (hintedArrowId == vis.tile.id && !vis.isExiting) {
       final pulse = 0.5 + 0.5 * sin(_elapsed * 7.5);
       canvas.drawRRect(
         faceRRect.inflate(2.5 + pulse * 3.0),

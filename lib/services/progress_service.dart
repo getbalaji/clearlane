@@ -53,6 +53,7 @@ class ProgressService {
   static const _kFreeUndos = 'free_undos_count';
   static const _kPlayStyleHistory = 'play_style_history_v1';
   static const _kDailyHintDate = 'daily_hint_claim_date';
+  static const _kCompletedTrainings = 'completed_training_stages';
 
   int currentGlobalLevel = 1;
   int coins = EconomyConfig.initialCoins;
@@ -75,6 +76,7 @@ class ProgressService {
   int freeUndos = 1;
   List<PlayStyleMetrics> playStyleHistory = [];
   String lastDailyHintDate = '';
+  Set<int> completedTrainingStages = {};
 
   int get lifetimeStars =>
       bestStars.values.fold<int>(0, (sum, s) => sum + s);
@@ -168,6 +170,11 @@ class ProgressService {
     final rawChests = prefs.getStringList(_kClaimedChests);
     if (rawChests != null) {
       claimedStageChests = rawChests.map(int.tryParse).whereType<int>().toSet();
+    }
+
+    final rawTrainings = prefs.getStringList(_kCompletedTrainings);
+    if (rawTrainings != null) {
+      completedTrainingStages = rawTrainings.map(int.tryParse).whereType<int>().toSet();
     }
 
     final rawVaults = prefs.getStringList(_kClaimedVaults);
@@ -284,6 +291,14 @@ class ProgressService {
     selectedThemeId = theme.id;
     save();
     return true;
+  }
+
+  bool hasSeenTrainingForStage(int stage) => completedTrainingStages.contains(stage);
+
+  void markTrainingDoneForStage(int stage) {
+    if (completedTrainingStages.add(stage)) {
+      save();
+    }
   }
 
   bool isVaultClaimed(int stage, StageVaultTier tier) {
@@ -437,6 +452,10 @@ class ProgressService {
     await prefs.setStringList(
       _kClaimedChests,
       claimedStageChests.map((e) => '$e').toList(),
+    );
+    await prefs.setStringList(
+      _kCompletedTrainings,
+      completedTrainingStages.map((e) => '$e').toList(),
     );
     await prefs.setStringList(
       _kClaimedVaults,
