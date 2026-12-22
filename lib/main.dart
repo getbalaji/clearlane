@@ -38,6 +38,7 @@ class ClearLaneApp extends StatefulWidget {
 }
 
 class _ClearLaneAppState extends State<ClearLaneApp> {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final ProgressService _progress = ProgressService();
   bool _loaded = false;
   late bool _showHome;
@@ -96,6 +97,65 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
     });
   }
 
+  /// Closes the infinite Stage-selector replay loophole!
+  /// Starting a brand-new frontier level is FREE.
+  /// Replaying ANY previously cleared level (from Stages, Replay Previous, or
+  /// wiping a paused run with Retry) MUST consume 1 Retry from the Stage pool,
+  /// or open RetryCapDialog (Watch Ad +2 OR Coins 50/90) when retries are 0.
+  Future<void> _openWithRetryGate(
+    int targetGlobalLevel, {
+    bool forceConsumeRetry = false,
+  }) async {
+    final safeLv = max(1, targetGlobalLevel);
+    final needsRetry = forceConsumeRetry || _progress.isReplayLevel(safeLv);
+
+    if (!needsRetry) {
+      _openGame(globalLevel: safeLv);
+      return;
+    }
+
+    final activeStage = _progress.currentStage;
+    if (_progress.consumeFreeRetryForStage(activeStage)) {
+      _openGame(globalLevel: safeLv);
+      return;
+    }
+
+    final ctx = _navKey.currentContext;
+    if (ctx == null) return;
+    final activeTheme = ThemeCatalog.byId(_progress.selectedThemeId);
+
+    final granted = await showDialog<bool>(
+      context: ctx,
+      builder: (dialogCtx) => RetryCapDialog(
+        theme: activeTheme,
+        stage: activeStage,
+        coins: _progress.coins,
+        onWatchAd: () {
+          _progress.grantRetries(EconomyConfig.retryAdGrantCount);
+          Navigator.of(dialogCtx).pop(true);
+        },
+        onBuyOne: () {
+          if (_progress.spendCoins(EconomyConfig.retrySingleCoinCost)) {
+            _progress.grantRetries(1);
+            Navigator.of(dialogCtx).pop(true);
+          }
+        },
+        onBuyThree: () {
+          if (_progress.spendCoins(EconomyConfig.retryPack3CoinCost)) {
+            _progress.grantRetries(3);
+            Navigator.of(dialogCtx).pop(true);
+          }
+        },
+      ),
+    );
+
+    if (granted == true && _progress.consumeFreeRetryForStage(activeStage)) {
+      _openGame(globalLevel: safeLv);
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final activeTheme = ThemeCatalog.byId(_progress.selectedThemeId);
@@ -103,6 +163,7 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
         AppStrings.localeFromCode(_progress.languageCode);
 
     return MaterialApp(
+      navigatorKey: _navKey,
       title: 'ClearLane',
       debugShowCheckedModeBanner: false,
       locale: resolvedOverride,
@@ -116,6 +177,7 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
       ],
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Lato',
         brightness: activeTheme.isDark ? Brightness.dark : Brightness.light,
         colorSchemeSeed: activeTheme.accent,
         scaffoldBackgroundColor: activeTheme.bgTop,
@@ -139,7 +201,13 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
                   );
                 }
               },
-              onPlaySpecificLevel: (lv) => _openGame(globalLevel: lv),
+              onPlaySpecificLevel: (lv) => _openWithRetryGate(lv),
+              onRetryPaused: () {
+                final snap = _pausedRun;
+                if (snap != null) {
+                  _openWithRetryGate(snap.globalLevel, forceConsumeRetry: true);
+                }
+              },
               onPlayDaily: () => _openGame(
                 globalLevel: _progress.currentGlobalLevel,
                 daily: true,
@@ -699,23 +767,39 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       HapticFeedback.lightImpact();
     }
 
+    var matchedGateDirect = false;
+    var parkedSlotIdx = 0;
+    var drainedColors = <ArrowColor>[];
+
     setState(() {
       if (_activeGateIndex < _gates.length &&
           arrow.arrowColor == _gates[_activeGateIndex].arrowColor) {
+        matchedGateDirect = true;
         _gates[_activeGateIndex].filledCount++;
         _combo++;
         if (widget.progress.hapticsEnabled) HapticFeedback.mediumImpact();
         _advanceCompletedGates();
       } else {
+        parkedSlotIdx = _buffer.length;
         _buffer.add(arrow.arrowColor);
         _bufferParks++;
         _combo = 0;
       }
       _peakBufferCount = max(_peakBufferCount, _buffer.length);
-      final drained = _drainMatchingBuffer();
-      _maxDrainChain = max(_maxDrainChain, drained);
+      drainedColors = _drainMatchingBufferColors();
+      _maxDrainChain = max(_maxDrainChain, drainedColors.length);
       _maxCombo = max(_maxCombo, _combo);
     });
+
+    _game.triggerFlightComet(
+      arrow,
+      toGate: matchedGateDirect,
+      dockSlotIndex: parkedSlotIdx,
+      dockCapacity: _bufferCapacity,
+    );
+    if (drainedColors.isNotEmpty) {
+      _game.triggerDockAutoDrain(drainedColors);
+    }
 
     if (_combo >= 2) {
       _game.triggerComboPopup(_combo, arrow);
@@ -769,8 +853,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     }
   }
 
-  int _drainMatchingBuffer() {
-    var drained = 0;
+  List<ArrowColor> _drainMatchingBufferColors() {
+    final drained = <ArrowColor>[];
     while (_activeGateIndex < _gates.length) {
       final activeColor = _gates[_activeGateIndex].arrowColor;
       final idx = _buffer.indexOf(activeColor);
@@ -778,7 +862,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _buffer.removeAt(idx);
       _gates[_activeGateIndex].filledCount++;
       _combo++;
-      drained++;
+      drained.add(activeColor);
       _advanceCompletedGates();
     }
     return drained;
@@ -1007,7 +1091,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       return true;
     }
 
-    final stage = _address.stage;
+    final stage = widget.progress.currentStage;
     if (widget.progress.consumeFreeRetryForStage(stage)) {
       _startLevel(globalLevel: _playingGlobalLevel, daily: false);
       return true;
@@ -1420,6 +1504,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       child: Scaffold(
         body: ProceduralThemeBackdrop(
           theme: t,
+          comboLevel: _combo,
+          dangerAlert: dangerBuffer && !_isTrainingMode,
           child: SafeArea(
             child: Column(
               children: [
@@ -1659,30 +1745,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                             ],
                           ),
                         ),
-                        InkWell(
+                        RollingCoinPill(
+                          coins: widget.progress.coins,
+                          theme: t,
                           onTap: _openThemeShop,
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: t.boardBg.withAlpha(200),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: t.secondaryAccent.withAlpha(110),
-                              ),
-                            ),
-                            child: Text(
-                              '🪙 ${widget.progress.coins}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                                color: t.secondaryAccent,
-                              ),
-                            ),
-                          ),
                         ),
                         IconButton(
                           visualDensity: VisualDensity.compact,

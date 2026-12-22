@@ -1,7 +1,7 @@
 name: clearlane
 description: "ClearLane: Arrow Jam Puzzle — Global hybrid-casual Color Arrow Escape mobile game."
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -13,6 +13,7 @@ dependencies:
     sdk: flutter
   flame: ^1.19.0
   shared_preferences: ^2.3.2
+  share_plus: '>=11.0.0 <14.0.0'
 
 dev_dependencies:
   flutter_test:
@@ -21,3 +22,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Lato
+      fonts:
+        - asset: assets/fonts/Lato-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Lato-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Lato-Black.ttf
+          weight: 900

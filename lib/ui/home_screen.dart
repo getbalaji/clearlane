@@ -1,15 +1,16 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../core/theme_catalog.dart';
 import '../game/models.dart';
 import '../l10n/app_strings.dart';
 import '../services/progress_service.dart';
+import '../services/share_card_service.dart';
+import 'free_coins_sheet.dart';
 import 'modals.dart';
 import 'win_modal.dart';
 
 /// Holds an in-memory snapshot when a player returns to Home mid-level,
-/// allowing instant Resume OR Retry right from the Home Hub.
+/// allowing instant Resume (free, preserves exact state) OR Retry (uses 1 retry).
 class PausedRunSnapshot {
   final int globalLevel;
   final bool isDaily;
@@ -56,6 +57,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
   final VoidCallback onPlayFrontier;
   final VoidCallback onResumePaused;
   final ValueChanged<int> onPlaySpecificLevel;
+  final VoidCallback onRetryPaused;
   final VoidCallback onPlayDaily;
   final ValueChanged<int> onStartPractice;
   final ValueChanged<String> onLanguageChanged;
@@ -68,6 +70,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     required this.onPlayFrontier,
     required this.onResumePaused,
     required this.onPlaySpecificLevel,
+    required this.onRetryPaused,
     required this.onPlayDaily,
     required this.onStartPractice,
     required this.onLanguageChanged,
@@ -87,6 +90,21 @@ class ClearLaneHomeScreen extends StatelessWidget {
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.84,
         child: ThemeShopSheet(
+          progress: progress,
+          onChanged: onStateChanged,
+        ),
+      ),
+    );
+  }
+
+  void _openFreeCoins(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.88,
+        child: FreeCoinsSheet(
           progress: progress,
           onChanged: onStateChanged,
         ),
@@ -171,39 +189,53 @@ class ClearLaneHomeScreen extends StatelessWidget {
     final frontierLevelInStage = (frontier - 1) % 10 + 1;
     final stageStars = progress.starsInStage(frontierStage);
     final hasPaused = pausedRun != null && !pausedRun!.isDaily;
-    final pausedStage = hasPaused ? (pausedRun!.globalLevel - 1) ~/ 10 + 1 : frontierStage;
-    final pausedLevelInStage =
-        hasPaused ? (pausedRun!.globalLevel - 1) % 10 + 1 : frontierLevelInStage;
+    final pausedStage =
+        hasPaused ? (pausedRun!.globalLevel - 1) ~/ 10 + 1 : frontierStage;
+    final pausedLevelInStage = hasPaused
+        ? (pausedRun!.globalLevel - 1) % 10 + 1
+        : frontierLevelInStage;
     final dailyDate = _utcDateLabel();
     final dailyBest = progress.topRunsForKey('daily_$dailyDate');
+    final hasFreeCoinsReady = progress.hasClaimableFreeCoins;
 
     return Scaffold(
       body: ProceduralThemeBackdrop(
         theme: t,
         child: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Top Brand Bar: ClearLane + Coins + Settings Gear
+                // Top Brand Bar: Vibrant ClearLane Emblem + Rolling Coins + Settings
                 Row(
                   children: [
                     Container(
-                      width: 38,
-                      height: 38,
+                      width: 42,
+                      height: 42,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [t.accent, t.secondaryAccent],
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF4BF2E2), Color(0xFF1982C4)],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: Colors.white.withAlpha(110),
+                          width: 1.4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF38BDF8).withAlpha(110),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
                       ),
                       child: const Icon(
                         Icons.arrow_forward_rounded,
-                        color: Colors.black,
-                        size: 24,
+                        color: Colors.white,
+                        size: 26,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -218,10 +250,19 @@ class ClearLaneHomeScreen extends StatelessWidget {
                               'ClearLane',
                               maxLines: 1,
                               style: TextStyle(
-                                fontSize: 22,
+                                fontSize: 23,
                                 fontWeight: FontWeight.w900,
-                                letterSpacing: 0.4,
+                                letterSpacing: 0.5,
                                 color: t.textPrimary,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.black.withAlpha(
+                                      t.isDark ? 95 : 25,
+                                    ),
+                                    offset: const Offset(0, 2),
+                                    blurRadius: 6,
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -232,36 +273,16 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,
-                              color: t.textMuted,
+                              color: t.secondaryAccent,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    InkWell(
-                      onTap: () => _openThemeShop(context),
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: t.boardBg.withAlpha(220),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: t.secondaryAccent.withAlpha(120),
-                          ),
-                        ),
-                        child: Text(
-                          '🪙 ${progress.coins}',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w900,
-                            color: t.secondaryAccent,
-                          ),
-                        ),
-                      ),
+                    RollingCoinPill(
+                      coins: progress.coins,
+                      theme: t,
+                      onTap: () => _openFreeCoins(context),
                     ),
                     const SizedBox(width: 4),
                     IconButton(
@@ -277,22 +298,29 @@ class ClearLaneHomeScreen extends StatelessWidget {
                   ],
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
-                // Hero Play / Resume Card
+                // Hero Play / Resume Arcade Card
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: t.cardBg.withAlpha(235),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        t.cardBg.withAlpha(245),
+                        t.slotBg.withAlpha(210),
+                      ],
+                    ),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: t.accent.withAlpha(110),
-                      width: 1.4,
+                      color: t.accent.withAlpha(155),
+                      width: 1.6,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withAlpha(t.isDark ? 95 : 28),
-                        blurRadius: 18,
+                        color: t.accent.withAlpha(t.isDark ? 55 : 30),
+                        blurRadius: 20,
                         offset: const Offset(0, 8),
                       ),
                     ],
@@ -309,8 +337,11 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: t.secondaryAccent.withAlpha(32),
+                                color: t.secondaryAccent.withAlpha(38),
                                 borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: t.secondaryAccent.withAlpha(120),
+                                ),
                               ),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -333,9 +364,9 @@ class ClearLaneHomeScreen extends StatelessWidget {
                           Text(
                             '$stageStars/50 ★',
                             style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: t.textMuted,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w900,
+                              color: t.textPrimary,
                             ),
                           ),
                         ],
@@ -345,8 +376,8 @@ class ClearLaneHomeScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                         child: LinearProgressIndicator(
                           value: (frontierLevelInStage - 1) / 10.0,
-                          minHeight: 8,
-                          backgroundColor: t.slotBg,
+                          minHeight: 9,
+                          backgroundColor: Colors.black.withAlpha(55),
                           valueColor: AlwaysStoppedAnimation<Color>(t.accent),
                         ),
                       ),
@@ -379,46 +410,49 @@ class ClearLaneHomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 14),
 
-                      // Primary CTA: Resume paused run OR Play Next Level
-                      SizedBox(
-                        height: 50,
-                        child: FilledButton.icon(
-                          key: const ValueKey('home_play_btn'),
-                          onPressed: hasPaused ? onResumePaused : onPlayFrontier,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: t.accent,
-                            foregroundColor:
-                                t.isDark ? const Color(0xFF0A1416) : Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          icon: const Icon(Icons.play_arrow_rounded, size: 26),
-                          label: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              hasPaused
-                                  ? l10n.t('resumePlay', {
-                                      'stage': pausedStage,
-                                      'level': pausedLevelInStage,
-                                    })
-                                  : l10n.t('continuePlay', {
-                                      'stage': frontierStage,
-                                      'level': frontierLevelInStage,
-                                    }),
-                              maxLines: 1,
-                              style: const TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w900,
+                      // Chunky 3D Hero Play/Resume Button with animated shimmer sweep!
+                      Arcade3DButton(
+                        key: const ValueKey('home_play_btn'),
+                        height: 54,
+                        radius: 17,
+                        shimmer: true,
+                        topColor: const Color(0xFF4CF4E0),
+                        bottomColor: const Color(0xFF14A396),
+                        textColor: const Color(0xFF061B1A),
+                        onPressed: hasPaused ? onResumePaused : onPlayFrontier,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.play_arrow_rounded, size: 28),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  hasPaused
+                                      ? l10n.t('resumePlay', {
+                                          'stage': pausedStage,
+                                          'level': pausedLevelInStage,
+                                        })
+                                      : l10n.t('continuePlay', {
+                                          'stage': frontierStage,
+                                          'level': frontierLevelInStage,
+                                        }),
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
 
                       const SizedBox(height: 10),
 
-                      // Secondary Quick Row: Retry / Replay Previous + Practice
+                      // Secondary Quick Row: Retry / Replay Previous (retry-gated!) + Practice
                       Row(
                         children: [
                           if (hasPaused || frontier > 1) ...[
@@ -426,7 +460,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                               child: OutlinedButton.icon(
                                 onPressed: () {
                                   if (hasPaused) {
-                                    onPlaySpecificLevel(pausedRun!.globalLevel);
+                                    onRetryPaused();
                                   } else {
                                     onPlaySpecificLevel(frontier - 1);
                                   }
@@ -434,7 +468,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: t.textPrimary,
                                   side: BorderSide(
-                                    color: t.textMuted.withAlpha(90),
+                                    color: t.textMuted.withAlpha(105),
                                   ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -466,9 +500,9 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             child: OutlinedButton.icon(
                               onPressed: () => onStartPractice(frontierStage),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFFFFCA3A),
+                                foregroundColor: const Color(0xFFFFCF40),
                                 side: BorderSide(
-                                  color: const Color(0xFFFFCA3A).withAlpha(110),
+                                  color: const Color(0xFFFFCF40).withAlpha(130),
                                 ),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
@@ -500,7 +534,126 @@ class ClearLaneHomeScreen extends StatelessWidget {
 
                 const SizedBox(height: 12),
 
-                // Global Daily Challenge Banner
+                // Dedicated Vibrant Gold "Earn Free Coins" Banner Tile (with READY badge!)
+                InkWell(
+                  key: const ValueKey('home_free_coins_tile'),
+                  onTap: () => _openFreeCoins(context),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF6B4706), Color(0xFF9E650B)],
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: const Color(0xFFFFDF6B),
+                        width: 1.6,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFFFB703).withAlpha(65),
+                          blurRadius: 14,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFDF6B).withAlpha(45),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFFFDF6B).withAlpha(140),
+                            ),
+                          ),
+                          child: const Center(
+                            child: Text('🪙', style: TextStyle(fontSize: 22)),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  l10n.t('freeCoins'),
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                l10n.t('freeCoinsSub'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFFFEAB0),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (hasFreeCoinsReady)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF595E),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFFF595E).withAlpha(120),
+                                  blurRadius: 8,
+                                ),
+                              ],
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                l10n.t('readyBadge'),
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: Color(0xFFFFDF6B),
+                            size: 26,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Vibrant Coral/Sunset Daily Challenge Banner
                 InkWell(
                   onTap: onPlayDaily,
                   borderRadius: BorderRadius.circular(18),
@@ -510,10 +663,17 @@ class ClearLaneHomeScreen extends StatelessWidget {
                       vertical: 12,
                     ),
                     decoration: BoxDecoration(
-                      color: t.cardBg.withAlpha(220),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: t.isDark
+                            ? const [Color(0xFF4A1F38), Color(0xFF2D1B44)]
+                            : const [Color(0xFFFFECE6), Color(0xFFFFF3E0)],
+                      ),
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: t.secondaryAccent.withAlpha(90),
+                        color: const Color(0xFFFF924C).withAlpha(135),
+                        width: 1.3,
                       ),
                     ),
                     child: Row(
@@ -522,12 +682,12 @@ class ClearLaneHomeScreen extends StatelessWidget {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: t.secondaryAccent.withAlpha(32),
+                            color: const Color(0xFFFF924C).withAlpha(42),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Icon(
+                          child: const Icon(
                             Icons.calendar_today_rounded,
-                            color: t.secondaryAccent,
+                            color: Color(0xFFFF924C),
                             size: 20,
                           ),
                         ),
@@ -570,7 +730,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: t.secondaryAccent.withAlpha(35),
+                            color: const Color(0xFFFF924C).withAlpha(45),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: FittedBox(
@@ -578,10 +738,10 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             child: Text(
                               l10n.t('play'),
                               maxLines: 1,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w900,
-                                color: t.secondaryAccent,
+                                color: Color(0xFFFF924C),
                               ),
                             ),
                           ),
@@ -591,22 +751,28 @@ class ClearLaneHomeScreen extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
-                // 4-Tile Hub Navigation Grid
+                // Color-Coded 4-Tile Hub Navigation Grid
                 GridView.count(
                   crossAxisCount: 2,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   mainAxisSpacing: 10,
                   crossAxisSpacing: 10,
-                  childAspectRatio: 1.22,
+                  childAspectRatio: 1.24,
                   children: [
                     _HubTile(
                       icon: Icons.map_rounded,
                       label: l10n.t('stages'),
-                      subtitle: '${l10n.t('stageLabel', {'stage': frontierStage})}',
-                      accent: t.accent,
+                      subtitle: l10n.t('stageLabel', {'stage': frontierStage}),
+                      accent: const Color(0xFF38BDF8),
+                      gradStart: t.isDark
+                          ? const Color(0xFF15346A)
+                          : const Color(0xFFE3F2FD),
+                      gradEnd: t.isDark
+                          ? const Color(0xFF1A2552)
+                          : const Color(0xFFD6E9FA),
                       theme: t,
                       onTap: () => _openStageSelector(context),
                     ),
@@ -614,7 +780,13 @@ class ClearLaneHomeScreen extends StatelessWidget {
                       icon: Icons.leaderboard_rounded,
                       label: l10n.t('scoreboard'),
                       subtitle: '★ ${progress.lifetimeStars} · 👑 ${progress.geniusCount}',
-                      accent: t.secondaryAccent,
+                      accent: const Color(0xFF2EC4B6),
+                      gradStart: t.isDark
+                          ? const Color(0xFF113F46)
+                          : const Color(0xFFE0F7F4),
+                      gradEnd: t.isDark
+                          ? const Color(0xFF142A3E)
+                          : const Color(0xFFCDEEE9),
                       theme: t,
                       onTap: () => _openScoreboard(context),
                     ),
@@ -622,7 +794,13 @@ class ClearLaneHomeScreen extends StatelessWidget {
                       icon: Icons.emoji_events_rounded,
                       label: l10n.t('vaults'),
                       subtitle: '$stageStars/50 ★',
-                      accent: const Color(0xFFFFCA3A),
+                      accent: const Color(0xFFFFCF40),
+                      gradStart: t.isDark
+                          ? const Color(0xFF473513)
+                          : const Color(0xFFFFF8E1),
+                      gradEnd: t.isDark
+                          ? const Color(0xFF2B2216)
+                          : const Color(0xFFFFECB3),
                       theme: t,
                       onTap: () => _openVaults(context, frontierStage),
                     ),
@@ -630,7 +808,13 @@ class ClearLaneHomeScreen extends StatelessWidget {
                       icon: Icons.palette_rounded,
                       label: l10n.t('themes'),
                       subtitle: t.name,
-                      accent: const Color(0xFF8338EC),
+                      accent: const Color(0xFFA78BFA),
+                      gradStart: t.isDark
+                          ? const Color(0xFF361F5E)
+                          : const Color(0xFFF3E8FF),
+                      gradEnd: t.isDark
+                          ? const Color(0xFF231847)
+                          : const Color(0xFFE5D4FF),
                       theme: t,
                       onTap: () => _openThemeShop(context),
                     ),
@@ -650,6 +834,8 @@ class _HubTile extends StatelessWidget {
   final String label;
   final String subtitle;
   final Color accent;
+  final Color gradStart;
+  final Color gradEnd;
   final ClearLaneTheme theme;
   final VoidCallback onTap;
 
@@ -658,6 +844,8 @@ class _HubTile extends StatelessWidget {
     required this.label,
     required this.subtitle,
     required this.accent,
+    required this.gradStart,
+    required this.gradEnd,
     required this.theme,
     required this.onTap,
   });
@@ -668,55 +856,59 @@ class _HubTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(11),
         decoration: BoxDecoration(
-          color: theme.cardBg.withAlpha(220),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [gradStart, gradEnd],
+          ),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: accent.withAlpha(75)),
+          border: Border.all(color: accent.withAlpha(115), width: 1.3),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
-                color: accent.withAlpha(32),
-                borderRadius: BorderRadius.circular(9),
+                color: accent.withAlpha(42),
+                borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, size: 18, color: accent),
+              child: Icon(icon, size: 19, color: accent),
             ),
             Flexible(
               child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w900,
-                      color: theme.textPrimary,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w900,
+                        color: theme.textPrimary,
+                      ),
                     ),
                   ),
-                ),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: theme.textMuted,
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: theme.textMuted,
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
             ),
           ],
         ),
@@ -725,7 +917,8 @@ class _HubTile extends StatelessWidget {
   }
 }
 
-/// Browse every unlocked Stage & Level to replay for 5★ or jump to the next level.
+/// Browse every unlocked Stage & Level.
+/// Clearly informs players that replaying any already-cleared level uses 1 Retry.
 class StageSelectorSheet extends StatelessWidget {
   final ProgressService progress;
   final ValueChanged<int> onSelectLevel;
@@ -753,7 +946,7 @@ class StageSelectorSheet extends StatelessWidget {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
               child: Row(
                 children: [
                   Expanded(
@@ -777,12 +970,47 @@ class StageSelectorSheet extends StatelessWidget {
                 ],
               ),
             ),
+            // Transparent notice explaining the anti-loophole Retry rule!
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: t.secondaryAccent.withAlpha(26),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: t.secondaryAccent.withAlpha(90)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.refresh_rounded,
+                      size: 15,
+                      color: t.secondaryAccent,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        l10n.t('replayRetryNotice', {
+                          'left': progress.retryPoolRemaining,
+                        }),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: t.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
                 itemCount: maxStage,
                 itemBuilder: (context, idx) {
-                  final stage = maxStage - idx; // Newest stage at top!
+                  final stage = maxStage - idx;
                   final stageStars = progress.starsInStage(stage);
                   final startLv = (stage - 1) * 10 + 1;
 
@@ -849,7 +1077,7 @@ class StageSelectorSheet extends StatelessWidget {
                                 child: Container(
                                   decoration: BoxDecoration(
                                     color: isCurrent
-                                        ? t.accent.withAlpha(40)
+                                        ? t.accent.withAlpha(42)
                                         : t.slotBg,
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
@@ -857,7 +1085,7 @@ class StageSelectorSheet extends StatelessWidget {
                                           ? t.accent
                                           : (stars == 5
                                               ? const Color(0xFFFFCA3A)
-                                                  .withAlpha(130)
+                                                  .withAlpha(140)
                                               : Colors.transparent),
                                       width: isCurrent ? 1.8 : 1.0,
                                     ),
@@ -925,7 +1153,6 @@ class ScoreboardSheet extends StatelessWidget {
     final t = ThemeCatalog.byId(progress.selectedThemeId);
     final style = progress.aggregatedPlayStyle;
 
-    // Gather best run per recorded level sorted by highest score
     final entries = <(String, LocalRunRecord)>[];
     for (final e in progress.personalScores.entries) {
       if (e.value.isNotEmpty) {
@@ -1011,8 +1238,6 @@ class ScoreboardSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-
-              // Personal Top Level Scores
               Text(
                 l10n.t('personalTop'),
                 style: TextStyle(
@@ -1088,7 +1313,6 @@ class ScoreboardSheet extends StatelessWidget {
                       ],
                     ),
                   ),
-
               const SizedBox(height: 16),
               Text(
                 l10n.t('playStyle'),
@@ -1134,7 +1358,7 @@ class ScoreboardSheet extends StatelessWidget {
   }
 }
 
-/// Settings, Language (24 locales), How to Play, Useful Links & Stage Mechanics Roadmap.
+/// Settings, 24-Language Switcher, Visual Share Poster, Rules Legend & Roadmap.
 class SettingsRoadmapSheet extends StatefulWidget {
   final ProgressService progress;
   final int activeStage;
@@ -1208,8 +1432,6 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                   ),
                 ],
               ),
-
-              // Haptics Toggle
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
@@ -1237,10 +1459,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                   },
                 ),
               ),
-
               const SizedBox(height: 12),
-
-              // 24-Language Dropdown
               Text(
                 l10n.t('language'),
                 style: TextStyle(
@@ -1288,10 +1507,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                   setState(() {});
                 },
               ),
-
               const SizedBox(height: 14),
-
-              // Useful Quick Links: Rules Legend, Practice Replay, Share ClearLane
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -1317,27 +1533,36 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                   ),
                   ActionChip(
                     avatar: Icon(Icons.share_rounded, size: 17, color: t.secondaryAccent),
-                    label: Text(l10n.t('shareApp')),
+                    label: Text(l10n.t('sharePosterBtn')),
                     backgroundColor: t.boardBg,
                     labelStyle: TextStyle(color: t.textPrimary, fontSize: 12),
-                    onPressed: () {
-                      Clipboard.setData(
-                        const ClipboardData(
-                          text:
-                              'Play ClearLane: Arrow Jam Puzzle — https://play.google.com/store/apps/details?id=com.balaji.clearlane',
-                        ),
+                    onPressed: () async {
+                      final caption = l10n.t('shareCaptionInvite', {
+                        'stage': widget.progress.currentStage,
+                        'stars': widget.progress.lifetimeStars,
+                        'url': ShareCardService.playStoreUrl,
+                      });
+                      await ShareCardService.sharePosterCard(
+                        context: context,
+                        theme: t,
+                        headline: 'CAN YOU BEAT ME?',
+                        statLine:
+                            'Stage ${widget.progress.currentStage}  •  ${widget.progress.lifetimeStars} ★  •  ${widget.progress.geniusCount} 👑',
+                        subtitle: '5-Star Spatial Arrow Escape Puzzle',
+                        badgeLine: 'PLAY FREE ON GOOGLE PLAY',
+                        caption: caption,
+                        fileName: 'clearlane_invite.png',
                       );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(l10n.t('appLinkCopied'))),
-                      );
+                      final bonus = widget.progress
+                          .recordSocialShareAndMaybeGrantWeeklyBonus();
+                      if (bonus > 0) {
+                        widget.onStateChanged();
+                      }
                     },
                   ),
                 ],
               ),
-
               const SizedBox(height: 16),
-
-              // Upcoming Mechanics Roadmap
               Text(
                 l10n.t('roadmap'),
                 style: TextStyle(
@@ -1386,11 +1611,10 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     ],
                   ),
                 ),
-
               const SizedBox(height: 14),
               Center(
                 child: Text(
-                  'ClearLane: Arrow Jam Puzzle · v1.1.0',
+                  'ClearLane: Arrow Jam Puzzle · v1.2.0',
                   style: TextStyle(fontSize: 11, color: t.textMuted),
                 ),
               ),

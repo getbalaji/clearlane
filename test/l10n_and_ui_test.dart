@@ -12,6 +12,8 @@ import 'package:clearlane/game/training_levels.dart';
 import 'package:clearlane/l10n/app_strings.dart';
 import 'package:clearlane/main.dart';
 import 'package:clearlane/services/progress_service.dart';
+import 'package:clearlane/services/share_card_service.dart';
+import 'package:clearlane/ui/free_coins_sheet.dart';
 import 'package:clearlane/ui/home_screen.dart';
 import 'package:clearlane/ui/modals.dart';
 import 'package:clearlane/ui/win_modal.dart';
@@ -370,6 +372,7 @@ void main() {
             onPlayFrontier: () {},
             onResumePaused: () {},
             onPlaySpecificLevel: (_) {},
+            onRetryPaused: () {},
             onPlayDaily: () {},
             onStartPractice: (_) {},
             onLanguageChanged: (_) {},
@@ -377,7 +380,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 120));
       expect(tester.takeException(), isNull,
           reason: 'Overflow in ClearLaneHomeScreen for locale $locale');
     }
@@ -409,5 +412,135 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.byKey(const ValueKey('home_play_btn')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('Stage replay loophole is closed: revisiting older Stages never refills retries', () async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+
+    // Advance frontier to Stage 3 (L21)
+    progress.currentGlobalLevel = 21;
+    progress.bestStars[3] = 4;
+    progress.syncRetryPoolForStage(3);
+    expect(progress.retryPoolStage, equals(3));
+    expect(progress.retryPoolRemaining, equals(5));
+
+    // Level 3 (previously cleared) & Level 20 (< frontier) are replays; Level 21 is free frontier
+    expect(progress.isReplayLevel(3), isTrue);
+    expect(progress.isReplayLevel(20), isTrue);
+    expect(progress.isReplayLevel(21), isFalse);
+
+    // Exhaust retries on Stage 3
+    for (var i = 0; i < 5; i++) {
+      expect(progress.consumeFreeRetryForStage(3), isTrue);
+    }
+    expect(progress.retryPoolRemaining, equals(0));
+    expect(progress.consumeFreeRetryForStage(3), isFalse);
+
+    // Loophole check: opening Stage 1 MUST NOT reset retry pool back to 5!
+    progress.syncRetryPoolForStage(1);
+    expect(progress.retryPoolStage, equals(3));
+    expect(progress.retryPoolRemaining, equals(0));
+    expect(progress.consumeFreeRetryForStage(1), isFalse);
+  });
+
+  test('Free Coins Hub mechanics: 7-day check-in, lucky spin, 5/day ad cap, gift box, quests, weekly share', () async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+    final startCoins = progress.coins;
+
+    // 7-day check-in Day 1 (+40) + 2x ad (+40)
+    expect(progress.canClaimDailyCheckIn, isTrue);
+    final d1 = progress.claimDailyCheckIn();
+    expect(d1?.coins, equals(40));
+    expect(progress.canClaimDailyCheckIn, isFalse);
+    expect(progress.doubleTodayCheckInViaAd(), equals(40));
+    expect(progress.canDoubleTodayCheckIn, isFalse);
+
+    // Lucky spin (free + ad)
+    expect(progress.canUseFreeSpin, isTrue);
+    progress.applySpinReward(0, isAdSpin: false); // +30
+    expect(progress.canUseFreeSpin, isFalse);
+    expect(progress.canUseAdSpin, isTrue);
+    progress.applySpinReward(3, isAdSpin: true); // +50
+    expect(progress.canUseAdSpin, isFalse);
+
+    // 5/day video ad cap + 5th video +50 milestone chest
+    var adTotal = 0;
+    for (var i = 0; i < 5; i++) {
+      adTotal += progress.claimRewardedVideoCoins();
+    }
+    expect(adTotal, equals(5 * 75 + 50));
+    expect(progress.canWatchRewardedCoins, isFalse);
+    expect(progress.claimRewardedVideoCoins(), equals(0));
+
+    // Gift box (+25) + cooldown kicks in immediately
+    expect(progress.canClaimGiftBox, isTrue);
+    expect(progress.claimGiftBox(), equals(25));
+    expect(progress.canClaimGiftBox, isFalse);
+
+    // Weekly share bonus (+50 once per 7 days)
+    expect(progress.recordSocialShareAndMaybeGrantWeeklyBonus(), equals(50));
+    expect(progress.recordSocialShareAndMaybeGrantWeeklyBonus(), equals(0));
+
+    expect(progress.coins, equals(startCoins + 40 + 40 + 30 + 50 + 425 + 25 + 50));
+  });
+
+  test('Visual Share Poster generator produces valid 1080x1350 PNG bytes', () async {
+    final bytes = await ShareCardService.renderSharePosterPng(
+      theme: ThemeCatalog.all.first,
+      headline: 'STAGE 2 • 5/10',
+      statLine: 'YOU 20 / GOAL 21 • 00:34',
+      subtitle: 'Score 2950 • Spatial Planning',
+      badgeLine: 'BEAT MY SCORE ON GOOGLE PLAY',
+      stars: 5,
+      isGenius: true,
+    );
+    expect(bytes.length, greaterThan(5000));
+    // Verify PNG magic signature: 0x89 P N G
+    expect(bytes.sublist(0, 4), equals([137, 80, 78, 71]));
+  });
+
+  testWidgets('FreeCoinsSheet renders cleanly across all 24 locales at 320x568 and 1.3x text scale', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final locale in AppStrings.supportedLocales) {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: FreeCoinsSheet(
+              progress: progress,
+              onChanged: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(tester.takeException(), isNull,
+          reason: 'Overflow in FreeCoinsSheet for locale $locale');
+    }
   });
 }

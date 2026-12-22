@@ -16,12 +16,19 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   final List<_BurstParticle> _particles = [];
   final List<_FloatingPopup> _popups = [];
   final List<_LaneBeam> _beams = [];
+  final List<_ShockwaveRing> _rings = [];
+  final List<_LaneCellFlash> _cellFlashes = [];
+  final List<_BlockedRay> _blockedRays = [];
+  final List<_FlightComet> _comets = [];
 
   int? hintedArrowId;
   int? guidedArrowId;
   bool inputLocked = false;
   bool _pendingAnimateEntrance = true;
+
   double _shakeTime = 0;
+  Offset _shakeAxis = const Offset(1, 1);
+  double _victoryWaveTime = -1;
   double _elapsed = 0;
   final _rng = Random();
 
@@ -51,9 +58,14 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     guidedArrowId = null;
     inputLocked = false;
     _pendingAnimateEntrance = true;
+    _victoryWaveTime = -1;
     _particles.clear();
     _popups.clear();
     _beams.clear();
+    _rings.clear();
+    _cellFlashes.clear();
+    _blockedRays.clear();
+    _comets.clear();
     _visuals.clear();
     if (hasLayout) {
       _computeLayout();
@@ -65,7 +77,10 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     activeArrows = List<ArrowTile>.from(arrows);
     hintedArrowId = null;
     _pendingAnimateEntrance = false;
+    _victoryWaveTime = -1;
     _beams.clear();
+    _blockedRays.clear();
+    _comets.clear();
     _visuals.clear();
     if (hasLayout) {
       _computeLayout();
@@ -89,27 +104,85 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     theme = newTheme;
   }
 
+  /// Launches a glowing curved comet from the cleared tile's exit point directly
+  /// toward the top Exit Gate (when matched) or bottom Waiting Dock (when parked).
+  void triggerFlightComet(
+    ArrowTile arrow, {
+    required bool toGate,
+    int dockSlotIndex = 0,
+    int dockCapacity = 5,
+  }) {
+    if (!hasLayout) return;
+    final start = _cellCenter(arrow.row, arrow.col);
+    final end = toGate
+        ? Offset(size.x * 0.5, max(8.0, _boardTop - 16))
+        : Offset(
+            _boardLeft +
+                ((dockSlotIndex + 0.5) / max(1, dockCapacity)) * _boardWidth,
+            min(size.y - 6.0, _boardTop + _boardHeight + 22),
+          );
+    final midX = (start.dx + end.dx) * 0.5 + (start.dx < size.x * 0.5 ? -38 : 38);
+    final midY = (start.dy + end.dy) * 0.5 - (toGate ? 34 : -22);
+    _comets.add(_FlightComet(
+      start: start,
+      control: Offset(midX, midY),
+      end: end,
+      color: arrow.arrowColor.color,
+      duration: toGate ? 0.34 : 0.30,
+      delay: 0.05,
+    ));
+  }
+
+  /// Launches staggered upward comet fireworks when parked arrows auto-drain
+  /// out of the Waiting Dock into the newly active Exit Gate!
+  void triggerDockAutoDrain(List<ArrowColor> drainedColors) {
+    if (!hasLayout || drainedColors.isEmpty) return;
+    for (var i = 0; i < drainedColors.length; i++) {
+      final frac = (i + 1) / (drainedColors.length + 1);
+      final start = Offset(
+        _boardLeft + _boardWidth * (0.2 + 0.6 * frac),
+        min(size.y - 6.0, _boardTop + _boardHeight + 18),
+      );
+      final end = Offset(size.x * 0.5, max(8.0, _boardTop - 16));
+      final ctrl = Offset(
+        size.x * 0.5 + (i.isEven ? -65.0 : 65.0),
+        size.y * 0.48,
+      );
+      _comets.add(_FlightComet(
+        start: start,
+        control: ctrl,
+        end: end,
+        color: drainedColors[i].color,
+        duration: 0.38,
+        delay: 0.08 + i * 0.11,
+      ));
+    }
+  }
+
   void triggerComboPopup(int combo, ArrowTile arrow) {
-    if (combo < 2) return;
+    if (combo < 2 || !hasLayout) return;
     final pos = _cellCenter(arrow.row, arrow.col);
     final label = switch (combo) {
       2 => 'x2 NICE!',
       3 => 'x3 FLOW!',
       4 => 'x4 SUPER!',
+      5 => 'x5 BLAZE!',
       _ => 'x$combo ON FIRE!',
     };
     final color = combo >= 4
-        ? const Color(0xFFFFCA3A)
-        : (combo == 3 ? const Color(0xFF2EC4B6) : Colors.white);
+        ? const Color(0xFFFFCF40)
+        : (combo == 3 ? const Color(0xFF38E8D8) : Colors.white);
     _popups.add(_FloatingPopup(
       text: label,
       pos: pos.translate(0, -_cellSize * 0.25),
       color: color,
+      baseFontSize: combo >= 5 ? 23 : 20,
     ));
   }
 
   void triggerWinCelebration() {
     if (!hasLayout) return;
+    _victoryWaveTime = 0.0;
     final center = Offset(size.x / 2, size.y / 2);
     const colors = [
       Color(0xFFFF595E),
@@ -119,12 +192,12 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       Color(0xFF8338EC),
       Color(0xFFFF924C),
     ];
-    for (var i = 0; i < 42; i++) {
+    for (var i = 0; i < 48; i++) {
       final angle = _rng.nextDouble() * pi * 2;
-      final speed = 120 + _rng.nextDouble() * 320;
+      final speed = 130 + _rng.nextDouble() * 340;
       _particles.add(_BurstParticle(
         pos: center,
-        vel: Offset(cos(angle) * speed, sin(angle) * speed - 90),
+        vel: Offset(cos(angle) * speed, sin(angle) * speed - 95),
         color: colors[i % colors.length],
         life: 0.65 + _rng.nextDouble() * 0.45,
         maxLife: 1.1,
@@ -132,11 +205,17 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         gravity: 340,
       ));
     }
+    _rings.add(_ShockwaveRing(
+      center: center,
+      color: const Color(0xFFFFCF40),
+      maxRadius: max(_boardWidth, _boardHeight) * 0.62,
+      life: 0.55,
+    ));
     _popups.add(_FloatingPopup(
       text: 'CLEAR!',
       pos: center,
-      color: const Color(0xFFFFCA3A),
-      baseFontSize: 28,
+      color: const Color(0xFFFFCF40),
+      baseFontSize: 30,
     ));
   }
 
@@ -253,11 +332,38 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     };
   }
 
+  void _spawnLaneCellFlashes(ArrowTile arrow) {
+    var nr = arrow.row;
+    var nc = arrow.col;
+    var step = 0;
+    while (nr >= 0 && nr < level.rows && nc >= 0 && nc < level.cols) {
+      _cellFlashes.add(_LaneCellFlash(
+        row: nr,
+        col: nc,
+        color: arrow.arrowColor.color,
+        delay: step * 0.022,
+        life: 0.28,
+      ));
+      step++;
+      switch (arrow.direction) {
+        case ArrowDirection.up:
+          nr--;
+        case ArrowDirection.down:
+          nr++;
+        case ArrowDirection.left:
+          nc--;
+        case ArrowDirection.right:
+          nc++;
+      }
+    }
+  }
+
   void _handleArrowTap(ArrowTile arrow, _ArrowVisual vis) {
     if (guidedArrowId != null && arrow.id != guidedArrowId) {
       final targetVis = _visuals[guidedArrowId!];
       if (targetVis != null) {
-        targetVis.flashTimer = 0.30;
+        targetVis.flashTimer = 0.35;
+        targetVis.wobbleTimer = 0.26;
       }
       return;
     }
@@ -276,18 +382,36 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         end: _edgeExitPoint(vis.pos, arrow.direction),
         color: arrow.arrowColor.color,
       ));
-      _spawnParticles(vis.pos, arrow.arrowColor.color, count: 14);
+      _rings.add(_ShockwaveRing(
+        center: vis.pos,
+        color: arrow.arrowColor.color,
+        maxRadius: _cellSize * 0.92,
+        life: 0.30,
+      ));
+      _spawnLaneCellFlashes(arrow);
+      _spawnParticles(vis.pos, arrow.arrowColor.color, count: 16);
       onArrowCleared(arrow);
     } else {
-      vis.bumpTimer = 0.24;
+      // Blocked: tactile bonk + dashed laser ray directly to blocker + directional micro-shake!
+      vis.bumpTimer = 0.26;
       final blockerVis = _visuals[blocker.id];
-      if (blockerVis != null) {
-        blockerVis.flashTimer = 0.30;
-      }
       final unit = _directionUnit(arrow.direction);
+      if (blockerVis != null) {
+        blockerVis.flashTimer = 0.36;
+        blockerVis.wobbleTimer = 0.30;
+        _blockedRays.add(_BlockedRay(
+          start: vis.pos + unit * (_cellSize * 0.34),
+          end: blockerVis.pos - unit * (_cellSize * 0.34),
+        ));
+      }
       final sparkPos = vis.pos + unit * (_cellSize * 0.42);
-      _spawnParticles(sparkPos, Colors.white, count: 6, speedScale: 0.65);
-      _shakeTime = 0.16;
+      _spawnParticles(sparkPos, const Color(0xFFFF595E), count: 5, speedScale: 0.65);
+      _spawnParticles(sparkPos, Colors.white, count: 5, speedScale: 0.55);
+      _shakeTime = 0.17;
+      _shakeAxis = Offset(
+        unit.dx != 0 ? 1.0 : 0.25,
+        unit.dy != 0 ? 1.0 : 0.25,
+      );
       onArrowBlocked();
     }
   }
@@ -300,7 +424,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   }) {
     for (var i = 0; i < count; i++) {
       final angle = _rng.nextDouble() * pi * 2;
-      final speed = (70 + _rng.nextDouble() * 170) * speedScale;
+      final speed = (70 + _rng.nextDouble() * 175) * speedScale;
       final life = 0.30 + _rng.nextDouble() * 0.25;
       _particles.add(_BurstParticle(
         pos: origin,
@@ -323,6 +447,12 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     if (_shakeTime > 0) {
       _shakeTime = max(0, _shakeTime - safeDt);
     }
+    if (_victoryWaveTime >= 0) {
+      _victoryWaveTime += safeDt;
+      if (_victoryWaveTime > 1.2) {
+        _victoryWaveTime = -1;
+      }
+    }
 
     final toRemove = <int>[];
     for (final entry in _visuals.entries) {
@@ -339,42 +469,45 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       if (vis.flashTimer > 0) {
         vis.flashTimer = max(0, vis.flashTimer - safeDt);
       }
+      if (vis.wobbleTimer > 0) {
+        vis.wobbleTimer = max(0, vis.wobbleTimer - safeDt);
+      }
 
       if (vis.isExiting) {
         vis.exitElapsed += safeDt;
         final unit = _directionUnit(vis.tile.direction);
 
-        const windUpDuration = 0.075;
+        const windUpDuration = 0.072;
         if (vis.exitElapsed < windUpDuration) {
           final t = vis.exitElapsed / windUpDuration;
-          final pull = sin(t * pi) * (_cellSize * 0.18);
+          final pull = sin(t * pi) * (_cellSize * 0.20);
           vis.pos = vis.originPos - unit * pull;
-          vis.scaleAlong = 1.0 - 0.14 * sin(t * pi);
-          vis.scalePerp = 1.0 + 0.12 * sin(t * pi);
+          vis.scaleAlong = 1.0 - 0.16 * sin(t * pi);
+          vis.scalePerp = 1.0 + 0.14 * sin(t * pi);
         } else {
           final launchT = vis.exitElapsed - windUpDuration;
-          final speed = _cellSize * (6.2 + launchT * 42.0);
+          final speed = _cellSize * (6.8 + launchT * 46.0);
           vis.pos += unit * (speed * safeDt);
-          vis.scaleAlong = min(1.24, 1.05 + launchT * 0.8);
-          vis.scalePerp = max(0.84, 0.96 - launchT * 0.45);
+          vis.scaleAlong = min(1.28, 1.06 + launchT * 0.9);
+          vis.scalePerp = max(0.80, 0.95 - launchT * 0.48);
 
           vis.trail.add(vis.pos);
-          if (vis.trail.length > 10) {
+          if (vis.trail.length > 12) {
             vis.trail.removeAt(0);
           }
 
           vis.sparkCooldown -= safeDt;
           if (vis.sparkCooldown <= 0) {
-            vis.sparkCooldown = 0.025;
+            vis.sparkCooldown = 0.022;
             _particles.add(_BurstParticle(
               pos: vis.pos - unit * (_cellSize * 0.25),
               vel: Offset(
-                (_rng.nextDouble() - 0.5) * 45,
-                (_rng.nextDouble() - 0.5) * 45,
+                (_rng.nextDouble() - 0.5) * 48,
+                (_rng.nextDouble() - 0.5) * 48,
               ),
-              color: _lighten(vis.tile.arrowColor.color, 0.22),
-              life: 0.24,
-              maxLife: 0.24,
+              color: _lighten(vis.tile.arrowColor.color, 0.24),
+              life: 0.25,
+              maxLife: 0.25,
               radius: 3.0 + _rng.nextDouble() * 2.5,
             ));
           }
@@ -401,6 +534,51 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     }
     _beams.removeWhere((b) => b.life <= 0);
 
+    for (final r in _rings) {
+      r.life -= safeDt;
+    }
+    _rings.removeWhere((r) => r.life <= 0);
+
+    for (final cf in _cellFlashes) {
+      if (cf.delay > 0) {
+        cf.delay = max(0, cf.delay - safeDt);
+      } else {
+        cf.life -= safeDt;
+      }
+    }
+    _cellFlashes.removeWhere((cf) => cf.life <= 0);
+
+    for (final ray in _blockedRays) {
+      ray.life -= safeDt;
+    }
+    _blockedRays.removeWhere((ray) => ray.life <= 0);
+
+    final finishedComets = <_FlightComet>[];
+    for (final c in _comets) {
+      if (c.delay > 0) {
+        c.delay = max(0, c.delay - safeDt);
+        continue;
+      }
+      c.elapsed += safeDt;
+      final t = (c.elapsed / c.duration).clamp(0.0, 1.0);
+      final pos = c.positionAt(t);
+      c.trail.add(pos);
+      if (c.trail.length > 10) c.trail.removeAt(0);
+      if (t >= 1.0) {
+        finishedComets.add(c);
+        _spawnParticles(c.end, c.color, count: 10, speedScale: 0.72);
+        _rings.add(_ShockwaveRing(
+          center: c.end,
+          color: c.color,
+          maxRadius: 34,
+          life: 0.24,
+        ));
+      }
+    }
+    for (final fc in finishedComets) {
+      _comets.remove(fc);
+    }
+
     for (final p in _particles) {
       p.vel = Offset(p.vel.dx, p.vel.dy + p.gravity * safeDt);
       p.pos += p.vel * safeDt;
@@ -410,7 +588,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
     for (final pop in _popups) {
       pop.life -= safeDt;
-      pop.pos = Offset(pop.pos.dx, pop.pos.dy - 48 * safeDt);
+      pop.pos = Offset(pop.pos.dx, pop.pos.dy - 50 * safeDt);
     }
     _popups.removeWhere((pop) => pop.life <= 0);
   }
@@ -422,9 +600,9 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
     canvas.save();
     if (_shakeTime > 0) {
-      final strength = (_shakeTime / 0.16) * 6.5;
-      final dx = (_rng.nextDouble() - 0.5) * strength;
-      final dy = (_rng.nextDouble() - 0.5) * strength;
+      final strength = (_shakeTime / 0.17) * 7.5;
+      final dx = (_rng.nextDouble() - 0.5) * strength * _shakeAxis.dx;
+      final dy = (_rng.nextDouble() - 0.5) * strength * _shakeAxis.dy;
       canvas.translate(dx, dy);
     }
 
@@ -438,21 +616,22 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       const Radius.circular(24),
     );
     canvas.drawRRect(
-      boardRect.shift(const Offset(0, 6)),
-      Paint()..color = Colors.black.withAlpha(theme.isDark ? 95 : 32),
+      boardRect.shift(const Offset(0, 7)),
+      Paint()..color = Colors.black.withAlpha(theme.isDark ? 105 : 34),
     );
     canvas.drawRRect(
       boardRect,
-      Paint()..color = theme.boardBg.withAlpha(theme.isDark ? 228 : 235),
+      Paint()..color = theme.boardBg.withAlpha(theme.isDark ? 232 : 238),
     );
     canvas.drawRRect(
       boardRect,
       Paint()
-        ..color = theme.accent.withAlpha(theme.isDark ? 55 : 70)
+        ..color = theme.accent.withAlpha(theme.isDark ? 80 : 85)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
+        ..strokeWidth = 1.8,
     );
 
+    // Recessed grid slots + victory diagonal wave glow
     final slotPaint = Paint()..color = theme.slotBg;
     for (var r = 0; r < level.rows; r++) {
       for (var c = 0; c < level.cols; c++) {
@@ -466,18 +645,63 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           const Radius.circular(13),
         );
         canvas.drawRRect(rect, slotPaint);
+        if (_victoryWaveTime >= 0) {
+          final waveDist = ((r + c) * 0.055) - _victoryWaveTime;
+          if (waveDist.abs() < 0.22) {
+            final glow = 1.0 - (waveDist.abs() / 0.22);
+            canvas.drawRRect(
+              rect,
+              Paint()..color = theme.accent.withAlpha((135 * glow).round()),
+            );
+          }
+        }
       }
     }
 
+    // Illuminated lane cell flashes along launch path
+    for (final cf in _cellFlashes) {
+      if (cf.delay > 0) continue;
+      final t = (cf.life / cf.maxLife).clamp(0.0, 1.0);
+      final center = _cellCenter(cf.row, cf.col);
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: center,
+          width: _cellSize * 0.84,
+          height: _cellSize * 0.84,
+        ),
+        const Radius.circular(13),
+      );
+      canvas.drawRRect(
+        rect,
+        Paint()..color = cf.color.withAlpha((115 * t).round()),
+      );
+    }
+
+    // Glowing escape lane beams
     for (final b in _beams) {
       final t = (b.life / b.maxLife).clamp(0.0, 1.0);
       final beamPaint = Paint()
-        ..color = b.color.withAlpha((110 * t).round())
-        ..strokeWidth = _cellSize * 0.42 * t
+        ..color = b.color.withAlpha((125 * t).round())
+        ..strokeWidth = _cellSize * 0.44 * t
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(b.start, b.end, beamPaint);
     }
 
+    // Expanding shockwave rings
+    for (final r in _rings) {
+      final progress = 1.0 - (r.life / r.maxLife).clamp(0.0, 1.0);
+      final radius = _cellSize * 0.24 + (r.maxRadius - _cellSize * 0.24) * progress;
+      canvas.drawCircle(
+        r.center,
+        radius,
+        Paint()
+          ..color = r.color.withAlpha((190 * (1.0 - progress)).round())
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(1.5, 4.2 * (1.0 - progress)),
+      );
+    }
+
+    // Stationary tiles first, then exiting rockets on top
     for (final vis in _visuals.values) {
       if (!vis.isExiting) {
         _drawArrowTile(canvas, vis);
@@ -490,29 +714,73 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       }
     }
 
+    // Dashed warning laser rays for blocked taps
+    for (final ray in _blockedRays) {
+      final t = (ray.life / ray.maxLife).clamp(0.0, 1.0);
+      _drawDashedLine(
+        canvas,
+        ray.start,
+        ray.end,
+        Paint()
+          ..color = const Color(0xFFFF595E).withAlpha((235 * t).round())
+          ..strokeWidth = 3.5
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Magnetic arc flight comets (into Exit Gates & Waiting Dock)
+    for (final c in _comets) {
+      if (c.delay > 0 || c.trail.isEmpty) continue;
+      for (var i = 0; i < c.trail.length - 1; i++) {
+        final frac = (i + 1) / c.trail.length;
+        canvas.drawLine(
+          c.trail[i],
+          c.trail[i + 1],
+          Paint()
+            ..color = c.color.withAlpha((205 * frac).round())
+            ..strokeWidth = 11.0 * frac
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+      final head = c.trail.last;
+      canvas.drawCircle(
+        head,
+        10,
+        Paint()..color = c.color.withAlpha(110),
+      );
+      canvas.drawCircle(
+        head,
+        6,
+        Paint()..color = Colors.white,
+      );
+    }
+
+    // Sparkle particles
     for (final p in _particles) {
       final t = (p.life / p.maxLife).clamp(0.0, 1.0);
       final paint = Paint()..color = p.color.withAlpha((255 * t).round());
       canvas.drawCircle(p.pos, p.radius * (0.4 + 0.6 * t), paint);
     }
 
+    // Floating combo popups
     for (final pop in _popups) {
       final t = (pop.life / pop.maxLife).clamp(0.0, 1.0);
-      final scale = t > 0.75 ? 1.0 + (1.0 - t) * 0.8 : 1.0;
+      final scale = t > 0.75 ? 1.0 + (1.0 - t) * 0.85 : 1.0;
       final alpha = (255 * min(1.0, t * 1.6)).round();
       final tp = TextPainter(
         text: TextSpan(
           text: pop.text,
           style: TextStyle(
+            fontFamily: 'Lato',
             color: pop.color.withAlpha(alpha),
             fontSize: pop.baseFontSize * scale,
             fontWeight: FontWeight.w900,
-            letterSpacing: 0.6,
+            letterSpacing: 0.7,
             shadows: [
               Shadow(
-                color: Colors.black.withAlpha((alpha * 0.65).round()),
+                color: Colors.black.withAlpha((alpha * 0.72).round()),
                 blurRadius: 8,
-                offset: const Offset(0, 2),
+                offset: const Offset(0, 2.5),
               ),
             ],
           ),
@@ -528,14 +796,28 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     canvas.restore();
   }
 
+  void _drawDashedLine(Canvas canvas, Offset a, Offset b, Paint paint) {
+    final total = (b - a).distance;
+    if (total <= 2) return;
+    final dir = (b - a) / total;
+    const dash = 8.0;
+    const gap = 6.0;
+    var dist = 0.0;
+    while (dist < total) {
+      final segEnd = min(total, dist + dash);
+      canvas.drawLine(a + dir * dist, a + dir * segEnd, paint);
+      dist += dash + gap;
+    }
+  }
+
   void _drawExitTrail(Canvas canvas, _ArrowVisual vis) {
     if (vis.trail.length < 2) return;
     final tileSize = _cellSize * 0.76;
     for (var i = 0; i < vis.trail.length - 1; i++) {
       final frac = (i + 1) / vis.trail.length;
       final p = Paint()
-        ..color = vis.tile.arrowColor.color.withAlpha((130 * frac).round())
-        ..strokeWidth = tileSize * 0.55 * frac
+        ..color = vis.tile.arrowColor.color.withAlpha((145 * frac).round())
+        ..strokeWidth = tileSize * 0.56 * frac
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(vis.trail[i], vis.trail[i + 1], p);
     }
@@ -546,7 +828,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
     var center = vis.pos;
     if (vis.bumpTimer > 0) {
-      final bump = sin(vis.bumpTimer * pi / 0.24) * (_cellSize * 0.16);
+      final bump = sin(vis.bumpTimer * pi / 0.26) * (_cellSize * 0.18);
       center += _directionUnit(vis.tile.direction) * bump;
     }
 
@@ -565,6 +847,10 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
     canvas.save();
     canvas.translate(center.dx, center.dy);
+    if (vis.wobbleTimer > 0) {
+      final wobble = sin(vis.wobbleTimer * 44.0) * 0.12 * (vis.wobbleTimer / 0.30);
+      canvas.rotate(wobble);
+    }
     canvas.scale(sx, sy);
 
     final faceRect = Rect.fromCenter(
@@ -580,21 +866,21 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
     canvas.drawRRect(
       lipRRect.shift(const Offset(0, 3.5)),
-      Paint()..color = Colors.black.withAlpha(theme.isDark ? 110 : 52),
+      Paint()..color = Colors.black.withAlpha(theme.isDark ? 115 : 54),
     );
 
     canvas.drawRRect(
       lipRRect,
-      Paint()..color = _darken(baseColor, 0.22),
+      Paint()..color = _darken(baseColor, 0.24),
     );
 
     final faceGradient = LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: [
-        _lighten(baseColor, 0.14),
+        _lighten(baseColor, 0.16),
         baseColor,
-        _darken(baseColor, 0.07),
+        _darken(baseColor, 0.08),
       ],
       stops: const [0.0, 0.55, 1.0],
     ).createShader(faceRect);
@@ -611,25 +897,42 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     );
     canvas.drawRRect(
       sheenRect,
-      Paint()..color = Colors.white.withAlpha(65),
+      Paint()..color = Colors.white.withAlpha(72),
     );
+
+    // Occasional subtle diagonal specular glint sweeping across idle keycaps
+    final glintCycle = ((_elapsed * 0.55 + (vis.tile.row + vis.tile.col) * 0.14) % 4.5);
+    if (!vis.isExiting && glintCycle < 0.45) {
+      final gp = glintCycle / 0.45;
+      final gx = faceRect.left - tileSize * 0.3 + gp * (tileSize * 1.6);
+      canvas.save();
+      canvas.clipRRect(faceRRect);
+      canvas.drawLine(
+        Offset(gx, faceRect.top - 8),
+        Offset(gx - tileSize * 0.35, faceRect.bottom + 8),
+        Paint()
+          ..color = Colors.white.withAlpha(55)
+          ..strokeWidth = tileSize * 0.16,
+      );
+      canvas.restore();
+    }
 
     canvas.drawRRect(
       faceRRect.deflate(0.8),
       Paint()
-        ..color = Colors.white.withAlpha(70)
+        ..color = Colors.white.withAlpha(75)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );
 
     if (vis.flashTimer > 0) {
-      final ft = (vis.flashTimer / 0.30).clamp(0.0, 1.0);
+      final ft = (vis.flashTimer / 0.36).clamp(0.0, 1.0);
       canvas.drawRRect(
-        faceRRect.inflate(2.0),
+        faceRRect.inflate(2.5),
         Paint()
-          ..color = Colors.white.withAlpha((230 * ft).round())
+          ..color = Colors.white.withAlpha((240 * ft).round())
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.5,
+          ..strokeWidth = 3.8,
       );
     }
 
@@ -649,7 +952,6 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 4.0,
       );
-      // Friendly pulsing tap ripple at bottom-right of guided tile
       final tapCenter = Offset(tileSize * 0.24, tileSize * 0.24 - pulse * 5.0);
       canvas.drawCircle(
         tapCenter,
@@ -815,6 +1117,7 @@ class _ArrowVisual {
   double exitElapsed = 0;
   double bumpTimer = 0;
   double flashTimer = 0;
+  double wobbleTimer = 0;
   double spawnDelay;
   double spawnProgress;
   double scaleAlong = 1.0;
@@ -835,10 +1138,79 @@ class _LaneBeam {
   final Offset start;
   final Offset end;
   final Color color;
-  double life = 0.24;
-  final double maxLife = 0.24;
+  double life = 0.25;
+  final double maxLife = 0.25;
 
   _LaneBeam({required this.start, required this.end, required this.color});
+}
+
+class _ShockwaveRing {
+  final Offset center;
+  final Color color;
+  final double maxRadius;
+  double life;
+  final double maxLife;
+
+  _ShockwaveRing({
+    required this.center,
+    required this.color,
+    required this.maxRadius,
+    required this.life,
+  }) : maxLife = life;
+}
+
+class _LaneCellFlash {
+  final int row;
+  final int col;
+  final Color color;
+  double delay;
+  double life;
+  final double maxLife;
+
+  _LaneCellFlash({
+    required this.row,
+    required this.col,
+    required this.color,
+    required this.delay,
+    required this.life,
+  }) : maxLife = life;
+}
+
+class _BlockedRay {
+  final Offset start;
+  final Offset end;
+  double life = 0.30;
+  final double maxLife = 0.30;
+
+  _BlockedRay({required this.start, required this.end});
+}
+
+class _FlightComet {
+  final Offset start;
+  final Offset control;
+  final Offset end;
+  final Color color;
+  final double duration;
+  double delay;
+  double elapsed = 0;
+  final List<Offset> trail = [];
+
+  _FlightComet({
+    required this.start,
+    required this.control,
+    required this.end,
+    required this.color,
+    required this.duration,
+    required this.delay,
+  });
+
+  Offset positionAt(double t) {
+    final u = 1.0 - t;
+    return Offset(
+      u * u * start.dx + 2 * u * t * control.dx + t * t * end.dx,
+      u * u * start.dy + 2 * u * t * control.dy + t * t * end.dy,
+    );
+  }
 }
 
 class _BurstParticle {
@@ -866,8 +1238,8 @@ class _FloatingPopup {
   Offset pos;
   final Color color;
   final double baseFontSize;
-  double life = 0.75;
-  final double maxLife = 0.75;
+  double life = 0.78;
+  final double maxLife = 0.78;
 
   _FloatingPopup({
     required this.text,

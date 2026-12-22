@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../services/share_card_service.dart';
 import '../core/theme_catalog.dart';
 import '../game/models.dart';
 import '../game/stage_blueprint.dart';
@@ -554,28 +554,55 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                     const SizedBox(height: 8),
                   ],
 
-                  // Daily Share Button
-                  if (widget.dailyShareText != null) ...[
-                    SizedBox(
-                      width: double.infinity,
-                      child: TextButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(
-                            ClipboardData(text: widget.dailyShareText!),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.t('copied'))),
-                          );
-                        },
-                        icon: const Icon(Icons.share_rounded, size: 17),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(l10n.t('copyShare'), maxLines: 1),
+                  // Visual PNG Share Card Button (opens WhatsApp, Facebook, Telegram, etc.)
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      key: const ValueKey('win_share_poster_btn'),
+                      onPressed: () async {
+                        final timeStr =
+                            _formatDuration(widget.telemetry.elapsedSeconds);
+                        final caption = widget.dailyShareText ??
+                            l10n.t('shareCaptionWin', {
+                              'stage': widget.address.stage,
+                              'level': widget.address.levelInStage,
+                              'stars': widget.stars,
+                              'effort': widget.telemetry.playerEffort,
+                              'time': timeStr,
+                              'url': ShareCardService.playStoreUrl,
+                            });
+                        await ShareCardService.sharePosterCard(
+                          context: context,
+                          theme: t,
+                          headline: widget.isDaily
+                              ? 'DAILY ${widget.dailyLabel ?? ''} CLEARED!'
+                              : 'STAGE ${widget.address.stage} • ${widget.address.levelInStage}/10',
+                          statLine:
+                              'YOU ${widget.telemetry.playerEffort} / GOAL ${widget.par.parEffort}  •  $timeStr',
+                          subtitle:
+                              'Score ${widget.score}  •  ${l10n.skillLabel(widget.skillHighlight)}',
+                          badgeLine: 'BEAT MY SCORE ON GOOGLE PLAY',
+                          caption: caption,
+                          stars: widget.stars,
+                          isGenius: isGenius,
+                          fileName: 'clearlane_victory.png',
+                        );
+                      },
+                      icon: Icon(Icons.share_rounded, size: 17, color: t.accent),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          l10n.t('shareWinCard'),
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: t.accent,
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                  ],
+                  ),
+                  const SizedBox(height: 4),
 
                   // Action Row: Home + Retry (with Stage pool left) + Next
                   Row(
@@ -634,20 +661,19 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                       const SizedBox(width: 10),
                       Expanded(
                         flex: (widget.onHome == null && widget.stars >= 5) ? 2 : 1,
-                        child: FilledButton(
+                        child: Arcade3DButton(
+                          height: 46,
+                          radius: 14,
+                          topColor: t.accent,
+                          bottomColor: HSLColor.fromColor(t.accent)
+                              .withLightness(
+                                (HSLColor.fromColor(t.accent).lightness - 0.14)
+                                    .clamp(0.0, 1.0),
+                              )
+                              .toColor(),
+                          textColor:
+                              t.isDark ? const Color(0xFF081617) : Colors.white,
                           onPressed: widget.onNext,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: t.accent,
-                            foregroundColor:
-                                t.isDark ? const Color(0xFF0A1416) : Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 12,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(

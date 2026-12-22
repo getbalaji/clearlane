@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 
 enum ThemeUnlockType { free, coins, referral, vip }
@@ -13,6 +14,7 @@ enum ThemePattern {
   grid,
   aurora,
   weave,
+  arcade,
   none,
 }
 
@@ -70,6 +72,41 @@ class ClearLaneTheme {
 
 class ThemeCatalog {
   static const List<ClearLaneTheme> all = [
+    // Vibrant Arcade Default! Bright, crisp jewel sapphire + glowing cyan & warm gold
+    ClearLaneTheme(
+      id: 'arcade_cobalt',
+      name: 'Arcade Cobalt',
+      isDark: true,
+      unlockType: ThemeUnlockType.free,
+      bgTop: Color(0xFF13265C),
+      bgBottom: Color(0xFF233E8B),
+      glowColor: Color(0xFF38BDF8),
+      boardBg: Color(0xFF172B66),
+      slotBg: Color(0xFF243F8C),
+      cardBg: Color(0xFF182C65),
+      accent: Color(0xFF38E8D8),
+      secondaryAccent: Color(0xFFFFCF40),
+      textPrimary: Color(0xFFFFFFFF),
+      textMuted: Color(0xFFB7CBEF),
+      pattern: ThemePattern.arcade,
+    ),
+    ClearLaneTheme(
+      id: 'daylight_linen',
+      name: 'Daylight Linen',
+      isDark: false,
+      unlockType: ThemeUnlockType.free,
+      bgTop: Color(0xFFFFF8EE),
+      bgBottom: Color(0xFFEDE2CE),
+      glowColor: Color(0xFF1D9A8F),
+      boardBg: Color(0xFFF3EBDD),
+      slotBg: Color(0xFFE1D5C0),
+      cardBg: Color(0xFFFFFCF7),
+      accent: Color(0xFF148F84),
+      secondaryAccent: Color(0xFFEA8C24),
+      textPrimary: Color(0xFF1B2430),
+      textMuted: Color(0xFF5A6778),
+      pattern: ThemePattern.linen,
+    ),
     ClearLaneTheme(
       id: 'midnight_slate',
       name: 'Midnight Slate',
@@ -86,23 +123,6 @@ class ThemeCatalog {
       textPrimary: Color(0xFFF4F7FB),
       textMuted: Color(0xFF9BA8C2),
       pattern: ThemePattern.dots,
-    ),
-    ClearLaneTheme(
-      id: 'daylight_linen',
-      name: 'Daylight Linen',
-      isDark: false,
-      unlockType: ThemeUnlockType.free,
-      bgTop: Color(0xFFF8F4EC),
-      bgBottom: Color(0xFFE7DEC9),
-      glowColor: Color(0xFF1D7C72),
-      boardBg: Color(0xFFEDE6D8),
-      slotBg: Color(0xFFDCD2BF),
-      cardBg: Color(0xFFFAF7F0),
-      accent: Color(0xFF1D7C72),
-      secondaryAccent: Color(0xFFD9822B),
-      textPrimary: Color(0xFF1E242B),
-      textMuted: Color(0xFF5D6673),
-      pattern: ThemePattern.linen,
     ),
     ClearLaneTheme(
       id: 'high_contrast',
@@ -127,16 +147,16 @@ class ThemeCatalog {
       isDark: false,
       unlockType: ThemeUnlockType.coins,
       coinCost: 600,
-      bgTop: Color(0xFFE5F2FA),
-      bgBottom: Color(0xFFF8E7DF),
-      glowColor: Color(0xFFE07A5F),
-      boardBg: Color(0xFFF1EEF5),
-      slotBg: Color(0xFFE0DBE8),
-      cardBg: Color(0xFFFDFBFA),
-      accent: Color(0xFFD96B52),
-      secondaryAccent: Color(0xFF3D9A8B),
-      textPrimary: Color(0xFF232533),
-      textMuted: Color(0xFF63687A),
+      bgTop: Color(0xFFE0F3FF),
+      bgBottom: Color(0xFFFFE5DC),
+      glowColor: Color(0xFFE86F54),
+      boardBg: Color(0xFFF4F0FA),
+      slotBg: Color(0xFFE3DCEF),
+      cardBg: Color(0xFFFFFCFB),
+      accent: Color(0xFFE06348),
+      secondaryAccent: Color(0xFF2FA393),
+      textPrimary: Color(0xFF212436),
+      textMuted: Color(0xFF5F667C),
       pattern: ThemePattern.rings,
     ),
     ClearLaneTheme(
@@ -145,16 +165,16 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 800,
-      bgTop: Color(0xFF0D231B),
-      bgBottom: Color(0xFF193C2F),
+      bgTop: Color(0xFF0F2E23),
+      bgBottom: Color(0xFF1F4F3E),
       glowColor: Color(0xFF7BE0A8),
-      boardBg: Color(0xFF132E24),
-      slotBg: Color(0xFF1F4537),
-      cardBg: Color(0xFF122A21),
+      boardBg: Color(0xFF163A2D),
+      slotBg: Color(0xFF225442),
+      cardBg: Color(0xFF143529),
       accent: Color(0xFF8BE5B3),
       secondaryAccent: Color(0xFFF4C95D),
       textPrimary: Color(0xFFF2FAF5),
-      textMuted: Color(0xFF9AC2AE),
+      textMuted: Color(0xFFA2CEB8),
       pattern: ThemePattern.rings,
     ),
     ClearLaneTheme(
@@ -163,16 +183,16 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 1200,
-      bgTop: Color(0xFF2B182C),
-      bgBottom: Color(0xFF4F282C),
+      bgTop: Color(0xFF3A1C3E),
+      bgBottom: Color(0xFF6B2F37),
       glowColor: Color(0xFFF4A261),
-      boardBg: Color(0xFF341C2B),
-      slotBg: Color(0xFF492938),
-      cardBg: Color(0xFF301A28),
-      accent: Color(0xFFF4A261),
-      secondaryAccent: Color(0xFFE9C46A),
+      boardBg: Color(0xFF422138),
+      slotBg: Color(0xFF5B3148),
+      cardBg: Color(0xFF3B1E32),
+      accent: Color(0xFFF6AD6E),
+      secondaryAccent: Color(0xFFFFD166),
       textPrimary: Color(0xFFFFF5EE),
-      textMuted: Color(0xFFD2A8A8),
+      textMuted: Color(0xFFE0B4B4),
       pattern: ThemePattern.waves,
     ),
     ClearLaneTheme(
@@ -181,16 +201,16 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 1500,
-      bgTop: Color(0xFF061B2C),
-      bgBottom: Color(0xFF0E3E59),
+      bgTop: Color(0xFF07253C),
+      bgBottom: Color(0xFF115173),
       glowColor: Color(0xFF4EE0D6),
-      boardBg: Color(0xFF0B293F),
-      slotBg: Color(0xFF133E5C),
-      cardBg: Color(0xFF0A2438),
-      accent: Color(0xFF4EE0D6),
-      secondaryAccent: Color(0xFF90E0EF),
+      boardBg: Color(0xFF0C3450),
+      slotBg: Color(0xFF164D72),
+      cardBg: Color(0xFF0A2E47),
+      accent: Color(0xFF56EFE5),
+      secondaryAccent: Color(0xFFFFD166),
       textPrimary: Color(0xFFF0FAFF),
-      textMuted: Color(0xFF8EB8CC),
+      textMuted: Color(0xFF9AC6DB),
       pattern: ThemePattern.waves,
     ),
     ClearLaneTheme(
@@ -199,16 +219,16 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 2000,
-      bgTop: Color(0xFF1B102A),
-      bgBottom: Color(0xFF31194A),
+      bgTop: Color(0xFF281442),
+      bgBottom: Color(0xFF472170),
       glowColor: Color(0xFFE7C067),
-      boardBg: Color(0xFF231438),
-      slotBg: Color(0xFF342052),
-      cardBg: Color(0xFF201233),
-      accent: Color(0xFFE7C067),
-      secondaryAccent: Color(0xFFC792EA),
+      boardBg: Color(0xFF311952),
+      slotBg: Color(0xFF462770),
+      cardBg: Color(0xFF2B1648),
+      accent: Color(0xFFF0C96D),
+      secondaryAccent: Color(0xFFD5A6FF),
       textPrimary: Color(0xFFFAF5FF),
-      textMuted: Color(0xFFB5A0CC),
+      textMuted: Color(0xFFC6B2DE),
       pattern: ThemePattern.diamonds,
     ),
     ClearLaneTheme(
@@ -217,14 +237,14 @@ class ThemeCatalog {
       isDark: false,
       unlockType: ThemeUnlockType.coins,
       coinCost: 2500,
-      bgTop: Color(0xFFEEF2E6),
-      bgBottom: Color(0xFFD3DEC3),
+      bgTop: Color(0xFFF1F6E8),
+      bgBottom: Color(0xFFD6E3C6),
       glowColor: Color(0xFF3D7A5E),
-      boardBg: Color(0xFFE3EBD7),
-      slotBg: Color(0xFFCEDAC0),
-      cardBg: Color(0xFFF6F8F1),
-      accent: Color(0xFF346E54),
-      secondaryAccent: Color(0xFFB07D3C),
+      boardBg: Color(0xFFE6EEDA),
+      slotBg: Color(0xFFD0DEC2),
+      cardBg: Color(0xFFF8FBF3),
+      accent: Color(0xFF2F7556),
+      secondaryAccent: Color(0xFFC48A3A),
       textPrimary: Color(0xFF1E2922),
       textMuted: Color(0xFF56695D),
       pattern: ThemePattern.reeds,
@@ -237,16 +257,16 @@ class ThemeCatalog {
       coinCost: 3500,
       prestigeStarDiscountAt: 500,
       prestigeDiscountCost: 1000,
-      bgTop: Color(0xFF0A122A),
-      bgBottom: Color(0xFF1E1B4B),
+      bgTop: Color(0xFF0E1B42),
+      bgBottom: Color(0xFF2E226E),
       glowColor: Color(0xFF5EEAD4),
-      boardBg: Color(0xFF121836),
-      slotBg: Color(0xFF1D2652),
-      cardBg: Color(0xFF111632),
+      boardBg: Color(0xFF16214D),
+      slotBg: Color(0xFF24336E),
+      cardBg: Color(0xFF141D45),
       accent: Color(0xFF5EEAD4),
       secondaryAccent: Color(0xFFA78BFA),
       textPrimary: Color(0xFFF5F8FF),
-      textMuted: Color(0xFFA5B4D4),
+      textMuted: Color(0xFFB1C0E2),
       pattern: ThemePattern.aurora,
     ),
     ClearLaneTheme(
@@ -254,16 +274,16 @@ class ThemeCatalog {
       name: 'Cyber Neon',
       isDark: true,
       unlockType: ThemeUnlockType.referral,
-      bgTop: Color(0xFF090A14),
-      bgBottom: Color(0xFF141831),
+      bgTop: Color(0xFF0C0D1D),
+      bgBottom: Color(0xFF1B1F46),
       glowColor: Color(0xFF00F5FF),
-      boardBg: Color(0xFF101326),
-      slotBg: Color(0xFF1B2140),
-      cardBg: Color(0xFF0E1121),
+      boardBg: Color(0xFF131733),
+      slotBg: Color(0xFF212854),
+      cardBg: Color(0xFF11152D),
       accent: Color(0xFF00F5FF),
       secondaryAccent: Color(0xFFFF4D9D),
       textPrimary: Color(0xFFF2FDFF),
-      textMuted: Color(0xFF8CA3C4),
+      textMuted: Color(0xFF9BB2D6),
       pattern: ThemePattern.grid,
     ),
     ClearLaneTheme(
@@ -271,16 +291,16 @@ class ThemeCatalog {
       name: 'Obsidian Gold',
       isDark: true,
       unlockType: ThemeUnlockType.vip,
-      bgTop: Color(0xFF0D0D10),
-      bgBottom: Color(0xFF1D1912),
+      bgTop: Color(0xFF121114),
+      bgBottom: Color(0xFF262015),
       glowColor: Color(0xFFD4AF37),
-      boardBg: Color(0xFF151412),
-      slotBg: Color(0xFF24201A),
-      cardBg: Color(0xFF141310),
-      accent: Color(0xFFE6C25A),
-      secondaryAccent: Color(0xFFF3E5AB),
+      boardBg: Color(0xFF1B1915),
+      slotBg: Color(0xFF2D271D),
+      cardBg: Color(0xFF191713),
+      accent: Color(0xFFEEC85B),
+      secondaryAccent: Color(0xFFF8E9B0),
       textPrimary: Color(0xFFFFFAF0),
-      textMuted: Color(0xFFB5A98C),
+      textMuted: Color(0xFFC2B596),
       pattern: ThemePattern.weave,
     ),
   ];
@@ -293,18 +313,65 @@ class ThemeCatalog {
   }
 }
 
-class ProceduralThemeBackdrop extends StatelessWidget {
+/// Living, animated zero-asset background with drifting soft bokeh orbs,
+/// floating translucent arrow silhouettes, geometric patterns, combo-reactive
+/// warmth, and a soft danger vignette when the waiting dock is nearly full.
+class ProceduralThemeBackdrop extends StatefulWidget {
   final ClearLaneTheme theme;
   final Widget child;
+  final int comboLevel;
+  final bool dangerAlert;
+  final bool animate;
 
   const ProceduralThemeBackdrop({
     super.key,
     required this.theme,
     required this.child,
+    this.comboLevel = 0,
+    this.dangerAlert = false,
+    this.animate = true,
   });
 
   @override
+  State<ProceduralThemeBackdrop> createState() =>
+      _ProceduralThemeBackdropState();
+}
+
+class _ProceduralThemeBackdropState extends State<ProceduralThemeBackdrop>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 18),
+    );
+    if (widget.animate) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ProceduralThemeBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animate && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!widget.animate && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final t = widget.theme;
     return Stack(
       children: [
         Positioned.fill(
@@ -313,19 +380,27 @@ class ProceduralThemeBackdrop extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [theme.bgTop, theme.bgBottom],
+                colors: [t.bgTop, t.bgBottom],
               ),
             ),
           ),
         ),
         Positioned.fill(
           child: IgnorePointer(
-            child: CustomPaint(
-              painter: _ThemeBackdropPainter(theme: theme),
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (_, __) => CustomPaint(
+                painter: _ThemeBackdropPainter(
+                  theme: t,
+                  phase: _controller.value,
+                  comboLevel: widget.comboLevel,
+                  dangerAlert: widget.dangerAlert,
+                ),
+              ),
             ),
           ),
         ),
-        child,
+        widget.child,
       ],
     );
   }
@@ -333,41 +408,60 @@ class ProceduralThemeBackdrop extends StatelessWidget {
 
 class _ThemeBackdropPainter extends CustomPainter {
   final ClearLaneTheme theme;
+  final double phase;
+  final int comboLevel;
+  final bool dangerAlert;
 
-  const _ThemeBackdropPainter({required this.theme});
+  const _ThemeBackdropPainter({
+    required this.theme,
+    required this.phase,
+    required this.comboLevel,
+    required this.dangerAlert,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
+    final angle = phase * pi * 2;
+    final dx1 = sin(angle) * size.width * 0.08;
+    final dy1 = cos(angle) * size.height * 0.05;
+    final dx2 = cos(angle * 0.8) * size.width * 0.09;
+    final dy2 = sin(angle * 0.8) * size.height * 0.06;
+
+    // 1. Living Ambient Radial Bokeh Orbs
+    final comboBoost = min(45, comboLevel * 6);
     final topGlow = Paint()
       ..shader = RadialGradient(
         colors: [
-          theme.glowColor.withAlpha(theme.isDark ? 36 : 26),
+          theme.glowColor.withAlpha((theme.isDark ? 64 : 38) + comboBoost),
           theme.glowColor.withAlpha(0),
         ],
       ).createShader(
         Rect.fromCircle(
-          center: Offset(size.width * 0.85, size.height * 0.12),
-          radius: size.width * 0.65,
+          center: Offset(size.width * 0.82 + dx1, size.height * 0.14 + dy1),
+          radius: size.width * 0.72,
         ),
       );
     canvas.drawRect(Offset.zero & size, topGlow);
 
+    final bottomGlowColor =
+        comboLevel >= 4 ? const Color(0xFFFFCA3A) : theme.secondaryAccent;
     final bottomGlow = Paint()
       ..shader = RadialGradient(
         colors: [
-          theme.secondaryAccent.withAlpha(theme.isDark ? 24 : 20),
-          theme.secondaryAccent.withAlpha(0),
+          bottomGlowColor.withAlpha((theme.isDark ? 44 : 28) + comboBoost),
+          bottomGlowColor.withAlpha(0),
         ],
       ).createShader(
         Rect.fromCircle(
-          center: Offset(size.width * 0.15, size.height * 0.88),
-          radius: size.width * 0.6,
+          center: Offset(size.width * 0.16 + dx2, size.height * 0.86 + dy2),
+          radius: size.width * 0.68,
         ),
       );
     canvas.drawRect(Offset.zero & size, bottomGlow);
 
+    // 2. Subtle Geometric Theme Pattern
     final ink = (theme.isDark ? Colors.white : Colors.black)
-        .withAlpha(theme.isDark ? 12 : 10);
+        .withAlpha(theme.isDark ? 16 : 12);
     final stroke = Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
@@ -376,6 +470,16 @@ class _ThemeBackdropPainter extends CustomPainter {
     switch (theme.pattern) {
       case ThemePattern.none:
         break;
+      case ThemePattern.arcade:
+        // Crisp diagonal grid dots + floating translucent mini arrows!
+        final dot = Paint()..color = theme.accent.withAlpha(24);
+        const step = 30.0;
+        for (double y = 16; y < size.height; y += step) {
+          for (double x = 16; x < size.width; x += step) {
+            canvas.drawCircle(Offset(x, y), 1.2, dot);
+          }
+        }
+        _drawFloatingArrows(canvas, size, phase);
       case ThemePattern.dots:
         final dot = Paint()..color = ink;
         const step = 28.0;
@@ -389,9 +493,10 @@ class _ThemeBackdropPainter extends CustomPainter {
         for (double y = 0; y < size.height; y += step) {
           canvas.drawLine(Offset(0, y), Offset(size.width, y), stroke);
         }
+        _drawFloatingArrows(canvas, size, phase);
       case ThemePattern.rings:
-        final c1 = Offset(size.width * 0.12, size.height * 0.22);
-        final c2 = Offset(size.width * 0.88, size.height * 0.78);
+        final c1 = Offset(size.width * 0.12 + dx1 * 0.4, size.height * 0.22);
+        final c2 = Offset(size.width * 0.88 - dx2 * 0.4, size.height * 0.78);
         for (var i = 1; i <= 4; i++) {
           canvas.drawCircle(c1, i * 44.0, stroke);
           canvas.drawCircle(c2, i * 50.0, stroke);
@@ -401,7 +506,7 @@ class _ThemeBackdropPainter extends CustomPainter {
           final baseY = size.height * (0.14 + row * 0.13);
           final path = Path()..moveTo(0, baseY);
           for (double x = 0; x <= size.width; x += 18) {
-            final y = baseY + sin(x * 0.025 + row) * 8;
+            final y = baseY + sin(x * 0.025 + row + angle) * 8;
             path.lineTo(x, y);
           }
           canvas.drawPath(path, stroke);
@@ -425,7 +530,7 @@ class _ThemeBackdropPainter extends CustomPainter {
         }
       case ThemePattern.grid:
         final neonStroke = Paint()
-          ..color = theme.accent.withAlpha(18)
+          ..color = theme.accent.withAlpha(22)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.8;
         const step = 36.0;
@@ -441,16 +546,16 @@ class _ThemeBackdropPainter extends CustomPainter {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              theme.accent.withAlpha(28),
-              theme.secondaryAccent.withAlpha(22),
+              theme.accent.withAlpha(36),
+              theme.secondaryAccent.withAlpha(28),
               Colors.transparent,
             ],
-          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height * 0.55));
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height * 0.58));
         final path = Path()
-          ..moveTo(0, size.height * 0.28)
+          ..moveTo(0, size.height * (0.26 + sin(angle) * 0.04))
           ..quadraticBezierTo(
             size.width * 0.35,
-            size.height * 0.08,
+            size.height * (0.08 + cos(angle) * 0.04),
             size.width,
             size.height * 0.24,
           )
@@ -460,7 +565,7 @@ class _ThemeBackdropPainter extends CustomPainter {
         canvas.drawPath(path, band);
       case ThemePattern.weave:
         final goldStroke = Paint()
-          ..color = theme.accent.withAlpha(16)
+          ..color = theme.accent.withAlpha(20)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.9;
         const step = 32.0;
@@ -472,10 +577,316 @@ class _ThemeBackdropPainter extends CustomPainter {
           );
         }
     }
+
+    // 3. Soft Coral Danger Vignette when waiting dock is 1 slot from jamming
+    if (dangerAlert) {
+      final pulse = 0.55 + 0.45 * sin(phase * pi * 12);
+      final dangerPaint = Paint()
+        ..shader = RadialGradient(
+          radius: 0.95,
+          colors: [
+            Colors.transparent,
+            const Color(0xFFFF595E).withAlpha((55 * pulse).round()),
+          ],
+          stops: const [0.62, 1.0],
+        ).createShader(Offset.zero & size);
+      canvas.drawRect(Offset.zero & size, dangerPaint);
+    }
+  }
+
+  void _drawFloatingArrows(Canvas canvas, Size size, double phase) {
+    final paint = Paint()
+      ..color = (theme.isDark ? theme.accent : theme.glowColor)
+          .withAlpha(theme.isDark ? 16 : 14);
+    const specs = [
+      (0.14, 0.20, 18.0, 0.0),
+      (0.84, 0.34, 22.0, pi / 2),
+      (0.22, 0.72, 20.0, -pi / 2),
+      (0.78, 0.80, 16.0, pi),
+      (0.52, 0.48, 24.0, -pi / 4),
+    ];
+    for (var i = 0; i < specs.length; i++) {
+      final sp = specs[i];
+      final drift = ((phase + i * 0.19) % 1.0);
+      final cx = size.width * sp.$1 + sin(drift * pi * 2) * 18;
+      final cy = (size.height * sp.$2 - drift * 48) % (size.height + 40);
+      final s = sp.$3;
+      canvas.save();
+      canvas.translate(cx, cy);
+      canvas.rotate(sp.$4);
+      final path = Path()
+        ..moveTo(-s * 0.7, -s * 0.26)
+        ..lineTo(0, -s * 0.26)
+        ..lineTo(0, -s * 0.65)
+        ..lineTo(s * 0.75, 0)
+        ..lineTo(0, s * 0.65)
+        ..lineTo(0, s * 0.26)
+        ..lineTo(-s * 0.7, s * 0.26)
+        ..close();
+      canvas.drawPath(path, paint);
+      canvas.restore();
+    }
   }
 
   @override
   bool shouldRepaint(covariant _ThemeBackdropPainter oldDelegate) {
-    return oldDelegate.theme.id != theme.id;
+    return oldDelegate.theme.id != theme.id ||
+        oldDelegate.phase != phase ||
+        oldDelegate.comboLevel != comboLevel ||
+        oldDelegate.dangerAlert != dangerAlert;
+  }
+}
+
+/// Tactile 3D Arcade Push-Button with bottom bevel lip, top glass sheen,
+/// optional periodic light sweep shimmer, and physical press-down animation.
+class Arcade3DButton extends StatefulWidget {
+  final VoidCallback? onPressed;
+  final Color topColor;
+  final Color bottomColor;
+  final Color textColor;
+  final Widget child;
+  final double height;
+  final double radius;
+  final bool shimmer;
+
+  const Arcade3DButton({
+    super.key,
+    required this.onPressed,
+    required this.topColor,
+    required this.bottomColor,
+    required this.textColor,
+    required this.child,
+    this.height = 52,
+    this.radius = 16,
+    this.shimmer = false,
+  });
+
+  @override
+  State<Arcade3DButton> createState() => _Arcade3DButtonState();
+}
+
+class _Arcade3DButtonState extends State<Arcade3DButton>
+    with SingleTickerProviderStateMixin {
+  bool _pressed = false;
+  AnimationController? _shimmerCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.shimmer) {
+      _shimmerCtrl = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 2800),
+      )..repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _shimmerCtrl?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null;
+    final lipDepth = _pressed ? 1.5 : 5.0;
+    final lipColor = HSLColor.fromColor(widget.bottomColor)
+        .withLightness(
+          (HSLColor.fromColor(widget.bottomColor).lightness - 0.18)
+              .clamp(0.0, 1.0),
+        )
+        .toColor();
+
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.45,
+      child: GestureDetector(
+        onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+        onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+        onTapUp: enabled
+            ? (_) {
+                setState(() => _pressed = false);
+                widget.onPressed?.call();
+              }
+            : null,
+        child: SizedBox(
+          height: widget.height,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // 3D Bottom Lip
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 5,
+                bottom: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: lipColor,
+                    borderRadius: BorderRadius.circular(widget.radius),
+                    boxShadow: [
+                      BoxShadow(
+                        color: widget.bottomColor.withAlpha(90),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // Moving Top Face
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 70),
+                left: 0,
+                right: 0,
+                top: 5.0 - lipDepth,
+                bottom: lipDepth,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(widget.radius),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [widget.topColor, widget.bottomColor],
+                      ),
+                      borderRadius: BorderRadius.circular(widget.radius),
+                      border: Border.all(
+                        color: Colors.white.withAlpha(80),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Stack(
+                      children: [
+                        // Subtle top glass sheen
+                        Positioned(
+                          left: 10,
+                          right: 10,
+                          top: 3,
+                          height: 10,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.white.withAlpha(55),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                        // Optional sweeping highlight shimmer
+                        if (_shimmerCtrl != null)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: AnimatedBuilder(
+                                animation: _shimmerCtrl!,
+                                builder: (_, __) {
+                                  final v = _shimmerCtrl!.value;
+                                  final x = -1.2 + v * 3.4;
+                                  return FractionalTranslation(
+                                    translation: Offset(x, 0),
+                                    child: FractionallySizedBox(
+                                      widthFactor: 0.32,
+                                      child: Transform(
+                                        transform: Matrix4.skewX(-0.35),
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              colors: [
+                                                Colors.white.withAlpha(0),
+                                                Colors.white.withAlpha(65),
+                                                Colors.white.withAlpha(0),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: DefaultTextStyle.merge(
+                              style: TextStyle(
+                                color: widget.textColor,
+                                fontWeight: FontWeight.w900,
+                              ),
+                              child: IconTheme.merge(
+                                data: IconThemeData(color: widget.textColor),
+                                child: widget.child,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Animated coin balance pill that smoothly rolls numbers up/down with tabular figures.
+class RollingCoinPill extends StatelessWidget {
+  final int coins;
+  final ClearLaneTheme theme;
+  final VoidCallback onTap;
+
+  const RollingCoinPill({
+    super.key,
+    required this.coins,
+    required this.theme,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              theme.boardBg.withAlpha(235),
+              theme.slotBg.withAlpha(220),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: theme.secondaryAccent.withAlpha(155),
+            width: 1.3,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: theme.secondaryAccent.withAlpha(38),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: coins.toDouble()),
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
+          builder: (_, val, __) => Text(
+            '🪙 ${val.round()}',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w900,
+              color: theme.secondaryAccent,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
