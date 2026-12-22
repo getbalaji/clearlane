@@ -15,26 +15,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip Milestone 1 if present
+      - name: Extract update bundle if present
         run: |
-          if [ -f "clearlane_milestone1.zip" ]; then
-            unzip -o clearlane_milestone1.zip -x ".github/*"
-            if [ -d "clearlane_milestone1" ] && [ ! -f "pubspec.yaml" ]; then
-              cp -rn clearlane_milestone1/* .
-              rm -rf clearlane_milestone1
+          shopt -s nullglob
+          for bundle in clearlane_milestone1.zip clearlane_milestone3_update*.zip; do
+            if [ -f "$bundle" ]; then
+              unzip -o "$bundle" -x ".github/*"
+              rm -f "$bundle"
+              git config user.name "github-actions[bot]"
+              git config user.email "github-actions[bot]@users.noreply.github.com"
+              git add -A
+              if ! git diff --cached --quiet; then
+                git commit -m "Apply $bundle"
+                git push
+              fi
             fi
-            rm -f clearlane_milestone1.zip
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add -A
-            if ! git diff --cached --quiet; then
-              git commit -m "Extract Milestone 1 files"
-              git push
-            fi
-          fi
+          done
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -52,16 +51,16 @@ jobs:
             rm -f test/widget_test.dart
           fi
 
-      - name: Install dependencies & run 1,000-seed tests
+      - name: Install dependencies & run all tests (1,000 seeds + 24 locales + RTL + overflow)
         run: |
           flutter pub get
           flutter test
 
-      - name: Build Debug APK
-        run: flutter build apk --debug
+      - name: Build Release APK
+        run: flutter build apk --release
 
-      - name: Upload Playable APK
+      - name: Upload Playable Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: ClearLane-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: ClearLane-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
