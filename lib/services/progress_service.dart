@@ -5,6 +5,8 @@ import '../core/theme_catalog.dart';
 import '../game/models.dart';
 import '../game/stage_blueprint.dart';
 
+enum PlayerTier { free, adFree, vip }
+
 class WinSettlement {
   final int baseCoinsEarned;
   final int starBonusEarned;
@@ -79,6 +81,16 @@ class ProgressService {
   static const _kSelectedTheme = 'selected_theme_id';
   static const _kLanguageCode = 'language_override_code';
   static const _kHaptics = 'haptics_enabled';
+  static const _kSfx = 'sfx_enabled';
+  static const _kPlayerTier = 'player_tier';
+  static const _kFreeRetryDate = 'free_retry_utc_date';
+  static const _kSkipAdDate = 'vip_skip_ad_date';
+  static const _kSkipAdRemaining = 'vip_skip_ad_remaining';
+  static const _kFreeSpinsUsedToday = 'fc_free_spins_used_today';
+  static const _kFreeSpinsDate = 'fc_free_spins_date';
+  static const _kAgeGateDone = 'legal_age_gate_done';
+  static const _kIsMinor = 'legal_is_minor_under18';
+  static const _kPersonalizedAds = 'legal_personalized_ads';
   static const _kFreeHints = 'free_hints_count';
   static const _kFreeUndos = 'free_undos_count';
   static const _kPlayStyleHistory = 'play_style_history_v1';
@@ -134,6 +146,8 @@ class ProgressService {
   static const int giftBoxCoinReward = 25;
   static const Duration giftBoxCooldown = Duration(hours: 4);
   static const int weeklyShareBonusCoins = 50;
+  static const int freeDailyRetryAllowance = 5;
+  static const int vipDailySkipAdTickets = 3;
 
   int currentGlobalLevel = 1;
   int coins = EconomyConfig.initialCoins;
@@ -157,6 +171,16 @@ class ProgressService {
   String selectedThemeId = 'arcade_cobalt';
   String languageCode = 'system';
   bool hapticsEnabled = true;
+  bool sfxEnabled = true;
+  PlayerTier playerTier = PlayerTier.free;
+  String freeRetryDate = '';
+  String skipAdDate = '';
+  int skipAdTicketsRemaining = 0;
+  String freeSpinsDate = '';
+  int freeSpinsUsedToday = 0;
+  bool ageGateCompleted = false;
+  bool isMinorUser = false;
+  bool personalizedAdsConsent = false;
   int freeHints = 1;
   int freeUndos = 1;
   List<PlayStyleMetrics> playStyleHistory = [];
@@ -196,6 +220,74 @@ class ProgressService {
   /// the infinite Stage-selector replay loophole!).
   bool isReplayLevel(int globalLevel) {
     return globalLevel < currentGlobalLevel || bestStars.containsKey(globalLevel);
+  }
+
+  bool get isAdFreeOrVip =>
+      playerTier == PlayerTier.adFree || playerTier == PlayerTier.vip;
+
+  bool get isVip => playerTier == PlayerTier.vip;
+
+  /// VIP Pass unlocks Unlimited Star-Chase Retries on already-cleared levels!
+  bool hasUnlimitedReplayFor(int globalLevel) {
+    return isVip && isReplayLevel(globalLevel);
+  }
+
+  int get dailyFreeSpinLimit => isVip ? 2 : 1;
+
+  int get skipAdTicketsLeft {
+    _syncDailyBuckets();
+    return isVip ? skipAdTicketsRemaining : 0;
+  }
+
+  bool consumeSkipAdTicket() {
+    _syncDailyBuckets();
+    if (!isVip || skipAdTicketsRemaining <= 0) return false;
+    skipAdTicketsRemaining--;
+    save();
+    return true;
+  }
+
+  void setAgeGateResult({required bool isMinor}) {
+    ageGateCompleted = true;
+    isMinorUser = isMinor;
+    if (isMinor) {
+      personalizedAdsConsent = false;
+    }
+    save();
+  }
+
+  void setPersonalizedAdsConsent(bool enabled) {
+    // Under-18 users are strictly locked to non-personalized ads (DPDP/COPPA/GDPR-K)
+    personalizedAdsConsent = isMinorUser ? false : enabled;
+    save();
+  }
+
+  void setPlayerTier(PlayerTier tier) {
+    playerTier = tier;
+    _syncDailyBuckets();
+    if (tier == PlayerTier.vip) {
+      unlockedThemes.add('obsidian_gold');
+      if (skipAdTicketsRemaining <= 0) {
+        skipAdTicketsRemaining = vipDailySkipAdTickets;
+      }
+    } else if (tier == PlayerTier.adFree) {
+      retryPoolStage = currentStage;
+      retryPoolRemaining = EconomyConfig.freeRetriesForStage(
+            currentStage,
+            lifetimeStars: lifetimeStars,
+          ) +
+          1;
+    } else {
+      freeRetryDate = _utcDateKey(DateTime.now().toUtc());
+      retryPoolRemaining = min(retryPoolRemaining, freeDailyRetryAllowance);
+    }
+    save();
+  }
+
+  int effectiveThemeCost(ClearLaneTheme theme) {
+    final base = theme.effectiveCost(lifetimeStars);
+    if (base <= 0) return 0;
+    return isVip ? (base * 0.70).round() : base;
   }
 
   int starsInStage(int stage) {
@@ -252,6 +344,18 @@ class ProgressService {
       giftDate = today;
       giftClaimsToday = 0;
     }
+    if (freeSpinsDate != today) {
+      freeSpinsDate = today;
+      freeSpinsUsedToday = 0;
+    }
+    if (playerTier == PlayerTier.free && freeRetryDate != today) {
+      freeRetryDate = today;
+      retryPoolRemaining = max(retryPoolRemaining, freeDailyRetryAllowance);
+    }
+    if (skipAdDate != today) {
+      skipAdDate = today;
+      skipAdTicketsRemaining = isVip ? vipDailySkipAdTickets : 0;
+    }
   }
 
   // --- Free Coins Hub Getters ---
@@ -274,8 +378,8 @@ class ProgressService {
   }
 
   bool get canUseFreeSpin {
-    final today = _utcDateKey(DateTime.now().toUtc());
-    return lastFreeSpinDate != today;
+    _syncDailyBuckets();
+    return freeSpinsUsedToday < dailyFreeSpinLimit;
   }
 
   bool get canUseAdSpin {
@@ -352,7 +456,14 @@ class ProgressService {
       checkInStreak = 1;
     }
     lastCheckInDate = today;
-    final reward = sevenDayRewards[checkInStreak - 1];
+    final baseReward = sevenDayRewards[checkInStreak - 1];
+    final mult = isVip ? 2 : 1;
+    final reward = CheckInReward(
+      day: baseReward.day,
+      coins: baseReward.coins * mult,
+      hints: baseReward.hints,
+      undos: baseReward.undos,
+    );
     coins += reward.coins;
     freeHints += reward.hints;
     freeUndos += reward.undos;
@@ -372,10 +483,12 @@ class ProgressService {
 
   SpinReward applySpinReward(int sliceIndex, {required bool isAdSpin}) {
     final today = _utcDateKey(DateTime.now().toUtc());
+    _syncDailyBuckets();
     if (isAdSpin) {
       lastAdSpinDate = today;
     } else {
       lastFreeSpinDate = today;
+      freeSpinsUsedToday++;
     }
     final reward = spinWheelSlices[sliceIndex % spinWheelSlices.length];
     coins += reward.coins;
@@ -461,6 +574,22 @@ class ProgressService {
     currentGlobalLevel = max(1, prefs.getInt(_kStageNumber) ?? 1);
     coins = prefs.getInt(_kCoins) ?? EconomyConfig.initialCoins;
     hapticsEnabled = prefs.getBool(_kHaptics) ?? true;
+    sfxEnabled = prefs.getBool(_kSfx) ?? true;
+    final rawTier = prefs.getString(_kPlayerTier) ?? 'free';
+    playerTier = PlayerTier.values.firstWhere(
+      (e) => e.name == rawTier,
+      orElse: () => PlayerTier.free,
+    );
+    freeRetryDate = prefs.getString(_kFreeRetryDate) ?? '';
+    skipAdDate = prefs.getString(_kSkipAdDate) ?? '';
+    skipAdTicketsRemaining = prefs.getInt(_kSkipAdRemaining) ??
+        (isVip ? vipDailySkipAdTickets : 0);
+    freeSpinsDate = prefs.getString(_kFreeSpinsDate) ?? '';
+    freeSpinsUsedToday = prefs.getInt(_kFreeSpinsUsedToday) ?? 0;
+    ageGateCompleted = prefs.getBool(_kAgeGateDone) ?? false;
+    isMinorUser = prefs.getBool(_kIsMinor) ?? false;
+    personalizedAdsConsent =
+        isMinorUser ? false : (prefs.getBool(_kPersonalizedAds) ?? false);
     languageCode = prefs.getString(_kLanguageCode) ?? 'system';
     freeHints = prefs.getInt(_kFreeHints) ?? 1;
     freeUndos = prefs.getInt(_kFreeUndos) ?? 1;
@@ -557,10 +686,18 @@ class ProgressService {
     starterClaimed = (prefs.getStringList(_kStarterClaimed) ?? const []).toSet();
     _syncDailyBuckets();
 
-    // Monotonic Stage retry pool: ONLY resets forward when entering a NEW frontier Stage!
     final savedStage = prefs.getInt(_kRetryPoolStage) ?? 0;
     final activeStage = currentStage;
-    if (savedStage >= activeStage && savedStage > 0) {
+    if (playerTier == PlayerTier.free) {
+      retryPoolStage = max(activeStage, savedStage);
+      final today = _utcDateKey(DateTime.now().toUtc());
+      if (freeRetryDate == today && prefs.containsKey(_kRetryPoolRemaining)) {
+        retryPoolRemaining = prefs.getInt(_kRetryPoolRemaining) ?? freeDailyRetryAllowance;
+      } else {
+        freeRetryDate = today;
+        retryPoolRemaining = freeDailyRetryAllowance;
+      }
+    } else if (savedStage >= activeStage && savedStage > 0) {
       retryPoolStage = savedStage;
       retryPoolRemaining = prefs.getInt(_kRetryPoolRemaining) ??
           EconomyConfig.freeRetriesForStage(
@@ -570,9 +707,10 @@ class ProgressService {
     } else {
       retryPoolStage = activeStage;
       retryPoolRemaining = EconomyConfig.freeRetriesForStage(
-        activeStage,
-        lifetimeStars: lifetimeStars,
-      );
+            activeStage,
+            lifetimeStars: lifetimeStars,
+          ) +
+          (playerTier == PlayerTier.adFree ? 1 : 0);
     }
 
     // 50★ Prestige Perk: +1 Free Daily Hint once per UTC day
@@ -590,12 +728,16 @@ class ProgressService {
   /// Visiting an earlier Stage (e.g., Stage 1 while frontier is Stage 3) NEVER
   /// resets or refills free retries!
   void syncRetryPoolForStage(int stage) {
+    _syncDailyBuckets();
     if (stage > retryPoolStage) {
       retryPoolStage = stage;
-      retryPoolRemaining = EconomyConfig.freeRetriesForStage(
-        stage,
-        lifetimeStars: lifetimeStars,
-      );
+      if (playerTier != PlayerTier.free) {
+        retryPoolRemaining = EconomyConfig.freeRetriesForStage(
+              stage,
+              lifetimeStars: lifetimeStars,
+            ) +
+            (playerTier == PlayerTier.adFree ? 1 : 0);
+      }
       if (lifetimeStars >= 300) {
         freeHints++;
       }
@@ -630,6 +772,7 @@ class ProgressService {
   }
 
   bool isThemeUnlocked(ClearLaneTheme theme) {
+    if (theme.unlockType == ThemeUnlockType.vip && isVip) return true;
     return theme.unlockType == ThemeUnlockType.free ||
         unlockedThemes.contains(theme.id);
   }
@@ -642,7 +785,7 @@ class ProgressService {
       return true;
     }
     if (theme.unlockType != ThemeUnlockType.coins) return false;
-    final cost = theme.effectiveCost(lifetimeStars);
+    final cost = effectiveThemeCost(theme);
     if (coins < cost) return false;
     coins -= cost;
     unlockedThemes.add(theme.id);
@@ -800,6 +943,16 @@ class ProgressService {
     await prefs.setInt(_kStageNumber, currentGlobalLevel);
     await prefs.setInt(_kCoins, coins);
     await prefs.setBool(_kHaptics, hapticsEnabled);
+    await prefs.setBool(_kSfx, sfxEnabled);
+    await prefs.setString(_kPlayerTier, playerTier.name);
+    await prefs.setString(_kFreeRetryDate, freeRetryDate);
+    await prefs.setString(_kSkipAdDate, skipAdDate);
+    await prefs.setInt(_kSkipAdRemaining, skipAdTicketsRemaining);
+    await prefs.setString(_kFreeSpinsDate, freeSpinsDate);
+    await prefs.setInt(_kFreeSpinsUsedToday, freeSpinsUsedToday);
+    await prefs.setBool(_kAgeGateDone, ageGateCompleted);
+    await prefs.setBool(_kIsMinor, isMinorUser);
+    await prefs.setBool(_kPersonalizedAds, personalizedAdsConsent);
     await prefs.setString(_kSelectedTheme, selectedThemeId);
     await prefs.setString(_kLanguageCode, languageCode);
     await prefs.setInt(_kFreeHints, freeHints);
@@ -862,6 +1015,58 @@ class ProgressService {
     await prefs.setInt(_kReferralCount, referralCount);
     await prefs.setStringList(_kStarterDone, starterDone.toList());
     await prefs.setStringList(_kStarterClaimed, starterClaimed.toList());
+  }
+
+
+  /// Mandatory Google Play & GDPR/DPDP full local reset when user deletes account & data.
+  Future<void> wipeAllData() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+    currentGlobalLevel = 1;
+    coins = EconomyConfig.initialCoins;
+    bestStars = {};
+    geniusLevels = {};
+    claimedStageChests = {};
+    claimedStageVaults = {};
+    completedTrainingStages = {};
+    retryPoolStage = 1;
+    retryPoolRemaining = freeDailyRetryAllowance;
+    personalScores = {};
+    unlockedThemes = {
+      'arcade_cobalt',
+      'midnight_slate',
+      'daylight_linen',
+      'high_contrast',
+    };
+    selectedThemeId = 'arcade_cobalt';
+    languageCode = 'system';
+    hapticsEnabled = true;
+    sfxEnabled = true;
+    playerTier = PlayerTier.free;
+    freeHints = 1;
+    freeUndos = 1;
+    playStyleHistory = [];
+    checkInStreak = 0;
+    lastCheckInDate = '';
+    checkInDoubledDate = '';
+    lastFreeSpinDate = '';
+    lastAdSpinDate = '';
+    freeSpinsUsedToday = 0;
+    adWatchCount = 0;
+    dailyLevelsCleared = 0;
+    dailyMaxCombo = 0;
+    dailyFiveStarEarned = false;
+    dailyClaimedQuests = {};
+    giftClaimsToday = 0;
+    lastGiftMs = 0;
+    lastWeeklyShareMs = 0;
+    referralCount = 0;
+    starterDone = {};
+    starterClaimed = {};
+    ageGateCompleted = false;
+    isMinorUser = false;
+    personalizedAdsConsent = false;
+    await save();
   }
 
   String _utcDateKey(DateTime dt) =>

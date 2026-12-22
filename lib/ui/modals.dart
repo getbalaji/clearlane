@@ -225,9 +225,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                           final unlocked = widget.progress.isThemeUnlocked(item);
                           final equipped =
                               widget.progress.selectedThemeId == item.id;
-                          final cost = item.effectiveCost(
-                            widget.progress.lifetimeStars,
-                          );
+                          final cost = widget.progress.effectiveThemeCost(item);
 
                           String badgeText;
                           if (equipped) {
@@ -247,7 +245,8 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                             borderRadius: BorderRadius.circular(16),
                             onTap: () {
                               if (item.unlockType == ThemeUnlockType.referral ||
-                                  item.unlockType == ThemeUnlockType.vip) {
+                                  (item.unlockType == ThemeUnlockType.vip &&
+                                      !widget.progress.isVip)) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(content: Text(badgeText)),
                                 );
@@ -350,6 +349,80 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                         },
                       ),
                       const SizedBox(height: 16),
+                      // Fair Free vs Paid Tier Preview (for Closed Testing)
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: activeTheme.boardBg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: activeTheme.secondaryAccent.withAlpha(110),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final tier in PlayerTier.values)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 2),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () {
+                                    widget.progress.setPlayerTier(tier);
+                                    setState(() {});
+                                    widget.onChanged();
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: widget.progress.playerTier == tier
+                                          ? activeTheme.accent.withAlpha(42)
+                                          : activeTheme.slotBg.withAlpha(130),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: widget.progress.playerTier == tier
+                                            ? activeTheme.accent
+                                            : Colors.transparent,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          widget.progress.playerTier == tier
+                                              ? Icons.radio_button_checked_rounded
+                                              : Icons.radio_button_off_rounded,
+                                          size: 16,
+                                          color: activeTheme.accent,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            switch (tier) {
+                                              PlayerTier.free => l10n.t('tierFree'),
+                                              PlayerTier.adFree => l10n.t('tierAdFree'),
+                                              PlayerTier.vip => l10n.t('tierVip'),
+                                            },
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: activeTheme.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                       Text(
                         l10n.t('iapPacks'),
                         style: TextStyle(

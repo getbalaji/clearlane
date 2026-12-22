@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/share_card_service.dart';
+import '../services/sound_service.dart';
 import '../core/theme_catalog.dart';
 import '../game/models.dart';
 import '../game/stage_blueprint.dart';
@@ -20,6 +21,7 @@ class WinAchievementModal extends StatefulWidget {
   final List<LocalRunRecord> personalTopRuns;
   final List<BenchmarkTier> benchmarks;
   final int stageRetriesRemaining;
+  final int skipAdTicketsLeft;
   final String? dailyShareText;
   final VoidCallback onDoubleBaseAd;
   final VoidCallback onRetry;
@@ -41,6 +43,7 @@ class WinAchievementModal extends StatefulWidget {
     required this.personalTopRuns,
     required this.benchmarks,
     required this.stageRetriesRemaining,
+    this.skipAdTicketsLeft = 0,
     required this.dailyShareText,
     required this.onDoubleBaseAd,
     required this.onRetry,
@@ -515,6 +518,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                         onPressed: _doubledApplied
                             ? null
                             : () {
+                                SoundService.instance.playCoinGain();
                                 setState(() => _doubledApplied = true);
                                 widget.onDoubleBaseAd();
                               },
@@ -542,9 +546,11 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                           child: Text(
                             _doubledApplied
                                 ? l10n.t('adApplied')
-                                : l10n.t('watchAd2x', {
-                                    'coins': widget.settlement.baseCoinsEarned,
-                                  }),
+                                : (widget.skipAdTicketsLeft > 0
+                                    ? '${l10n.t('skipAdTicket', {'left': widget.skipAdTicketsLeft})} · +${widget.settlement.baseCoinsEarned} 🪙'
+                                    : l10n.t('watchAd2x', {
+                                        'coins': widget.settlement.baseCoinsEarned,
+                                      })),
                             maxLines: 1,
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),

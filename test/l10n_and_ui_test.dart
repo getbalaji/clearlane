@@ -11,7 +11,10 @@ import 'package:clearlane/game/stage_blueprint.dart';
 import 'package:clearlane/game/training_levels.dart';
 import 'package:clearlane/l10n/app_strings.dart';
 import 'package:clearlane/main.dart';
+import 'package:clearlane/services/account_service.dart';
 import 'package:clearlane/services/progress_service.dart';
+import 'package:clearlane/services/sound_service.dart';
+import 'package:clearlane/ui/compliance_and_account_sheets.dart';
 import 'package:clearlane/services/share_card_service.dart';
 import 'package:clearlane/ui/free_coins_sheet.dart';
 import 'package:clearlane/ui/home_screen.dart';
@@ -19,6 +22,9 @@ import 'package:clearlane/ui/modals.dart';
 import 'package:clearlane/ui/win_modal.dart';
 
 void main() {
+  setUpAll(() {
+    SoundService.disableForTests = true;
+  });
   test('All 24 locales have 100% key and placeholder parity', () {
     final all = AppStrings.allTranslations;
     expect(all.length, equals(24));
@@ -66,19 +72,22 @@ void main() {
     // 500★ prestige bumps Stage 5+ from 3 -> 4
     expect(EconomyConfig.freeRetriesForStage(5, lifetimeStars: 500), equals(4));
 
-    // Zero carryover when advancing from Stage 1 -> Stage 2 -> Stage 5
+    // Switch to Ad-Free Stage Pool to verify Stage-5 3-retry Stage Pool & zero carryover
+    progress.setPlayerTier(PlayerTier.adFree);
+    progress.retryPoolStage = 1;
+    progress.retryPoolRemaining = 5;
     progress.syncRetryPoolForStage(1);
     expect(progress.retryPoolRemaining, equals(5));
     expect(progress.consumeFreeRetryForStage(1), isTrue);
     expect(progress.retryPoolRemaining, equals(4));
 
-    // Unused 4 retries expire on entering Stage 2 (resets fresh to 5, not 9)
+    // Unused 4 retries expire on entering Stage 2 (Ad-Free: 5+1=6, never 4+5=9!)
     progress.syncRetryPoolForStage(2);
-    expect(progress.retryPoolRemaining, equals(5));
+    expect(progress.retryPoolRemaining, equals(6));
 
-    // Advancing to Stage 5 resets strictly to 3
+    // Advancing to Stage 5 resets strictly to 3+1=4 (zero carryover)
     progress.syncRetryPoolForStage(5);
-    expect(progress.retryPoolRemaining, equals(3));
+    expect(progress.retryPoolRemaining, equals(4));
   });
 
   test('Beam-25 Par solver, 5-star math, and anti-farming star delta work accurately', () {
@@ -389,6 +398,7 @@ void main() {
   testWidgets('Home -> Play -> Home navigation never produces a blank screen', (tester) async {
     SharedPreferences.setMockInitialValues({
       'completed_training_stages': ['1'],
+      'legal_age_gate_done': true,
     });
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1.0;
@@ -419,7 +429,7 @@ void main() {
     final progress = ProgressService();
     await progress.load();
 
-    // Advance frontier to Stage 3 (L21)
+    // Free tier: 5 retries / 24h; advancing frontier to Stage 3 (L21) stays monotonic
     progress.currentGlobalLevel = 21;
     progress.bestStars[3] = 4;
     progress.syncRetryPoolForStage(3);
@@ -541,6 +551,150 @@ void main() {
       await tester.pump(const Duration(milliseconds: 120));
       expect(tester.takeException(), isNull,
           reason: 'Overflow in FreeCoinsSheet for locale $locale');
+    }
+  });
+
+  test('Fair Free vs Paid tiers: Free 5/24h, VIP Unlimited Star-Chase + 3 Skip-Ad Tickets + 30% Theme Discount', () async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+
+    // Free starts with 5 retries/24h and 0 skip-ad tickets
+    expect(progress.playerTier, equals(PlayerTier.free));
+    expect(progress.retryPoolRemaining, equals(5));
+    expect(progress.skipAdTicketsLeft, equals(0));
+    expect(progress.dailyFreeSpinLimit, equals(1));
+
+    // Upgrade to VIP Pass
+    progress.currentGlobalLevel = 15;
+    progress.bestStars[3] = 4;
+    progress.setPlayerTier(PlayerTier.vip);
+    expect(progress.isVip, isTrue);
+    expect(progress.hasUnlimitedReplayFor(3), isTrue);
+    expect(progress.hasUnlimitedReplayFor(15), isFalse); // Frontier is not a replay
+    expect(progress.skipAdTicketsLeft, equals(3));
+    expect(progress.consumeSkipAdTicket(), isTrue);
+    expect(progress.skipAdTicketsLeft, equals(2));
+    expect(progress.dailyFreeSpinLimit, equals(2));
+
+    // VIP unlocks Obsidian Gold & gives 30% discount on coin themes (600 -> 420)
+    final obsidian = ThemeCatalog.byId('obsidian_gold');
+    final pastel = ThemeCatalog.byId('pastel_horizon');
+    expect(progress.isThemeUnlocked(obsidian), isTrue);
+    expect(progress.effectiveThemeCost(pastel), equals(420));
+  });
+
+  test('Global & India DPDP Minor Privacy Mode blocks personalized ads & external login, and wipeAllData resets cleanly', () async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    final account = AccountService();
+    await progress.load();
+    await account.load();
+
+    // Minor (<18) selected on neutral age gate
+    progress.setAgeGateResult(isMinor: true);
+    expect(progress.ageGateCompleted, isTrue);
+    expect(progress.isMinorUser, isTrue);
+
+    // Attempting to enable personalized ads or link Google account is strictly blocked
+    progress.setPersonalizedAdsConsent(true);
+    expect(progress.personalizedAdsConsent, isFalse);
+    final linked = await account.signInWithProvider(
+      target: AuthProviderType.google,
+      isMinorUser: progress.isMinorUser,
+    );
+    expect(linked, isFalse);
+    expect(account.isSignedIn, isFalse);
+
+    // Adult (18+) can link Google account & delete all data cleanly
+    progress.setAgeGateResult(isMinor: false);
+    final adultLinked = await account.signInWithProvider(
+      target: AuthProviderType.google,
+      isMinorUser: progress.isMinorUser,
+      userEmail: 'tester@gmail.com',
+    );
+    expect(adultLinked, isTrue);
+    expect(account.isSignedIn, isTrue);
+
+    progress.addCoins(500);
+    await account.signOutToGuest();
+    await progress.wipeAllData();
+    expect(progress.coins, equals(EconomyConfig.initialCoins));
+    expect(progress.ageGateCompleted, isFalse);
+    expect(account.isSignedIn, isFalse);
+  });
+
+  testWidgets('NeutralAgeGateDialog & AccountAndComplianceSheet render cleanly across all 24 locales at 320x568 and 1.3x', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    final account = AccountService();
+    await progress.load();
+    await account.load();
+
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final theme = ThemeCatalog.all.first;
+    for (final locale in AppStrings.supportedLocales) {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: NeutralAgeGateDialog(
+              theme: theme,
+              onSelectedIsMinor: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(tester.takeException(), isNull,
+          reason: 'Overflow in NeutralAgeGateDialog for $locale');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: AccountAndComplianceSheet(
+              progress: progress,
+              account: account,
+              onChanged: () {},
+              onAccountDeleted: () async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(tester.takeException(), isNull,
+          reason: 'Overflow in AccountAndComplianceSheet for $locale');
     }
   });
 }

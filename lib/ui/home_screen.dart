@@ -4,7 +4,10 @@ import '../core/theme_catalog.dart';
 import '../game/models.dart';
 import '../l10n/app_strings.dart';
 import '../services/progress_service.dart';
+import '../services/account_service.dart';
 import '../services/share_card_service.dart';
+import '../services/sound_service.dart';
+import 'compliance_and_account_sheets.dart';
 import 'free_coins_sheet.dart';
 import 'modals.dart';
 import 'win_modal.dart';
@@ -53,6 +56,7 @@ class PausedRunSnapshot {
 
 class ClearLaneHomeScreen extends StatelessWidget {
   final ProgressService progress;
+  final AccountService? account;
   final PausedRunSnapshot? pausedRun;
   final VoidCallback onPlayFrontier;
   final VoidCallback onResumePaused;
@@ -62,10 +66,12 @@ class ClearLaneHomeScreen extends StatelessWidget {
   final ValueChanged<int> onStartPractice;
   final ValueChanged<String> onLanguageChanged;
   final VoidCallback onStateChanged;
+  final Future<void> Function()? onAccountDeleted;
 
   const ClearLaneHomeScreen({
     super.key,
     required this.progress,
+    this.account,
     required this.pausedRun,
     required this.onPlayFrontier,
     required this.onResumePaused,
@@ -75,6 +81,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     required this.onStartPractice,
     required this.onLanguageChanged,
     required this.onStateChanged,
+    this.onAccountDeleted,
   });
 
   String _utcDateLabel() {
@@ -159,6 +166,32 @@ class ClearLaneHomeScreen extends StatelessWidget {
     );
   }
 
+  void _openAccountPrivacy(BuildContext context) {
+    final acc = account ?? AccountService();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.85,
+        child: AccountAndComplianceSheet(
+          progress: progress,
+          account: acc,
+          onChanged: onStateChanged,
+          onAccountDeleted: () async {
+            if (onAccountDeleted != null) {
+              await onAccountDeleted!();
+            } else {
+              await acc.signOutToGuest();
+              await progress.wipeAllData();
+              onStateChanged();
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   void _openSettings(BuildContext context, int activeStage) {
     showModalBottomSheet(
       context: context,
@@ -173,6 +206,10 @@ class ClearLaneHomeScreen extends StatelessWidget {
           onStartPractice: () {
             Navigator.of(sheetCtx).pop();
             onStartPractice(activeStage);
+          },
+          onOpenAccountPrivacy: () {
+            Navigator.of(sheetCtx).pop();
+            _openAccountPrivacy(context);
           },
           onStateChanged: onStateChanged,
         ),
@@ -1364,6 +1401,7 @@ class SettingsRoadmapSheet extends StatefulWidget {
   final int activeStage;
   final ValueChanged<String> onLanguageChanged;
   final VoidCallback onStartPractice;
+  final VoidCallback? onOpenAccountPrivacy;
   final VoidCallback onStateChanged;
 
   const SettingsRoadmapSheet({
@@ -1372,6 +1410,7 @@ class SettingsRoadmapSheet extends StatefulWidget {
     required this.activeStage,
     required this.onLanguageChanged,
     required this.onStartPractice,
+    this.onOpenAccountPrivacy,
     required this.onStateChanged,
   });
 
@@ -1438,10 +1477,38 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                   color: t.boardBg,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    l10n.t('haptics'),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        l10n.t('soundEffects'),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: t.textPrimary,
+                        ),
+                      ),
+                      value: widget.progress.sfxEnabled,
+                      activeColor: t.accent,
+                      onChanged: (val) {
+                        setState(() {
+                          widget.progress.sfxEnabled = val;
+                        });
+                        SoundService.instance.syncPreferences(
+                          sfx: val,
+                          haptics: widget.progress.hapticsEnabled,
+                        );
+                        if (val) SoundService.instance.playUiClick();
+                        widget.progress.save();
+                        widget.onStateChanged();
+                      },
+                    ),
+                    Divider(height: 1, color: t.textMuted.withAlpha(35)),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        l10n.t('haptics'),
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
@@ -1454,9 +1521,15 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     setState(() {
                       widget.progress.hapticsEnabled = val;
                     });
+                    SoundService.instance.syncPreferences(
+                      sfx: widget.progress.sfxEnabled,
+                      haptics: val,
+                    );
                     widget.progress.save();
                     widget.onStateChanged();
                   },
+                ),
+                  ],
                 ),
               ),
               const SizedBox(height: 12),
@@ -1512,6 +1585,14 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (widget.onOpenAccountPrivacy != null)
+                    ActionChip(
+                      avatar: Icon(Icons.verified_user_rounded, size: 17, color: t.accent),
+                      label: Text(l10n.t('accountPrivacy')),
+                      backgroundColor: t.boardBg,
+                      labelStyle: TextStyle(color: t.textPrimary, fontSize: 12),
+                      onPressed: widget.onOpenAccountPrivacy,
+                    ),
                   ActionChip(
                     avatar: Icon(Icons.help_outline_rounded, size: 17, color: t.accent),
                     label: Text(l10n.t('howMovesWork')),
@@ -1614,7 +1695,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               const SizedBox(height: 14),
               Center(
                 child: Text(
-                  'ClearLane: Arrow Jam Puzzle · v1.2.0',
+                  'ClearLane: Arrow Jam Puzzle · v1.3.0',
                   style: TextStyle(fontSize: 11, color: t.textMuted),
                 ),
               ),

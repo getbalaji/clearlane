@@ -13,7 +13,10 @@ import 'game/stage_blueprint.dart';
 import 'game/training_levels.dart';
 import 'l10n/app_strings.dart';
 import 'services/ad_policy.dart';
+import 'services/account_service.dart';
 import 'services/progress_service.dart';
+import 'services/sound_service.dart';
+import 'ui/compliance_and_account_sheets.dart';
 import 'ui/home_screen.dart';
 import 'ui/modals.dart';
 import 'ui/win_modal.dart';
@@ -40,6 +43,8 @@ class ClearLaneApp extends StatefulWidget {
 class _ClearLaneAppState extends State<ClearLaneApp> {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final ProgressService _progress = ProgressService();
+  final AccountService _account = AccountService();
+  bool _ageGatePrompted = false;
   bool _loaded = false;
   late bool _showHome;
 
@@ -60,12 +65,42 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
 
   Future<void> _init() async {
     await _progress.load();
+    await _account.load();
+    SoundService.instance.syncPreferences(
+      sfx: _progress.sfxEnabled,
+      haptics: _progress.hapticsEnabled,
+    );
     if (mounted) {
       setState(() {
         _loaded = true;
         _launchGlobalLevel = _progress.currentGlobalLevel;
       });
+      if (!_progress.ageGateCompleted && !_ageGatePrompted && !widget.startOnBoard) {
+        _ageGatePrompted = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _showAgeGate());
+      }
     }
+  }
+
+  Future<void> _showAgeGate() async {
+    final ctx = _navKey.currentContext;
+    if (ctx == null || _progress.ageGateCompleted) return;
+    final t = ThemeCatalog.byId(_progress.selectedThemeId);
+    await showDialog<void>(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dialogCtx) => PopScope(
+        canPop: false,
+        child: NeutralAgeGateDialog(
+          theme: t,
+          onSelectedIsMinor: (isMinor) {
+            _progress.setAgeGateResult(isMinor: isMinor);
+            Navigator.of(dialogCtx).pop();
+            if (mounted) setState(() {});
+          },
+        ),
+      ),
+    );
   }
 
   void _openGame({
@@ -107,7 +142,9 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
     bool forceConsumeRetry = false,
   }) async {
     final safeLv = max(1, targetGlobalLevel);
-    final needsRetry = forceConsumeRetry || _progress.isReplayLevel(safeLv);
+    final vipUnlimited = _progress.hasUnlimitedReplayFor(safeLv);
+    final needsRetry =
+        (forceConsumeRetry || _progress.isReplayLevel(safeLv)) && !vipUnlimited;
 
     if (!needsRetry) {
       _openGame(globalLevel: safeLv);
@@ -185,6 +222,7 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
       home: _showHome
           ? ClearLaneHomeScreen(
               progress: _progress,
+              account: _account,
               pausedRun: _pausedRun,
               onPlayFrontier: () => _openGame(
                 globalLevel: _progress.currentGlobalLevel,
@@ -224,6 +262,21 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
               },
               onStateChanged: () {
                 if (mounted) setState(() {});
+              },
+              onAccountDeleted: () async {
+                await _account.signOutToGuest();
+                await _progress.wipeAllData();
+                SoundService.instance.syncPreferences(
+                  sfx: _progress.sfxEnabled,
+                  haptics: _progress.hapticsEnabled,
+                );
+                if (mounted) {
+                  setState(() {
+                    _pausedRun = null;
+                    _launchGlobalLevel = 1;
+                    _ageGatePrompted = false;
+                  });
+                }
               },
             )
           : ClearLaneScreen(
@@ -742,9 +795,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     if (_levelEnded) return;
     _ensureTimerStarted();
     setState(() => _blockedTaps++);
-    if (widget.progress.hapticsEnabled) {
-      HapticFeedback.heavyImpact();
-    }
+    SoundService.instance.playBlockedBonk();
   }
 
   void _onArrowCleared(ArrowTile arrow) {
@@ -763,13 +814,11 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       ),
     );
 
-    if (widget.progress.hapticsEnabled) {
-      HapticFeedback.lightImpact();
-    }
-
     var matchedGateDirect = false;
+    var gateCompletedThisMove = false;
     var parkedSlotIdx = 0;
     var drainedColors = <ArrowColor>[];
+    final prevGateIdx = _activeGateIndex;
 
     setState(() {
       if (_activeGateIndex < _gates.length &&
@@ -777,7 +826,6 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         matchedGateDirect = true;
         _gates[_activeGateIndex].filledCount++;
         _combo++;
-        if (widget.progress.hapticsEnabled) HapticFeedback.mediumImpact();
         _advanceCompletedGates();
       } else {
         parkedSlotIdx = _buffer.length;
@@ -787,9 +835,21 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       }
       _peakBufferCount = max(_peakBufferCount, _buffer.length);
       drainedColors = _drainMatchingBufferColors();
+      gateCompletedThisMove = _activeGateIndex > prevGateIdx;
       _maxDrainChain = max(_maxDrainChain, drainedColors.length);
       _maxCombo = max(_maxCombo, _combo);
     });
+
+    // Studio SFX + synchronized haptics!
+    if (matchedGateDirect) {
+      SoundService.instance.playComboChime(_combo);
+      if (gateCompletedThisMove) {
+        SoundService.instance.playGateComplete();
+      }
+    } else {
+      SoundService.instance.playTapLaunch();
+      SoundService.instance.playDockPark();
+    }
 
     _game.triggerFlightComet(
       arrow,
@@ -799,6 +859,14 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     );
     if (drainedColors.isNotEmpty) {
       _game.triggerDockAutoDrain(drainedColors);
+      for (var i = 0; i < drainedColors.length; i++) {
+        final stepCombo = max(1, _combo - drainedColors.length + i + 1);
+        Future.delayed(Duration(milliseconds: 110 * (i + 1)), () {
+          if (mounted && !_levelEnded) {
+            SoundService.instance.playComboChime(stepCombo);
+          }
+        });
+      }
     }
 
     if (_combo >= 2) {
@@ -822,6 +890,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _levelEnded = true;
       _game.setInputLocked(true);
       _clockTimer?.cancel();
+      SoundService.instance.playWinFanfare();
       _game.triggerWinCelebration();
       Future.delayed(const Duration(milliseconds: 480), () {
         if (!mounted) return;
@@ -840,6 +909,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         if (_isTrainingMode) {
           _startTrainingForStage(_activeTraining?.stage ?? _address.stage);
         } else {
+          SoundService.instance.playSoftFail();
           _handleSoftFail();
         }
       });
@@ -909,6 +979,22 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
               ),
             ),
             const SizedBox(height: 8),
+            if (widget.progress.skipAdTicketsLeft > 0) ...[
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.of(context).pop('skip_ticket'),
+                icon: const Icon(Icons.confirmation_number_rounded, size: 18),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    l10n.t('skipAdTicket', {
+                      'left': widget.progress.skipAdTicketsLeft,
+                    }),
+                    maxLines: 1,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             OutlinedButton.icon(
               onPressed: () => Navigator.of(context).pop('ad'),
               icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
@@ -930,6 +1016,11 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     if (!_levelEnded) _timerPaused = false;
     if (choice == 'coins') {
       final ok = widget.progress.spendCoins(coinCost);
+      setState(() {});
+      return ok;
+    }
+    if (choice == 'skip_ticket') {
+      final ok = widget.progress.consumeSkipAdTicket();
       setState(() {});
       return ok;
     }
@@ -1091,6 +1182,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       return true;
     }
 
+    if (widget.progress.hasUnlimitedReplayFor(_playingGlobalLevel)) {
+      _startLevel(globalLevel: _playingGlobalLevel, daily: false);
+      return true;
+    }
     final stage = widget.progress.currentStage;
     if (widget.progress.consumeFreeRetryForStage(stage)) {
       _startLevel(globalLevel: _playingGlobalLevel, daily: false);
@@ -1198,7 +1293,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
     final shouldShowInterstitial = _adPolicy.canShowInterstitialBetweenLevels(
       completedLevel: _address.globalLevel,
-      isAdFreeOrVip: false,
+      isAdFreeOrVip: widget.progress.isAdFreeOrVip,
       now: DateTime.now(),
     );
 
@@ -1240,8 +1335,12 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           personalTopRuns: widget.progress.topRunsForKey(scoreKey),
           benchmarks: benchmarks,
           stageRetriesRemaining: widget.progress.retryPoolRemaining,
+          skipAdTicketsLeft: widget.progress.skipAdTicketsLeft,
           dailyShareText: shareText,
           onDoubleBaseAd: () {
+            if (widget.progress.skipAdTicketsLeft > 0) {
+              widget.progress.consumeSkipAdTicket();
+            }
             widget.progress.addCoins(settlement.baseCoinsEarned);
             setState(() {});
           },

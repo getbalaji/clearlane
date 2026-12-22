@@ -4,6 +4,7 @@ import '../core/theme_catalog.dart';
 import '../l10n/app_strings.dart';
 import '../services/progress_service.dart';
 import '../services/share_card_service.dart';
+import '../services/sound_service.dart';
 
 class FreeCoinsSheet extends StatefulWidget {
   final ProgressService progress;
@@ -69,6 +70,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
       CurvedAnimation(parent: _spinCtrl, curve: Curves.easeOutCubic),
     );
 
+    SoundService.instance.playSpinTick();
     _spinCtrl.reset();
     await _spinCtrl.forward();
     if (!mounted) return;
@@ -77,6 +79,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
     final reward = widget.progress.applySpinReward(targetIndex, isAdSpin: isAdSpin);
     setState(() => _isSpinning = false);
     widget.onChanged();
+    SoundService.instance.playCoinGain();
     _toast('🎉 ${reward.label}');
   }
 
@@ -191,7 +194,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                               crossAxisCount: 4,
                               mainAxisSpacing: 6,
                               crossAxisSpacing: 6,
-                              childAspectRatio: 1.05,
+                              mainAxisExtent: 86,
                             ),
                             itemBuilder: (_, i) {
                               final r = ProgressService.sevenDayRewards[i];
@@ -218,12 +221,13 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                     width: isNext ? 1.8 : 1.0,
                                   ),
                                 ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
                                         l10n.t('dayShort', {'day': r.day}),
                                         maxLines: 1,
                                         style: TextStyle(
@@ -232,12 +236,9 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                           color: t.textMuted,
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        isDone ? '✓' : '+${r.coins}🪙',
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        isDone ? '✓' : '+${p.isVip ? r.coins * 2 : r.coins}🪙',
                                         maxLines: 1,
                                         style: TextStyle(
                                           fontSize: 12,
@@ -247,13 +248,13 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                               : t.secondaryAccent,
                                         ),
                                       ),
-                                    ),
-                                    if (r.hints > 0 || r.undos > 0)
-                                      Text(
-                                        r.day == 7 ? '🎁' : '+1💡',
-                                        style: const TextStyle(fontSize: 10),
-                                      ),
-                                  ],
+                                      if (r.hints > 0 || r.undos > 0)
+                                        Text(
+                                          r.day == 7 ? '🎁' : '+1💡',
+                                          style: const TextStyle(fontSize: 10),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               );
                             },
@@ -271,6 +272,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                 if (reward != null) {
                                   setState(() {});
                                   widget.onChanged();
+                                  SoundService.instance.playCoinGain();
                                   _toast('🪙 +${reward.coins}!');
                                 }
                               },
@@ -409,12 +411,8 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
 
                     const SizedBox(height: 12),
 
-                    // 3. Watch Video Ads (5/day cap + 5th-video Milestone Chest) + 4h Gift Box
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: _buildSectionCard(
+                    // 3. Watch Video Ads (5/day cap + 5th-video Milestone Chest) & 4h Gift Box
+                    _buildSectionCard(
                             t: t,
                             accent: const Color(0xFFFF924C),
                             title: '${p.adWatchesToday}/5',
@@ -451,6 +449,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                               p.claimRewardedVideoCoins();
                                           setState(() {});
                                           widget.onChanged();
+                                          SoundService.instance.playCoinGain();
                                           _toast('🪙 +$earned!');
                                         }
                                       : null,
@@ -474,10 +473,8 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                               ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _buildSectionCard(
+                    const SizedBox(height: 12),
+                    _buildSectionCard(
                             t: t,
                             accent: const Color(0xFF8338EC),
                             title: l10n.t('giftBox'),
@@ -500,6 +497,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                           final c = p.claimGiftBox();
                                           setState(() {});
                                           widget.onChanged();
+                                          SoundService.instance.playCoinGain();
                                           _toast('🎁 +$c 🪙!');
                                         }
                                       : null,
@@ -530,9 +528,6 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                               ],
                             ),
                           ),
-                        ),
-                      ],
-                    ),
 
                     const SizedBox(height: 12),
 
