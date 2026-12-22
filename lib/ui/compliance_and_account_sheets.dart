@@ -22,6 +22,7 @@ class NeutralAgeGateDialog extends StatelessWidget {
     final l10n = AppStrings.of(context);
     return AlertDialog(
       scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       backgroundColor: theme.cardBg,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       title: FittedBox(
@@ -29,6 +30,7 @@ class NeutralAgeGateDialog extends StatelessWidget {
         alignment: AlignmentDirectional.centerStart,
         child: Text(
           l10n.t('ageGateTitle'),
+          maxLines: 1,
           style: TextStyle(
             fontWeight: FontWeight.w900,
             color: theme.textPrimary,
@@ -44,7 +46,7 @@ class NeutralAgeGateDialog extends StatelessWidget {
             style: TextStyle(fontSize: 13, color: theme.textMuted),
           ),
           const SizedBox(height: 16),
-          OutlinedButton.icon(
+          OutlinedButton(
             key: const ValueKey('age_under_18_btn'),
             onPressed: () {
               SoundService.instance.playUiClick();
@@ -58,18 +60,24 @@ class NeutralAgeGateDialog extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
               ),
             ),
-            icon: Icon(Icons.shield_outlined, size: 18, color: theme.accent),
-            label: FittedBox(
+            child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(
-                l10n.t('ageUnder18'),
-                maxLines: 1,
-                style: const TextStyle(fontWeight: FontWeight.w800),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.shield_outlined, size: 18, color: theme.accent),
+                  const SizedBox(width: 8),
+                  Text(
+                    l10n.t('ageUnder18'),
+                    maxLines: 1,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ],
               ),
             ),
           ),
           const SizedBox(height: 10),
-          FilledButton.icon(
+          FilledButton(
             key: const ValueKey('age_18_plus_btn'),
             onPressed: () {
               SoundService.instance.playUiClick();
@@ -84,13 +92,19 @@ class NeutralAgeGateDialog extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
               ),
             ),
-            icon: const Icon(Icons.verified_user_rounded, size: 18),
-            label: FittedBox(
+            child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(
-                l10n.t('ageAdult18'),
-                maxLines: 1,
-                style: const TextStyle(fontWeight: FontWeight.w900),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.verified_user_rounded, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    l10n.t('ageAdult18'),
+                    maxLines: 1,
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ],
               ),
             ),
           ),
@@ -213,6 +227,20 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
     }
   }
 
+  Widget _iconLabel(IconData icon, String text, {double iconSize = 18, TextStyle? style}) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: iconSize),
+          const SizedBox(width: 8),
+          Text(text, maxLines: 1, style: style),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppStrings.of(context);
@@ -240,6 +268,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                       alignment: AlignmentDirectional.centerStart,
                       child: Text(
                         l10n.t('accountPrivacy'),
+                        maxLines: 1,
                         style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w900,
@@ -351,7 +380,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                     ),
                     if (!acc.isSignedIn && !p.isMinorUser) ...[
                       const SizedBox(height: 10),
-                      FilledButton.icon(
+                      FilledButton(
                         key: const ValueKey('signin_google_btn'),
                         onPressed: () async {
                           await acc.signInWithProvider(
@@ -365,19 +394,20 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.white,
                           foregroundColor: const Color(0xFF1A1C1E),
-                        ),
-                        icon: const Icon(Icons.g_mobiledata_rounded, size: 22),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            l10n.t('signInGoogle'),
-                            maxLines: 1,
-                            style: const TextStyle(fontWeight: FontWeight.w900),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
                           ),
+                        ),
+                        child: _iconLabel(
+                          Icons.g_mobiledata_rounded,
+                          l10n.t('signInGoogle'),
+                          iconSize: 22,
+                          style: const TextStyle(fontWeight: FontWeight.w900),
                         ),
                       ),
                       const SizedBox(height: 6),
-                      OutlinedButton.icon(
+                      OutlinedButton(
                         onPressed: () async {
                           await acc.signInWithProvider(
                             target: AuthProviderType.playGames,
@@ -387,19 +417,29 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                           if (mounted) setState(() {});
                           widget.onChanged();
                         },
-                        icon: const Icon(Icons.sports_esports_rounded, size: 18),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(l10n.t('signInPlayGames'), maxLines: 1),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                        ),
+                        child: _iconLabel(
+                          Icons.sports_esports_rounded,
+                          l10n.t('signInPlayGames'),
                         ),
                       ),
                       const SizedBox(height: 6),
-                      OutlinedButton.icon(
+                      OutlinedButton(
                         onPressed: () => _promptEmailSignIn(l10n, t),
-                        icon: const Icon(Icons.email_outlined, size: 18),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(l10n.t('signInEmail'), maxLines: 1),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                        ),
+                        child: _iconLabel(
+                          Icons.email_outlined,
+                          l10n.t('signInEmail'),
                         ),
                       ),
                     ],
@@ -411,68 +451,87 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
 
               // Regional Privacy & Ads Consent Toggle (Strictly Locked OFF for Minors!)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: t.boardBg,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    l10n.t('personalizedAds'),
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: t.textPrimary,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            l10n.t('personalizedAds'),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: t.textPrimary,
+                            ),
+                          ),
+                          if (p.isMinorUser)
+                            Text(
+                              l10n.t('minorPrivacyBadge'),
+                              style: TextStyle(fontSize: 11, color: t.textMuted),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  subtitle: p.isMinorUser
-                      ? Text(
-                          l10n.t('minorPrivacyBadge'),
-                          style: TextStyle(fontSize: 11, color: t.textMuted),
-                        )
-                      : null,
-                  value: p.personalizedAdsConsent,
-                  activeColor: t.accent,
-                  onChanged: p.isMinorUser
-                      ? null
-                      : (val) {
-                          setState(() => p.setPersonalizedAdsConsent(val));
-                          widget.onChanged();
-                        },
+                    const SizedBox(width: 8),
+                    Switch(
+                      value: p.personalizedAdsConsent,
+                      activeColor: t.accent,
+                      onChanged: p.isMinorUser
+                          ? null
+                          : (val) {
+                              setState(() => p.setPersonalizedAdsConsent(val));
+                              widget.onChanged();
+                            },
+                    ),
+                  ],
                 ),
               ),
 
               const SizedBox(height: 12),
 
               // Open-Source Licenses (Flutter, Flame, Lato SIL-OFL, audioplayers, share_plus)
-              OutlinedButton.icon(
+              OutlinedButton(
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'ClearLane: Arrow Jam Puzzle',
                   applicationVersion: '1.3.0',
                 ),
-                icon: const Icon(Icons.description_outlined, size: 18),
-                label: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(l10n.t('openSourceLicenses'), maxLines: 1),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+                child: _iconLabel(
+                  Icons.description_outlined,
+                  l10n.t('openSourceLicenses'),
                 ),
               ),
 
               const SizedBox(height: 8),
 
               // Mandatory Google Play Account & Data Deletion Button
-              OutlinedButton.icon(
+              OutlinedButton(
                 key: const ValueKey('delete_account_btn'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFFFF595E),
                   side: const BorderSide(color: Color(0xFFFF595E)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                 ),
                 onPressed: () => _confirmDeleteAccount(l10n, t),
-                icon: const Icon(Icons.delete_forever_rounded, size: 18),
-                label: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(l10n.t('deleteAccount'), maxLines: 1),
+                child: _iconLabel(
+                  Icons.delete_forever_rounded,
+                  l10n.t('deleteAccount'),
                 ),
               ),
             ],
