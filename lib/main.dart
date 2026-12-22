@@ -285,27 +285,31 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
     if (widget.isProgressLoaded) {
       _didInitSession = true;
-      _bootstrapSession();
+      _bootstrapSession(notify: false);
     }
   }
 
-  void _bootstrapSession() {
+  void _bootstrapSession({bool notify = true}) {
     final snap = widget.resumeSnapshot;
     if (snap != null) {
-      _restoreFromPausedSnapshot(snap);
+      _restoreFromPausedSnapshot(snap, notify: notify);
       return;
     }
     if (widget.initialPractice) {
-      _startTrainingForStage(widget.initialPracticeStage);
+      _startTrainingForStage(widget.initialPracticeStage, notify: notify);
       return;
     }
     _startLevel(
       globalLevel: widget.initialGlobalLevel,
       daily: widget.initialDaily,
+      notify: notify,
     );
   }
 
-  void _restoreFromPausedSnapshot(PausedRunSnapshot snap) {
+  void _restoreFromPausedSnapshot(
+    PausedRunSnapshot snap, {
+    bool notify = true,
+  }) {
     _clockTimer?.cancel();
     final addr = StageBlueprint.forGlobalLevel(
       snap.isDaily ? 1 : snap.globalLevel,
@@ -347,7 +351,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     if (_elapsedSeconds > 0) {
       _ensureTimerStarted();
     }
-    if (mounted) setState(() {});
+    if (notify && mounted) setState(() {});
   }
 
   PausedRunSnapshot _buildPausedSnapshot() {
@@ -378,7 +382,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _game.setTheme(_theme);
     if (widget.isProgressLoaded && !_didInitSession) {
       _didInitSession = true;
-      _bootstrapSession();
+      _bootstrapSession(notify: false);
     }
   }
 
@@ -419,7 +423,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     });
   }
 
-  void _startTrainingForStage(int stage) {
+  void _startTrainingForStage(int stage, {bool notify = true}) {
     _clockTimer?.cancel();
     final training = TrainingLevels.forStage(stage);
     final addr = StageBlueprint.forGlobalLevel(
@@ -458,7 +462,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _game.setGuidedArrow(
       training.guidedSteps.isNotEmpty ? training.guidedSteps.first.arrowId : null,
     );
-    if (mounted) setState(() {});
+    if (notify && mounted) setState(() {});
   }
 
   void _skipOrFinishTraining() {
@@ -475,12 +479,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     required int globalLevel,
     required bool daily,
     bool allowAutoTraining = true,
+    bool notify = true,
   }) {
     if (!daily && allowAutoTraining) {
       final levelInStage = (max(1, globalLevel) - 1) % 10 + 1;
       final stage = (max(1, globalLevel) - 1) ~/ 10 + 1;
       if (levelInStage == 1 && !widget.progress.hasSeenTrainingForStage(stage)) {
-        _startTrainingForStage(stage);
+        _startTrainingForStage(stage, notify: notify);
         return;
       }
     }
@@ -526,7 +531,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
     _game.loadLevel(nextLevel, newTheme: _theme);
     _game.setInputLocked(false);
-    if (mounted) setState(() {});
+    if (notify && mounted) setState(() {});
   }
 
   /// Handles Android back-swipe or top-left Home tap without EVER leaving a blank screen!

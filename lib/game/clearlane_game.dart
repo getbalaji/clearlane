@@ -20,6 +20,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   int? hintedArrowId;
   int? guidedArrowId;
   bool inputLocked = false;
+  bool _pendingAnimateEntrance = true;
   double _shakeTime = 0;
   double _elapsed = 0;
   final _rng = Random();
@@ -49,18 +50,27 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     hintedArrowId = null;
     guidedArrowId = null;
     inputLocked = false;
+    _pendingAnimateEntrance = true;
     _particles.clear();
     _popups.clear();
     _beams.clear();
-    _computeLayout();
-    _rebuildVisuals(animateEntrance: true);
+    _visuals.clear();
+    if (hasLayout) {
+      _computeLayout();
+      _rebuildVisuals(animateEntrance: true);
+    }
   }
 
   void restoreArrows(List<ArrowTile> arrows) {
     activeArrows = List<ArrowTile>.from(arrows);
     hintedArrowId = null;
+    _pendingAnimateEntrance = false;
     _beams.clear();
-    _rebuildVisuals(animateEntrance: false);
+    _visuals.clear();
+    if (hasLayout) {
+      _computeLayout();
+      _rebuildVisuals(animateEntrance: false);
+    }
   }
 
   void setHint(int? arrowId) {
@@ -99,6 +109,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   }
 
   void triggerWinCelebration() {
+    if (!hasLayout) return;
     final center = Offset(size.x / 2, size.y / 2);
     const colors = [
       Color(0xFFFF595E),
@@ -134,7 +145,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     super.onGameResize(size);
     _computeLayout();
     if (_visuals.isEmpty) {
-      _rebuildVisuals(animateEntrance: true);
+      _rebuildVisuals(animateEntrance: _pendingAnimateEntrance);
     } else {
       for (final vis in _visuals.values) {
         if (!vis.isExiting) {
@@ -146,7 +157,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   }
 
   void _computeLayout() {
-    if (size.x <= 0 || size.y <= 0) return;
+    if (!hasLayout || size.x <= 0 || size.y <= 0) return;
     const padding = 18.0;
     final availW = max(100.0, size.x - padding * 2);
     final availH = max(100.0, size.y - padding * 2);
@@ -305,6 +316,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   @override
   void update(double dt) {
     super.update(dt);
+    if (!hasLayout) return;
     final safeDt = min(dt, 0.05);
     _elapsed += safeDt;
 
