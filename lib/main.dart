@@ -607,12 +607,9 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
     final starGlyphs = List.generate(5, (i) => i < stars ? '★' : '☆').join();
     final shareText = _isDailyMode
-        ? 'ClearLane Daily ${_level.dailyLabel}
-'
-            '${_gates.map((g) => g.arrowColor.emoji).join()}
-'
-            '$starGlyphs${isGenius ? ' 👑G' : ''} · YOU ${telemetry.playerEffort} / PAR ${_par.parEffort} · ${_formatClock(telemetry.elapsedSeconds)}
-'
+        ? 'ClearLane Daily ${_level.dailyLabel}\n'
+            '${_gates.map((g) => g.arrowColor.emoji).join()}\n'
+            '$starGlyphs${isGenius ? ' 👑G' : ''} · YOU ${telemetry.playerEffort} / PAR ${_par.parEffort} · ${_formatClock(telemetry.elapsedSeconds)}\n'
             'Play ClearLane: https://play.google.com/store/apps/details?id=com.balaji.clearlane'
         : null;
 

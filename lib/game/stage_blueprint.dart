@@ -121,7 +121,7 @@ class EconomyConfig {
   }
 
   static int totalStarBonus(LevelRole role, int stars) {
-    final s = stars.clamp(1, 5);
+    final s = stars.clamp(1, 5).toInt();
     if (role == LevelRole.boss) {
       return const [0, 0, 12, 25, 40, 60][s];
     }
@@ -361,22 +361,25 @@ class StageBlueprint {
     required int bufferCapacity,
   }) {
     final diff = max(0, telemetry.playerEffort - parEffort);
-    final planning = (100 - diff * 10).clamp(25, 100);
+    final planning = (100 - diff * 10).clamp(25, 100).toInt();
     final precision =
         (100 - telemetry.blockedTaps * 14 - telemetry.undosUsed * 12)
-            .clamp(25, 100);
+            .clamp(25, 100)
+            .toInt();
     final memory = (55 +
             telemetry.maxDrainChain * 15 -
             (telemetry.bufferParks > parEffort ? 10 : 0))
-        .clamp(30, 100);
+        .clamp(30, 100)
+        .toInt();
     final targetT = max(12.0, telemetry.arrowCount * 2.5);
     final ratio = targetT / max(8.0, telemetry.elapsedSeconds.toDouble());
-    final speed = (ratio * 78).round().clamp(25, 100);
+    final speed = (ratio * 78).round().clamp(25, 100).toInt();
     final focus = (60 +
             min(25, telemetry.maxCombo * 3) +
             (telemetry.peakBufferCount >= bufferCapacity - 1 ? 15 : 0) -
             telemetry.blockedTaps * 5)
-        .clamp(30, 100);
+        .clamp(30, 100)
+        .toInt();
 
     return PlayStyleMetrics(
       planning: planning,
