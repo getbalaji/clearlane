@@ -734,6 +734,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: LiquidLanesOpening(
+            key: const ValueKey('test_short_opening'),
             theme: theme,
             isFullDaily: false,
             onComplete: () => completedShort = true,
@@ -741,9 +742,11 @@ void main() {
         ),
       ),
     );
+    // First pump initializes the AnimationController ticker at t = 0
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(completedShort, isFalse);
-    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump(const Duration(milliseconds: 1000));
     expect(completedShort, isTrue);
     expect(tester.takeException(), isNull);
 
@@ -753,6 +756,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: LiquidLanesOpening(
+            key: const ValueKey('test_full_opening'),
             theme: theme,
             isFullDaily: true,
             onComplete: () => completedFull = true,
@@ -760,10 +764,11 @@ void main() {
         ),
       ),
     );
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(completedFull, isFalse);
     await tester.tap(find.byKey(const ValueKey('liquid_lanes_opening')));
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump();
     expect(completedFull, isTrue);
     expect(tester.takeException(), isNull);
   });
