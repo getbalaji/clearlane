@@ -67,6 +67,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
   final ValueChanged<String> onLanguageChanged;
   final VoidCallback onStateChanged;
   final Future<void> Function()? onAccountDeleted;
+  final VoidCallback? onReplayOpening;
 
   const ClearLaneHomeScreen({
     super.key,
@@ -82,6 +83,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     required this.onLanguageChanged,
     required this.onStateChanged,
     this.onAccountDeleted,
+    this.onReplayOpening,
   });
 
   String _utcDateLabel() {
@@ -247,32 +249,36 @@ class ClearLaneHomeScreen extends StatelessWidget {
                 // Top Brand Bar: Vibrant ClearLane Emblem + Rolling Coins + Settings
                 Row(
                   children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF4BF2E2), Color(0xFF1982C4)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: Colors.white.withAlpha(110),
-                          width: 1.4,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF38BDF8).withAlpha(110),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
+                    GestureDetector(
+                      key: const ValueKey('home_brand_emblem'),
+                      onTap: onReplayOpening,
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF4BF2E2), Color(0xFF1982C4)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
                           ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.arrow_forward_rounded,
-                        color: Colors.white,
-                        size: 26,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: Colors.white.withAlpha(110),
+                            width: 1.4,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF38BDF8).withAlpha(110),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.arrow_forward_rounded,
+                          color: Colors.white,
+                          size: 26,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -1695,7 +1701,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               const SizedBox(height: 14),
               Center(
                 child: Text(
-                  'ClearLane: Arrow Jam Puzzle · v1.3.0',
+                  'ClearLane: Arrow Jam Puzzle · v1.3.1',
                   style: TextStyle(fontSize: 11, color: t.textMuted),
                 ),
               ),

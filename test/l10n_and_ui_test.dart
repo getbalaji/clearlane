@@ -18,6 +18,7 @@ import 'package:clearlane/ui/compliance_and_account_sheets.dart';
 import 'package:clearlane/services/share_card_service.dart';
 import 'package:clearlane/ui/free_coins_sheet.dart';
 import 'package:clearlane/ui/home_screen.dart';
+import 'package:clearlane/ui/liquid_lanes_opening.dart';
 import 'package:clearlane/ui/modals.dart';
 import 'package:clearlane/ui/win_modal.dart';
 
@@ -405,7 +406,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const ClearLaneApp());
+    await tester.pumpWidget(const ClearLaneApp(skipOpening: true));
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.byKey(const ValueKey('home_play_btn')), findsOneWidget);
 
@@ -696,5 +697,74 @@ void main() {
       expect(tester.takeException(), isNull,
           reason: 'Overflow in AccountAndComplianceSheet for $locale');
     }
+  });
+
+  test('Liquid Lanes daily cadence: 3.8s on first launch each day, 1.4s thereafter, resets next day', () async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+
+    final day1Morning = DateTime(2026, 12, 23, 8, 30);
+    final day1Noon = DateTime(2026, 12, 23, 13, 15);
+    final day1Night = DateTime(2026, 12, 23, 23, 55);
+    final day2Morning = DateTime(2026, 12, 24, 0, 5);
+    final day2Afternoon = DateTime(2026, 12, 24, 15, 0);
+
+    // Day 1: 1st cold launch -> Full 3.8s; 2nd & 3rd -> Short 1.4s
+    expect(progress.consumeFullOpeningForToday(day1Morning), isTrue);
+    expect(progress.consumeFullOpeningForToday(day1Noon), isFalse);
+    expect(progress.consumeFullOpeningForToday(day1Night), isFalse);
+
+    // Day 2 (after local midnight): resets cleanly to Full 3.8s, then Short 1.4s again!
+    expect(progress.consumeFullOpeningForToday(day2Morning), isTrue);
+    expect(progress.consumeFullOpeningForToday(day2Afternoon), isFalse);
+  });
+
+  testWidgets('LiquidLanesOpening plays Full 3.8s, Short 1.4s, and supports tap-to-skip with zero errors', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final theme = ThemeCatalog.all.first;
+
+    // 1. Short 1.4s sequence completes automatically
+    var completedShort = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LiquidLanesOpening(
+            theme: theme,
+            isFullDaily: false,
+            onComplete: () => completedShort = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(completedShort, isFalse);
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(completedShort, isTrue);
+    expect(tester.takeException(), isNull);
+
+    // 2. Full 3.8s sequence skips cleanly on tap after 350ms
+    var completedFull = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LiquidLanesOpening(
+            theme: theme,
+            isFullDaily: true,
+            onComplete: () => completedFull = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(completedFull, isFalse);
+    await tester.tap(find.byKey(const ValueKey('liquid_lanes_opening')));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(completedFull, isTrue);
+    expect(tester.takeException(), isNull);
   });
 }

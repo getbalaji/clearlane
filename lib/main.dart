@@ -18,6 +18,7 @@ import 'services/progress_service.dart';
 import 'services/sound_service.dart';
 import 'ui/compliance_and_account_sheets.dart';
 import 'ui/home_screen.dart';
+import 'ui/liquid_lanes_opening.dart';
 import 'ui/modals.dart';
 import 'ui/win_modal.dart';
 
@@ -29,11 +30,13 @@ void main() {
 class ClearLaneApp extends StatefulWidget {
   final Locale? initialLocaleOverride;
   final bool startOnBoard;
+  final bool skipOpening;
 
   const ClearLaneApp({
     super.key,
     this.initialLocaleOverride,
     this.startOnBoard = false,
+    this.skipOpening = false,
   });
 
   @override
@@ -47,6 +50,9 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
   bool _ageGatePrompted = false;
   bool _loaded = false;
   late bool _showHome;
+  bool _openingActive = false;
+  bool _openingFullDaily = true;
+  int _openingRunId = 0;
 
   int _launchGlobalLevel = 1;
   bool _launchDaily = false;
@@ -70,16 +76,42 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
       sfx: _progress.sfxEnabled,
       haptics: _progress.hapticsEnabled,
     );
+    final playOpening = !widget.startOnBoard && !widget.skipOpening;
+    final fullDaily = playOpening ? _progress.consumeFullOpeningForToday() : false;
+
     if (mounted) {
       setState(() {
         _loaded = true;
         _launchGlobalLevel = _progress.currentGlobalLevel;
+        _openingActive = playOpening;
+        _openingFullDaily = fullDaily;
       });
-      if (!_progress.ageGateCompleted && !_ageGatePrompted && !widget.startOnBoard) {
-        _ageGatePrompted = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _showAgeGate());
+      if (!playOpening) {
+        _maybePromptAgeGate();
       }
     }
+  }
+
+  void _maybePromptAgeGate() {
+    if (!_progress.ageGateCompleted && !_ageGatePrompted && !widget.startOnBoard) {
+      _ageGatePrompted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showAgeGate());
+    }
+  }
+
+  void _onOpeningComplete() {
+    if (!mounted) return;
+    setState(() => _openingActive = false);
+    _maybePromptAgeGate();
+  }
+
+  void _replayFullOpening() {
+    if (!mounted) return;
+    setState(() {
+      _openingRunId++;
+      _openingFullDaily = true;
+      _openingActive = true;
+    });
   }
 
   Future<void> _showAgeGate() async {
@@ -220,7 +252,9 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
         scaffoldBackgroundColor: activeTheme.bgTop,
       ),
       home: _showHome
-          ? ClearLaneHomeScreen(
+          ? Stack(
+              children: [
+                ClearLaneHomeScreen(
               progress: _progress,
               account: _account,
               pausedRun: _pausedRun,
@@ -278,6 +312,18 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
                   });
                 }
               },
+              onReplayOpening: _replayFullOpening,
+                ),
+                if (_openingActive)
+                  Positioned.fill(
+                    child: LiquidLanesOpening(
+                      key: ValueKey('liquid_lanes_$_openingRunId'),
+                      theme: activeTheme,
+                      isFullDaily: _openingFullDaily,
+                      onComplete: _onOpeningComplete,
+                    ),
+                  ),
+              ],
             )
           : ClearLaneScreen(
               key: ValueKey('clearlane_session_$_sessionCounter'),

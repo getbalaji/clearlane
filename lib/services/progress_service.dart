@@ -91,6 +91,7 @@ class ProgressService {
   static const _kAgeGateDone = 'legal_age_gate_done';
   static const _kIsMinor = 'legal_is_minor_under18';
   static const _kPersonalizedAds = 'legal_personalized_ads';
+  static const _kLastFullOpeningDate = 'last_full_opening_local_date';
   static const _kFreeHints = 'free_hints_count';
   static const _kFreeUndos = 'free_undos_count';
   static const _kPlayStyleHistory = 'play_style_history_v1';
@@ -181,6 +182,7 @@ class ProgressService {
   bool ageGateCompleted = false;
   bool isMinorUser = false;
   bool personalizedAdsConsent = false;
+  String lastFullOpeningDate = '';
   int freeHints = 1;
   int freeUndos = 1;
   List<PlayStyleMetrics> playStyleHistory = [];
@@ -255,6 +257,23 @@ class ProgressService {
     }
     save();
   }
+
+
+  /// Returns true on the FIRST cold launch of each local calendar day (resets at
+  /// local midnight on every device) so ClearLane plays the full 3.8s Liquid Lanes
+  /// sequence once per day, then switches to the snappy 1.4s version until tomorrow.
+  bool consumeFullOpeningForToday([DateTime? nowLocal]) {
+    final today = _localDateKey(nowLocal ?? DateTime.now());
+    if (lastFullOpeningDate != today) {
+      lastFullOpeningDate = today;
+      save();
+      return true;
+    }
+    return false;
+  }
+
+  String _localDateKey(DateTime dt) =>
+      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
 
   void setPersonalizedAdsConsent(bool enabled) {
     // Under-18 users are strictly locked to non-personalized ads (DPDP/COPPA/GDPR-K)
@@ -590,6 +609,7 @@ class ProgressService {
     isMinorUser = prefs.getBool(_kIsMinor) ?? false;
     personalizedAdsConsent =
         isMinorUser ? false : (prefs.getBool(_kPersonalizedAds) ?? false);
+    lastFullOpeningDate = prefs.getString(_kLastFullOpeningDate) ?? '';
     languageCode = prefs.getString(_kLanguageCode) ?? 'system';
     freeHints = prefs.getInt(_kFreeHints) ?? 1;
     freeUndos = prefs.getInt(_kFreeUndos) ?? 1;
@@ -953,6 +973,7 @@ class ProgressService {
     await prefs.setBool(_kAgeGateDone, ageGateCompleted);
     await prefs.setBool(_kIsMinor, isMinorUser);
     await prefs.setBool(_kPersonalizedAds, personalizedAdsConsent);
+    await prefs.setString(_kLastFullOpeningDate, lastFullOpeningDate);
     await prefs.setString(_kSelectedTheme, selectedThemeId);
     await prefs.setString(_kLanguageCode, languageCode);
     await prefs.setInt(_kFreeHints, freeHints);
@@ -1066,6 +1087,7 @@ class ProgressService {
     ageGateCompleted = false;
     isMinorUser = false;
     personalizedAdsConsent = false;
+    lastFullOpeningDate = '';
     await save();
   }
 
