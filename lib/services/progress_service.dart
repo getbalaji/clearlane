@@ -119,34 +119,36 @@ class ProgressService {
   static const _kStarterDone = 'fc_starter_done';
   static const _kStarterClaimed = 'fc_starter_claimed';
 
+  // Option A ("Sweet Spot") 7-day check-in: 280 coins/week (avg 40/day) + 2 Hints + 1 Undo
   static const List<CheckInReward> sevenDayRewards = [
-    CheckInReward(day: 1, coins: 40),
-    CheckInReward(day: 2, coins: 60),
-    CheckInReward(day: 3, coins: 80),
-    CheckInReward(day: 4, coins: 100, hints: 1),
-    CheckInReward(day: 5, coins: 120),
-    CheckInReward(day: 6, coins: 150),
-    CheckInReward(day: 7, coins: 300, hints: 1, undos: 1),
+    CheckInReward(day: 1, coins: 15),
+    CheckInReward(day: 2, coins: 20),
+    CheckInReward(day: 3, coins: 25),
+    CheckInReward(day: 4, coins: 30, hints: 1),
+    CheckInReward(day: 5, coins: 40),
+    CheckInReward(day: 6, coins: 50),
+    CheckInReward(day: 7, coins: 100, hints: 1, undos: 1),
   ];
 
+  // Fair 8-outcome pool for Lucky Arrow Lanes (12.5% each; pure-coin EV = 18.125/day free!)
   static const List<SpinReward> spinWheelSlices = [
-    SpinReward(label: '+30 🪙', coins: 30),
-    SpinReward(label: '+80 🪙', coins: 80),
+    SpinReward(label: '+10', coins: 10),
+    SpinReward(label: '+25', coins: 25),
     SpinReward(label: '1 Hint', hints: 1),
-    SpinReward(label: '+50 🪙', coins: 50),
-    SpinReward(label: '+150 🪙', coins: 150),
+    SpinReward(label: '+15', coins: 15),
+    SpinReward(label: '+60', coins: 60),
     SpinReward(label: '1 Undo', undos: 1),
-    SpinReward(label: '+100 🪙', coins: 100),
+    SpinReward(label: '+35', coins: 35),
     SpinReward(label: '+1 Retry', retries: 1),
   ];
 
   static const int dailyAdWatchCap = 5;
-  static const int adWatchCoinReward = 75;
+  static const int adWatchCoinReward = 60;
   static const int adWatchMilestoneBonus = 50;
   static const int giftBoxDailyCap = 3;
-  static const int giftBoxCoinReward = 25;
+  static const int giftBoxCoinReward = 10;
   static const Duration giftBoxCooldown = Duration(hours: 4);
-  static const int weeklyShareBonusCoins = 50;
+  static const int weeklyShareBonusCoins = 25;
   static const int freeDailyRetryAllowance = 5;
   static const int vipDailySkipAdTickets = 3;
 
@@ -509,7 +511,17 @@ class ProgressService {
       lastFreeSpinDate = today;
       freeSpinsUsedToday++;
     }
-    final reward = spinWheelSlices[sliceIndex % spinWheelSlices.length];
+    final baseReward = spinWheelSlices[sliceIndex % spinWheelSlices.length];
+    final doubledCoins = isAdSpin ? baseReward.coins * 2 : baseReward.coins;
+    final reward = SpinReward(
+      label: isAdSpin && baseReward.coins > 0
+          ? '+$doubledCoins'
+          : baseReward.label,
+      coins: doubledCoins,
+      hints: baseReward.hints,
+      undos: baseReward.undos,
+      retries: baseReward.retries,
+    );
     coins += reward.coins;
     freeHints += reward.hints;
     freeUndos += reward.undos;
@@ -536,10 +548,10 @@ class ProgressService {
   int claimDailyQuest(String id) {
     if (!isDailyQuestReady(id)) return 0;
     final reward = switch (id) {
-      'levels' => 50,
-      'combo' => 60,
-      'five_star' => 80,
-      'all_bonus' => 100,
+      'levels' => 15,
+      'combo' => 20,
+      'five_star' => 25,
+      'all_bonus' => 40,
       _ => 0,
     };
     if (reward <= 0) return 0;
@@ -575,9 +587,9 @@ class ProgressService {
   int claimStarterQuest(String id) {
     if (!isStarterQuestReady(id)) return 0;
     final reward = switch (id) {
-      'practice' => 40,
-      'daily' => 75,
-      'theme' => 30,
+      'practice' => 20,
+      'daily' => 40,
+      'theme' => 15,
       _ => 0,
     };
     if (reward <= 0) return 0;

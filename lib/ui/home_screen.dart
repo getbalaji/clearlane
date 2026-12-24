@@ -314,7 +314,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w800,
                               color: t.secondaryAccent,
                             ),
@@ -395,7 +395,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                   }),
                                   maxLines: 1,
                                   style: TextStyle(
-                                    fontSize: 12.5,
+                                    fontSize: 13.5,
                                     fontWeight: FontWeight.w900,
                                     color: t.secondaryAccent,
                                   ),
@@ -407,7 +407,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                           Text(
                             '$stageStars/50 ★',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w900,
                               color: t.textPrimary,
                             ),
@@ -435,7 +435,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: t.textMuted,
                               ),
@@ -444,7 +444,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                           Text(
                             '${frontierLevelInStage - 1}/10 🎁',
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w800,
                               color: t.textMuted,
                             ),
@@ -483,7 +483,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                         }),
                                   maxLines: 1,
                                   style: const TextStyle(
-                                    fontSize: 16,
+                                    fontSize: 17,
                                     fontWeight: FontWeight.w900,
                                   ),
                                 ),
@@ -530,7 +530,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                         : l10n.t('replayLast'),
                                     maxLines: 1,
                                     style: const TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
@@ -562,7 +562,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                   l10n.t('practice'),
                                   maxLines: 1,
                                   style: const TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
@@ -619,7 +619,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             ),
                           ),
                           child: const Center(
-                            child: Text('🪙', style: TextStyle(fontSize: 22)),
+                            child: ClearLaneCoinIcon(size: 28, spin: true),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -634,7 +634,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                   l10n.t('freeCoins'),
                                   maxLines: 1,
                                   style: const TextStyle(
-                                    fontSize: 15.5,
+                                    fontSize: 16.5,
                                     fontWeight: FontWeight.w900,
                                     color: Colors.white,
                                   ),
@@ -645,7 +645,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
                                   color: Color(0xFFFFEAB0),
                                 ),
@@ -676,7 +676,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                 l10n.t('readyBadge'),
                                 maxLines: 1,
                                 style: const TextStyle(
-                                  fontSize: 10.5,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w900,
                                   color: Colors.white,
                                 ),
@@ -746,7 +746,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                   l10n.t('dailyChallenge'),
                                   maxLines: 1,
                                   style: TextStyle(
-                                    fontSize: 14,
+                                    fontSize: 15,
                                     fontWeight: FontWeight.w900,
                                     color: t.textPrimary,
                                   ),
@@ -759,7 +759,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 12.5,
                                   color: t.textMuted,
                                 ),
                               ),
@@ -782,7 +782,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                               l10n.t('play'),
                               maxLines: 1,
                               style: const TextStyle(
-                                fontSize: 12,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w900,
                                 color: Color(0xFFFF924C),
                               ),
@@ -934,7 +934,7 @@ class _HubTile extends StatelessWidget {
                       label,
                       maxLines: 1,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w900,
                         color: theme.textPrimary,
                       ),
@@ -945,7 +945,7 @@ class _HubTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: theme.textMuted,
                     ),
@@ -999,7 +999,7 @@ class StageSelectorSheet extends StatelessWidget {
                       child: Text(
                         l10n.t('stageSelect'),
                         style: TextStyle(
-                          fontSize: 18,
+                          fontSize: 19,
                           fontWeight: FontWeight.w900,
                           color: t.textPrimary,
                         ),
@@ -1038,7 +1038,7 @@ class StageSelectorSheet extends StatelessWidget {
                           'left': progress.retryPoolRemaining,
                         }),
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w800,
                           color: t.textPrimary,
                         ),
@@ -1074,7 +1074,7 @@ class StageSelectorSheet extends StatelessWidget {
                               child: Text(
                                 l10n.t('stageLabel', {'stage': stage}),
                                 style: TextStyle(
-                                  fontSize: 14.5,
+                                  fontSize: 15.5,
                                   fontWeight: FontWeight.w900,
                                   color: t.textPrimary,
                                 ),
@@ -1083,7 +1083,7 @@ class StageSelectorSheet extends StatelessWidget {
                             Text(
                               '$stageStars/50 ★',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 color: t.secondaryAccent,
                               ),
@@ -1139,7 +1139,7 @@ class StageSelectorSheet extends StatelessWidget {
                                       Text(
                                         '${i + 1}${isGenius ? '👑' : ''}',
                                         style: TextStyle(
-                                          fontSize: 13.5,
+                                          fontSize: 14.5,
                                           fontWeight: FontWeight.w900,
                                           color: t.textPrimary,
                                         ),
@@ -1150,7 +1150,7 @@ class StageSelectorSheet extends StatelessWidget {
                                             ? (stars > 0 ? '$stars★' : '▶')
                                             : '🔒',
                                         style: TextStyle(
-                                          fontSize: 10.5,
+                                          fontSize: 11.5,
                                           fontWeight: FontWeight.w800,
                                           color: stars > 0
                                               ? const Color(0xFFFFCA3A)
@@ -1225,7 +1225,7 @@ class ScoreboardSheet extends StatelessWidget {
                       child: Text(
                         l10n.t('scoreboard'),
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: 20,
                           fontWeight: FontWeight.w900,
                           color: t.textPrimary,
                         ),
@@ -1271,7 +1271,7 @@ class ScoreboardSheet extends StatelessWidget {
                       child: Text(
                         l10n.t('globalComingSoon'),
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w800,
                           color: t.textPrimary,
                         ),
@@ -1284,7 +1284,7 @@ class ScoreboardSheet extends StatelessWidget {
               Text(
                 l10n.t('personalTop'),
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 15,
                   fontWeight: FontWeight.w900,
                   color: t.textPrimary,
                 ),
@@ -1300,7 +1300,7 @@ class ScoreboardSheet extends StatelessWidget {
                   ),
                   child: Text(
                     l10n.t('noScoresYet'),
-                    style: TextStyle(fontSize: 12.5, color: t.textMuted),
+                    style: TextStyle(fontSize: 13.5, color: t.textMuted),
                   ),
                 )
               else
@@ -1323,7 +1323,7 @@ class ScoreboardSheet extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w800,
                               color: t.textPrimary,
                             ),
@@ -1332,7 +1332,7 @@ class ScoreboardSheet extends StatelessWidget {
                         Text(
                           '→${item.$2.playerEffort} · ${_formatClock(item.$2.elapsedSeconds)} · ${item.$2.stars}★${item.$2.isGenius ? '👑' : ''}',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: t.textMuted,
                           ),
@@ -1346,7 +1346,7 @@ class ScoreboardSheet extends StatelessWidget {
                             child: Text(
                               '${item.$2.score}',
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w900,
                                 color: t.secondaryAccent,
                               ),
@@ -1360,7 +1360,7 @@ class ScoreboardSheet extends StatelessWidget {
               Text(
                 l10n.t('playStyle'),
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 15,
                   fontWeight: FontWeight.w900,
                   color: t.textPrimary,
                 ),
@@ -1375,7 +1375,7 @@ class ScoreboardSheet extends StatelessWidget {
               Text(
                 l10n.t('playStyleNote'),
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 11.5,
                   fontStyle: FontStyle.italic,
                   color: t.textMuted,
                 ),
@@ -1464,7 +1464,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                       child: Text(
                         l10n.t('settings'),
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: 20,
                           fontWeight: FontWeight.w900,
                           color: t.textPrimary,
                         ),
@@ -1490,7 +1490,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                       title: Text(
                         l10n.t('soundEffects'),
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w800,
                           color: t.textPrimary,
                         ),
@@ -1516,7 +1516,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                       title: Text(
                         l10n.t('haptics'),
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14.5,
                       fontWeight: FontWeight.w800,
                       color: t.textPrimary,
                     ),
@@ -1542,7 +1542,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               Text(
                 l10n.t('language'),
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   color: t.textPrimary,
                 ),
@@ -1568,7 +1568,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     value: 'system',
                     child: Text(
                       l10n.t('systemDefault'),
-                      style: TextStyle(color: t.textPrimary, fontSize: 13),
+                      style: TextStyle(color: t.textPrimary, fontSize: 14),
                     ),
                   ),
                   for (final code in AppStrings.supportedCodes)
@@ -1576,7 +1576,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                       value: code,
                       child: Text(
                         AppStrings.displayNameForCode(code),
-                        style: TextStyle(color: t.textPrimary, fontSize: 13),
+                        style: TextStyle(color: t.textPrimary, fontSize: 14),
                       ),
                     ),
                 ],
@@ -1596,14 +1596,14 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                       avatar: Icon(Icons.verified_user_rounded, size: 17, color: t.accent),
                       label: Text(l10n.t('accountPrivacy')),
                       backgroundColor: t.boardBg,
-                      labelStyle: TextStyle(color: t.textPrimary, fontSize: 12),
+                      labelStyle: TextStyle(color: t.textPrimary, fontSize: 13),
                       onPressed: widget.onOpenAccountPrivacy,
                     ),
                   ActionChip(
                     avatar: Icon(Icons.help_outline_rounded, size: 17, color: t.accent),
                     label: Text(l10n.t('howMovesWork')),
                     backgroundColor: t.boardBg,
-                    labelStyle: TextStyle(color: t.textPrimary, fontSize: 12),
+                    labelStyle: TextStyle(color: t.textPrimary, fontSize: 13),
                     onPressed: () {
                       showDialog(
                         context: context,
@@ -1615,14 +1615,14 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     avatar: const Icon(Icons.school_rounded, size: 17, color: Color(0xFFFFCA3A)),
                     label: Text(l10n.t('practiceStage', {'stage': widget.activeStage})),
                     backgroundColor: t.boardBg,
-                    labelStyle: TextStyle(color: t.textPrimary, fontSize: 12),
+                    labelStyle: TextStyle(color: t.textPrimary, fontSize: 13),
                     onPressed: widget.onStartPractice,
                   ),
                   ActionChip(
                     avatar: Icon(Icons.share_rounded, size: 17, color: t.secondaryAccent),
                     label: Text(l10n.t('sharePosterBtn')),
                     backgroundColor: t.boardBg,
-                    labelStyle: TextStyle(color: t.textPrimary, fontSize: 12),
+                    labelStyle: TextStyle(color: t.textPrimary, fontSize: 13),
                     onPressed: () async {
                       final caption = l10n.t('shareCaptionInvite', {
                         'stage': widget.progress.currentStage,
@@ -1653,7 +1653,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               Text(
                 l10n.t('roadmap'),
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 15,
                   fontWeight: FontWeight.w900,
                   color: t.textPrimary,
                 ),
@@ -1661,7 +1661,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               const SizedBox(height: 2),
               Text(
                 l10n.t('roadmapNote'),
-                style: TextStyle(fontSize: 11, color: t.textMuted),
+                style: TextStyle(fontSize: 12, color: t.textMuted),
               ),
               const SizedBox(height: 8),
               for (final r in _roadmapItems)
@@ -1678,7 +1678,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                       Text(
                         r.$1,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w800,
                           color: t.accent,
                         ),
@@ -1690,7 +1690,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12.5,
                             color: t.textPrimary,
                           ),
                         ),
@@ -1701,8 +1701,8 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               const SizedBox(height: 14),
               Center(
                 child: Text(
-                  'ClearLane: Arrow Jam Puzzle · v1.3.1',
-                  style: TextStyle(fontSize: 11, color: t.textMuted),
+                  'ClearLane: Arrow Jam Puzzle · v1.4.0',
+                  style: TextStyle(fontSize: 12, color: t.textMuted),
                 ),
               ),
             ],
@@ -1735,7 +1735,7 @@ class _ScorePill extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: FontWeight.w800,
           color: color,
         ),
@@ -1767,7 +1767,7 @@ class _ProfileBarRow extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: theme.textMuted),
+              style: TextStyle(fontSize: 13, color: theme.textMuted),
             ),
           ),
           Expanded(
@@ -1788,7 +1788,7 @@ class _ProfileBarRow extends StatelessWidget {
               '$value',
               textAlign: TextAlign.end,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w800,
                 color: theme.textPrimary,
               ),

@@ -19,6 +19,7 @@ import 'package:clearlane/services/share_card_service.dart';
 import 'package:clearlane/ui/free_coins_sheet.dart';
 import 'package:clearlane/ui/home_screen.dart';
 import 'package:clearlane/ui/liquid_lanes_opening.dart';
+import 'package:clearlane/ui/lucky_arrow_lanes.dart';
 import 'package:clearlane/ui/modals.dart';
 import 'package:clearlane/ui/win_modal.dart';
 
@@ -462,41 +463,43 @@ void main() {
     await progress.load();
     final startCoins = progress.coins;
 
-    // 7-day check-in Day 1 (+40) + 2x ad (+40)
+    // Option A ("Sweet Spot") — 7-day check-in Day 1 (+15) + 2x ad (+15)
     expect(progress.canClaimDailyCheckIn, isTrue);
     final d1 = progress.claimDailyCheckIn();
-    expect(d1?.coins, equals(40));
+    expect(d1?.coins, equals(15));
     expect(progress.canClaimDailyCheckIn, isFalse);
-    expect(progress.doubleTodayCheckInViaAd(), equals(40));
+    expect(progress.doubleTodayCheckInViaAd(), equals(15));
     expect(progress.canDoubleTodayCheckIn, isFalse);
 
-    // Lucky spin (free + ad)
+    // Lucky Arrow Lanes (free + Golden 2x ad launch doubles coins only)
     expect(progress.canUseFreeSpin, isTrue);
-    progress.applySpinReward(0, isAdSpin: false); // +30
+    final freeWin = progress.applySpinReward(0, isAdSpin: false); // +10
+    expect(freeWin.coins, equals(10));
     expect(progress.canUseFreeSpin, isFalse);
     expect(progress.canUseAdSpin, isTrue);
-    progress.applySpinReward(3, isAdSpin: true); // +50
+    final adWin = progress.applySpinReward(3, isAdSpin: true); // +15 * 2 = +30
+    expect(adWin.coins, equals(30));
     expect(progress.canUseAdSpin, isFalse);
 
-    // 5/day video ad cap + 5th video +50 milestone chest
+    // 5/day video ad cap (+60 each) + 5th video +50 milestone chest = 350
     var adTotal = 0;
     for (var i = 0; i < 5; i++) {
       adTotal += progress.claimRewardedVideoCoins();
     }
-    expect(adTotal, equals(5 * 75 + 50));
+    expect(adTotal, equals(5 * 60 + 50));
     expect(progress.canWatchRewardedCoins, isFalse);
     expect(progress.claimRewardedVideoCoins(), equals(0));
 
-    // Gift box (+25) + cooldown kicks in immediately
+    // Gift box (+10) + cooldown kicks in immediately
     expect(progress.canClaimGiftBox, isTrue);
-    expect(progress.claimGiftBox(), equals(25));
+    expect(progress.claimGiftBox(), equals(10));
     expect(progress.canClaimGiftBox, isFalse);
 
-    // Weekly share bonus (+50 once per 7 days)
-    expect(progress.recordSocialShareAndMaybeGrantWeeklyBonus(), equals(50));
+    // Weekly share bonus (+25 once per 7 days)
+    expect(progress.recordSocialShareAndMaybeGrantWeeklyBonus(), equals(25));
     expect(progress.recordSocialShareAndMaybeGrantWeeklyBonus(), equals(0));
 
-    expect(progress.coins, equals(startCoins + 40 + 40 + 30 + 50 + 425 + 25 + 50));
+    expect(progress.coins, equals(startCoins + 15 + 15 + 10 + 30 + 350 + 10 + 25));
   });
 
   test('Visual Share Poster generator produces valid 1080x1350 PNG bytes', () async {
@@ -770,6 +773,83 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('liquid_lanes_opening')));
     await tester.pump();
     expect(completedFull, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('LuckyArrowLanes renders 4 equal zero-bias gates, launches picked lane, and discloses 12.5% odds', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SpinReward? won;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: LuckyArrowLanes(
+            theme: ThemeCatalog.all.first,
+            canFreeLaunch: true,
+            canAdLaunch: true,
+            isVip: false,
+            onClaimSlice: (idx, {required bool isAdSpin}) =>
+                progress.applySpinReward(idx, isAdSpin: isAdSpin),
+            onRewardWon: (r, _) => won = r,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    // Confirm all 4 equal gates exist with zero errors
+    for (var i = 0; i < 4; i++) {
+      expect(find.byKey(ValueKey('lucky_gate_$i')), findsOneWidget);
+    }
+    // Tap Lane 2 directly — arrow materializes there & completes cleanly
+    await tester.tap(find.byKey(const ValueKey('lucky_gate_2')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(won, isNotNull);
+    expect(progress.canUseFreeSpin, isFalse);
+
+    // Open Odds & Fairness sheet and confirm 12.5% disclosure appears
+    await tester.tap(find.byKey(const ValueKey('lucky_odds_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('12.5%'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ClearLaneCoinIcon and RollingCoinPill respect disableAnimations cleanly', (tester) async {
+    final theme = ThemeCatalog.all.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: Row(
+              children: [
+                const ClearLaneCoinIcon(size: 28, spin: true),
+                RollingCoinPill(coins: 1250, theme: theme, onTap: () {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('1250'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

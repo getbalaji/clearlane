@@ -1184,7 +1184,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           ),
           content: Text(
             l10n.t('goalRule'),
-            style: TextStyle(color: _theme.textMuted, fontSize: 13.5),
+            style: TextStyle(color: _theme.textMuted, fontSize: 14.5),
           ),
           actions: [
             TextButton(
@@ -1709,7 +1709,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                         }),
                                         maxLines: 1,
                                         style: const TextStyle(
-                                          fontSize: 12.5,
+                                          fontSize: 13.5,
                                           fontWeight: FontWeight.w900,
                                           color: Color(0xFFFFCA3A),
                                         ),
@@ -1759,7 +1759,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                             _trainingTipText(l10n),
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 14,
                               fontWeight: FontWeight.w800,
                               color: t.textPrimary,
                             ),
@@ -1807,7 +1807,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                           'level': _address.levelInStage,
                                         }),
                                   style: TextStyle(
-                                    fontSize: 17,
+                                    fontSize: 18,
                                     fontWeight: FontWeight.w900,
                                     color: t.textPrimary,
                                   ),
@@ -1852,7 +1852,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                           Text(
                                             _formatClock(displaySeconds),
                                             style: TextStyle(
-                                              fontSize: 11,
+                                              fontSize: 12,
                                               fontWeight: FontWeight.w800,
                                               color: urgentClock
                                                   ? const Color(0xFFFF595E)
@@ -1867,7 +1867,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                       Text(
                                         roleTag.$1,
                                         style: TextStyle(
-                                          fontSize: 10.5,
+                                          fontSize: 11.5,
                                           fontWeight: FontWeight.w900,
                                           color: roleTag.$2,
                                         ),
@@ -1878,7 +1878,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                       Text(
                                         'x$_combo',
                                         style: TextStyle(
-                                          fontSize: 11,
+                                          fontSize: 12,
                                           fontWeight: FontWeight.w900,
                                           color: t.secondaryAccent,
                                         ),
@@ -2222,7 +2222,7 @@ class _BoosterButton extends StatelessWidget {
                           child: Text(
                             badge!,
                             style: const TextStyle(
-                              fontSize: 9,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w900,
                               color: Colors.black,
                             ),
@@ -2238,7 +2238,7 @@ class _BoosterButton extends StatelessWidget {
                     label,
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: color,
                     ),

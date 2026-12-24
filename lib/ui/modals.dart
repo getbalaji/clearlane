@@ -49,7 +49,7 @@ class RetryCapDialog extends StatelessWidget {
         children: [
           Text(
             l10n.t('outOfRetriesDesc', {'stage': stage}),
-            style: TextStyle(color: theme.textMuted, fontSize: 13),
+            style: TextStyle(color: theme.textMuted, fontSize: 14),
           ),
           const SizedBox(height: 14),
           FilledButton.icon(
@@ -112,7 +112,7 @@ class RetryCapDialog extends StatelessWidget {
             Text(
               '${l10n.t('notEnoughCoins')} ($coins 🪙)',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: theme.textMuted),
+              style: TextStyle(fontSize: 12, color: theme.textMuted),
             ),
           ],
         ],
@@ -177,7 +177,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                       child: Text(
                         l10n.t('themesShop'),
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: 20,
                           fontWeight: FontWeight.w900,
                           color: activeTheme.textPrimary,
                         ),
@@ -303,7 +303,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 12,
+                                            fontSize: 13,
                                             fontWeight: FontWeight.w800,
                                             color: item.textPrimary,
                                           ),
@@ -330,7 +330,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                           badgeText,
                                           maxLines: 1,
                                           style: TextStyle(
-                                            fontSize: 10.5,
+                                            fontSize: 11.5,
                                             fontWeight: FontWeight.w800,
                                             color: equipped
                                                 ? (item.isDark
@@ -409,7 +409,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              fontSize: 11.5,
+                                              fontSize: 12.5,
                                               fontWeight: FontWeight.w800,
                                               color: activeTheme.textPrimary,
                                             ),
@@ -426,7 +426,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                       Text(
                         l10n.t('iapPacks'),
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: FontWeight.w800,
                           color: activeTheme.textPrimary,
                         ),
@@ -455,7 +455,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w800,
-                                        fontSize: 12.5,
+                                        fontSize: 13.5,
                                         color: activeTheme.textPrimary,
                                       ),
                                     ),
@@ -464,7 +464,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         color: activeTheme.textMuted,
                                       ),
                                     ),
@@ -485,7 +485,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                   pack.$2,
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    fontSize: 12,
+                                    fontSize: 13,
                                     color: activeTheme.accent,
                                   ),
                                 ),
@@ -562,7 +562,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                       child: Text(
                         l10n.t('profileVaults'),
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: 20,
                           fontWeight: FontWeight.w900,
                           color: t.textPrimary,
                         ),
@@ -599,7 +599,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
               Text(
                 '${l10n.t('starVaults', {'stage': widget.activeStage})} ($stageStars/50 ★)',
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   color: t.textPrimary,
                 ),
@@ -631,7 +631,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                             '${tier.requiredStars} ★',
                             style: TextStyle(
                               fontWeight: FontWeight.w900,
-                              fontSize: 13,
+                              fontSize: 14,
                               color: ready
                                   ? const Color(0xFFFFCA3A)
                                   : t.textPrimary,
@@ -641,7 +641,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                           Text(
                             '+${tier.bonusCoins} 🪙',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               color: t.textMuted,
                             ),
                           ),
@@ -671,7 +671,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                                 child: Text(
                                   claimed ? l10n.t('claimed') : l10n.t('claim'),
                                   maxLines: 1,
-                                  style: const TextStyle(fontSize: 11),
+                                  style: const TextStyle(fontSize: 12),
                                 ),
                               ),
                             ),
@@ -689,7 +689,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
               Text(
                 l10n.t('prestigeLadder'),
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   color: t.textPrimary,
                 ),
@@ -714,7 +714,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                         '${m.$1}★',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          fontSize: 12,
+                          fontSize: 13,
                           color: t.secondaryAccent,
                         ),
                       ),
@@ -723,7 +723,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                         child: Text(
                           m.$2,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 13,
                             color: t.textPrimary,
                           ),
                         ),
@@ -738,7 +738,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
               Text(
                 l10n.t('playStyle'),
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   color: t.textPrimary,
                 ),
@@ -773,7 +773,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
               Text(
                 l10n.t('playStyleNote'),
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 11.5,
                   fontStyle: FontStyle.italic,
                   color: t.textMuted,
                 ),
@@ -785,7 +785,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
               Text(
                 l10n.t('language'),
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   color: t.textPrimary,
                 ),
@@ -811,7 +811,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                     value: 'system',
                     child: Text(
                       l10n.t('systemDefault'),
-                      style: TextStyle(color: t.textPrimary, fontSize: 13),
+                      style: TextStyle(color: t.textPrimary, fontSize: 14),
                     ),
                   ),
                   for (final code in AppStrings.supportedCodes)
@@ -819,7 +819,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                       value: code,
                       child: Text(
                         AppStrings.displayNameForCode(code),
-                        style: TextStyle(color: t.textPrimary, fontSize: 13),
+                        style: TextStyle(color: t.textPrimary, fontSize: 14),
                       ),
                     ),
                 ],
@@ -859,7 +859,7 @@ class _BadgeChip extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: FontWeight.w800,
           color: color,
         ),
@@ -891,7 +891,7 @@ class _StyleBar extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: theme.textMuted),
+              style: TextStyle(fontSize: 13, color: theme.textMuted),
             ),
           ),
           Expanded(
@@ -912,7 +912,7 @@ class _StyleBar extends StatelessWidget {
               '$value',
               textAlign: TextAlign.end,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w800,
                 color: theme.textPrimary,
               ),

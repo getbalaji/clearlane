@@ -43,7 +43,7 @@ class NeutralAgeGateDialog extends StatelessWidget {
         children: [
           Text(
             l10n.t('ageGateDesc'),
-            style: TextStyle(fontSize: 13, color: theme.textMuted),
+            style: TextStyle(fontSize: 14, color: theme.textMuted),
           ),
           const SizedBox(height: 16),
           OutlinedButton(
@@ -203,7 +203,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
         ),
         content: Text(
           l10n.t('deleteConfirm'),
-          style: TextStyle(color: t.textMuted, fontSize: 13),
+          style: TextStyle(color: t.textMuted, fontSize: 14),
         ),
         actions: [
           TextButton(
@@ -270,7 +270,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                         l10n.t('accountPrivacy'),
                         maxLines: 1,
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: 20,
                           fontWeight: FontWeight.w900,
                           color: t.textPrimary,
                         ),
@@ -307,7 +307,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                         child: Text(
                           l10n.t('minorPrivacyBadge'),
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: FontWeight.w800,
                             color: t.textPrimary,
                           ),
@@ -350,7 +350,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 14,
+                                  fontSize: 15,
                                   fontWeight: FontWeight.w900,
                                   color: t.textPrimary,
                                 ),
@@ -360,7 +360,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 12.5,
                                   color: t.textMuted,
                                 ),
                               ),
@@ -466,7 +466,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                           Text(
                             l10n.t('personalizedAds'),
                             style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: 14.5,
                               fontWeight: FontWeight.w800,
                               color: t.textPrimary,
                             ),
@@ -474,7 +474,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                           if (p.isMinorUser)
                             Text(
                               l10n.t('minorPrivacyBadge'),
-                              style: TextStyle(fontSize: 11, color: t.textMuted),
+                              style: TextStyle(fontSize: 12, color: t.textMuted),
                             ),
                         ],
                       ),
@@ -501,7 +501,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'ClearLane: Arrow Jam Puzzle',
-                  applicationVersion: '1.3.0',
+                  applicationVersion: '1.4.0',
                 ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(

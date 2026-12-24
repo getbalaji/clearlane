@@ -72,22 +72,22 @@ class ClearLaneTheme {
 
 class ThemeCatalog {
   static const List<ClearLaneTheme> all = [
-    // Vibrant Arcade Default! Bright, crisp jewel sapphire + glowing cyan & warm gold
+    // Jewel Sapphire 2.0 Default: Deep royal indigo backdrop + elevated glass cards + bullion gold
     ClearLaneTheme(
       id: 'arcade_cobalt',
-      name: 'Arcade Cobalt',
+      name: 'Jewel Sapphire',
       isDark: true,
       unlockType: ThemeUnlockType.free,
-      bgTop: Color(0xFF13265C),
-      bgBottom: Color(0xFF233E8B),
-      glowColor: Color(0xFF38BDF8),
-      boardBg: Color(0xFF172B66),
-      slotBg: Color(0xFF243F8C),
-      cardBg: Color(0xFF182C65),
+      bgTop: Color(0xFF0B1536),
+      bgBottom: Color(0xFF162C6E),
+      glowColor: Color(0xFF38E8D8),
+      boardBg: Color(0xFF193173),
+      slotBg: Color(0xFF0E1D4B),
+      cardBg: Color(0xFF162B66),
       accent: Color(0xFF38E8D8),
-      secondaryAccent: Color(0xFFFFCF40),
+      secondaryAccent: Color(0xFFFFD84D),
       textPrimary: Color(0xFFFFFFFF),
-      textMuted: Color(0xFFB7CBEF),
+      textMuted: Color(0xFFC6D8FA),
       pattern: ThemePattern.arcade,
     ),
     ClearLaneTheme(
@@ -670,6 +670,8 @@ class _Arcade3DButtonState extends State<Arcade3DButton>
   bool _pressed = false;
   AnimationController? _shimmerCtrl;
 
+  bool _shimmerChecked = false;
+
   @override
   void initState() {
     super.initState();
@@ -677,7 +679,32 @@ class _Arcade3DButtonState extends State<Arcade3DButton>
       _shimmerCtrl = AnimationController(
         vsync: this,
         duration: const Duration(milliseconds: 2800),
-      )..repeat();
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_shimmerCtrl != null && !_shimmerChecked) {
+      _shimmerChecked = true;
+      final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      if (!reduce && widget.onPressed != null) {
+        _shimmerCtrl!.repeat();
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant Arcade3DButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_shimmerCtrl != null) {
+      final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      if (reduce || widget.onPressed == null) {
+        _shimmerCtrl!.stop();
+      } else if (!_shimmerCtrl!.isAnimating) {
+        _shimmerCtrl!.repeat();
+      }
     }
   }
 
@@ -832,8 +859,218 @@ class _Arcade3DButtonState extends State<Arcade3DButton>
   }
 }
 
-/// Animated coin balance pill that smoothly rolls numbers up/down with tabular figures.
-class RollingCoinPill extends StatelessWidget {
+/// Custom 3D metallic ClearLane vector coin icon — consistent across every Android OEM,
+/// with optional continuous Y-axis spin that respects OS Reduce Motion settings.
+class ClearLaneCoinIcon extends StatefulWidget {
+  final double size;
+  final bool spin;
+  final Duration spinPeriod;
+
+  const ClearLaneCoinIcon({
+    super.key,
+    this.size = 20,
+    this.spin = false,
+    this.spinPeriod = const Duration(milliseconds: 2400),
+  });
+
+  @override
+  State<ClearLaneCoinIcon> createState() => _ClearLaneCoinIconState();
+}
+
+class _ClearLaneCoinIconState extends State<ClearLaneCoinIcon>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.spin) {
+      _ctrl = AnimationController(vsync: this, duration: widget.spinPeriod);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant ClearLaneCoinIcon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.spin && _ctrl == null) {
+      _ctrl = AnimationController(vsync: this, duration: widget.spinPeriod);
+    } else if (!widget.spin && _ctrl != null) {
+      _ctrl!.dispose();
+      _ctrl = null;
+    }
+    _syncAnimation();
+  }
+
+  void _syncAnimation() {
+    if (_ctrl == null) return;
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduce || !widget.spin) {
+      _ctrl!.stop();
+      _ctrl!.value = 0.0;
+    } else if (!_ctrl!.isAnimating) {
+      _ctrl!.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.size;
+    if (_ctrl == null) {
+      return RepaintBoundary(
+        child: CustomPaint(
+          size: Size(s, s),
+          painter: const _CoinIconPainter(angle: 0.0),
+        ),
+      );
+    }
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ctrl!,
+        builder: (_, __) => CustomPaint(
+          size: Size(s, s),
+          painter: _CoinIconPainter(angle: _ctrl!.value * 2 * pi),
+        ),
+      ),
+    );
+  }
+}
+
+class _CoinIconPainter extends CustomPainter {
+  final double angle;
+
+  const _CoinIconPainter({required this.angle});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final r = min(size.width, size.height) * 0.46;
+    final cosA = cos(angle);
+    final absCos = cosA.abs().clamp(0.14, 1.0);
+    final faceWidth = r * 2 * absCos;
+    final edgeOffset = sin(angle) * r * 0.24;
+
+    // 3D metallic edge cylinder visible during Y-axis spin
+    final edgeRect = Rect.fromCenter(
+      center: Offset(cx - edgeOffset * 0.65, cy + r * 0.03),
+      width: max(faceWidth, r * 0.28),
+      height: r * 2,
+    );
+    canvas.drawOval(
+      edgeRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFB4690E),
+            Color(0xFF783F04),
+            Color(0xFFC97B0E),
+          ],
+        ).createShader(edgeRect),
+    );
+
+    // Front/back bullion gold coin face
+    final faceRect = Rect.fromCenter(
+      center: Offset(cx + edgeOffset * 0.35, cy),
+      width: faceWidth,
+      height: r * 2,
+    );
+    canvas.drawOval(
+      faceRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFFFF3A1),
+            Color(0xFFFFD84D),
+            Color(0xFFF59E0B),
+            Color(0xFFD97706),
+          ],
+        ).createShader(faceRect),
+    );
+
+    // Crisp rim highlight
+    canvas.drawOval(
+      faceRect.deflate(max(0.5, r * 0.06)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(0.9, r * 0.09)
+        ..color = const Color(0xFFFFF9C4).withAlpha(210),
+    );
+
+    if (absCos > 0.30) {
+      // Stamped inner recessed circle
+      final innerRect = Rect.fromCenter(
+        center: faceRect.center,
+        width: faceWidth * 0.68,
+        height: r * 1.36,
+      );
+      canvas.drawOval(
+        innerRect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(0.8, r * 0.08)
+          ..color = const Color(0xFFB45309).withAlpha(190),
+      );
+
+      // Clean 4-point star emblem in the center of the coin
+      final sx = faceRect.center.dx;
+      final sy = faceRect.center.dy;
+      final sr = r * 0.42;
+      final sw = sr * absCos;
+      final star = Path()
+        ..moveTo(sx, sy - sr)
+        ..lineTo(sx + sw * 0.30, sy - sr * 0.30)
+        ..lineTo(sx + sw, sy)
+        ..lineTo(sx + sw * 0.30, sy + sr * 0.30)
+        ..lineTo(sx, sy + sr)
+        ..lineTo(sx - sw * 0.30, sy + sr * 0.30)
+        ..lineTo(sx - sw, sy)
+        ..lineTo(sx - sw * 0.30, sy - sr * 0.30)
+        ..close();
+      canvas.drawPath(
+        star.shift(Offset(0, r * 0.04)),
+        Paint()..color = const Color(0xFF92400E).withAlpha(155),
+      );
+      canvas.drawPath(
+        star,
+        Paint()..color = const Color(0xFFFFF7C2),
+      );
+    }
+
+    // Specular glint highlight across top-left rim
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(faceRect.center.dx - faceWidth * 0.14, cy - r * 0.56),
+        width: faceWidth * 0.34,
+        height: r * 0.22,
+      ),
+      Paint()..color = Colors.white.withAlpha(175),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoinIconPainter oldDelegate) =>
+      (oldDelegate.angle - angle).abs() > 0.01;
+}
+
+/// Pulsating golden coin balance pill used on every screen (Home Hub, Free Coins, Game HUD).
+/// Smoothly rolls numbers, breathes with warm metallic gold glow, and punch-bounces on gains!
+class RollingCoinPill extends StatefulWidget {
   final int coins;
   final ClearLaneTheme theme;
   final VoidCallback onTap;
@@ -846,45 +1083,151 @@ class RollingCoinPill extends StatelessWidget {
   });
 
   @override
+  State<RollingCoinPill> createState() => _RollingCoinPillState();
+}
+
+class _RollingCoinPillState extends State<RollingCoinPill>
+    with TickerProviderStateMixin {
+  late final AnimationController _pulseCtrl;
+  late final AnimationController _popCtrl;
+  late final Animation<double> _popScale;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    );
+    _popCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    _popScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 1.18)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 42,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.18, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 58,
+      ),
+    ]).animate(_popCtrl);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduce) {
+      _pulseCtrl.stop();
+      _pulseCtrl.value = 0.0;
+    } else if (!_pulseCtrl.isAnimating) {
+      _pulseCtrl.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant RollingCoinPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (!reduce && widget.coins > oldWidget.coins) {
+      _popCtrl.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulseCtrl.dispose();
+    _popCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              theme.boardBg.withAlpha(235),
-              theme.slotBg.withAlpha(220),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: theme.secondaryAccent.withAlpha(155),
-            width: 1.3,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: theme.secondaryAccent.withAlpha(38),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+    final isDark = widget.theme.isDark;
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_pulseCtrl, _popCtrl]),
+        builder: (_, child) {
+          final pulse = _pulseCtrl.value;
+          final flash = _popCtrl.isAnimating ? (1.0 - _popCtrl.value) : 0.0;
+          final idleScale = 1.0 + 0.03 * pulse;
+          final totalScale = idleScale * _popScale.value;
+          final glowBlur = 9.0 + 9.0 * pulse + 12.0 * flash;
+          final glowAlpha = (72 + 58 * pulse + 90 * flash).round().clamp(0, 235);
+
+          return Transform.scale(
+            scale: totalScale,
+            child: InkWell(
+              onTap: widget.onTap,
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: isDark
+                        ? [
+                            Color.lerp(const Color(0xFF281F06), const Color(0xFF6B4C08), flash * 0.65)!,
+                            Color.lerp(const Color(0xFF15204B), const Color(0xFF4A3104), flash * 0.5)!,
+                          ]
+                        : [
+                            const Color(0xFFFFF7D1),
+                            const Color(0xFFFFE694),
+                          ],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Color.lerp(const Color(0xFFFFD84D), const Color(0xFFFFF5B8), pulse * 0.5 + flash * 0.5)!,
+                    width: 1.6,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFFFB703).withAlpha(glowAlpha),
+                      blurRadius: glowBlur,
+                      spreadRadius: 0.4 + 1.0 * flash,
+                    ),
+                  ],
+                ),
+                child: child,
+              ),
+            ),
+          );
+        },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ClearLaneCoinIcon(size: 18, spin: false),
+            const SizedBox(width: 5),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: widget.coins.toDouble()),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              builder: (_, val, __) => Text(
+                '${val.round()}',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w900,
+                  color: isDark
+                      ? const Color(0xFFFFE066)
+                      : const Color(0xFF4A2A00),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  shadows: isDark
+                      ? [
+                          Shadow(
+                            color: const Color(0xFFFFB703).withAlpha(110),
+                            blurRadius: 6,
+                          ),
+                        ]
+                      : null,
+                ),
+              ),
             ),
           ],
-        ),
-        child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(end: coins.toDouble()),
-          duration: const Duration(milliseconds: 420),
-          curve: Curves.easeOutCubic,
-          builder: (_, val, __) => Text(
-            '🪙 ${val.round()}',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w900,
-              color: theme.secondaryAccent,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
         ),
       ),
     );

@@ -164,7 +164,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                                 'level': widget.address.levelInStage,
                               }),
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.w800,
                           color: t.secondaryAccent,
                           letterSpacing: 0.4,
@@ -228,7 +228,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                                     l10n.t('geniusBadge', {'diff': diffText}),
                                     style: const TextStyle(
                                       color: Color(0xFFFFE599),
-                                      fontSize: 12,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: 0.5,
                                     ),
@@ -241,7 +241,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                                     l10n.t('geniusSub'),
                                     style: const TextStyle(
                                       color: Color(0xFFD8C9A2),
-                                      fontSize: 10.5,
+                                      fontSize: 11.5,
                                     ),
                                   ),
                                 ),
@@ -391,7 +391,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                             child: Text(
                               l10n.skillLabel(widget.skillHighlight),
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w700,
                                 color: t.textPrimary,
                               ),
@@ -417,7 +417,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Text('🪙', style: TextStyle(fontSize: 16)),
+                            const Text('🪙', style: TextStyle(fontSize: 17)),
                             const SizedBox(width: 6),
                             Flexible(
                               child: FittedBox(
@@ -425,7 +425,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                                 child: Text(
                                   '+$displayedCoins',
                                   style: TextStyle(
-                                    fontSize: 18,
+                                    fontSize: 19,
                                     fontWeight: FontWeight.w900,
                                     color: t.secondaryAccent,
                                   ),
@@ -437,7 +437,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                               Text(
                                 '+${widget.settlement.starBonusEarned} ★',
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
                                   color: t.accent,
                                 ),
@@ -448,7 +448,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                               const Text(
                                 '+20 G',
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w800,
                                   color: Color(0xFFFFD166),
                                 ),
@@ -477,7 +477,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                               Text(
                                 '${widget.address.levelInStage}/10 🎁',
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w800,
                                   color: t.textMuted,
                                 ),
@@ -491,7 +491,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                               child: Text(
                                 '${l10n.t('stageChestUnlocked', {'stage': widget.address.stage})} (+${widget.settlement.stageChestCoinsEarned} 🪙)',
                                 style: const TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w800,
                                   color: Color(0xFFFFCA3A),
                                 ),
@@ -774,7 +774,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                     l10n.t('personalTop'),
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                       color: t.textPrimary,
                     ),
@@ -785,7 +785,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                 Text(
                   '${l10n.t('bestRun')}: ${bestPersonal.score}',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: t.secondaryAccent,
                   ),
@@ -804,12 +804,12 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                       l10n.benchmarkLabel(b.key),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: t.textMuted),
+                      style: TextStyle(fontSize: 12, color: t.textMuted),
                     ),
                   ),
                   Text(
                     '→${b.effort} · ${_formatDuration(b.timeSeconds)}',
-                    style: TextStyle(fontSize: 10.5, color: t.textMuted),
+                    style: TextStyle(fontSize: 11.5, color: t.textMuted),
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
@@ -821,7 +821,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                       '${b.score}',
                       textAlign: TextAlign.end,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: t.textPrimary.withAlpha(200),
                       ),
@@ -840,7 +840,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     color: t.accent,
                   ),
@@ -849,7 +849,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
               Text(
                 '→${widget.telemetry.playerEffort} · ${_formatDuration(widget.telemetry.elapsedSeconds)}',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: t.accent,
                 ),
@@ -864,7 +864,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                   '${widget.score}',
                   textAlign: TextAlign.end,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w900,
                     color: t.secondaryAccent,
                   ),
@@ -903,7 +903,7 @@ class _StatCell extends StatelessWidget {
               label,
               maxLines: 1,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
                 color: mutedColor,
               ),
@@ -916,7 +916,7 @@ class _StatCell extends StatelessWidget {
               value,
               maxLines: 1,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: 17,
                 fontWeight: FontWeight.w900,
                 color: valueColor,
               ),
@@ -949,7 +949,7 @@ class _MiniIconStat extends StatelessWidget {
         Text(
           text,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: color,
           ),
@@ -1030,7 +1030,7 @@ class MoveLegendDialog extends StatelessWidget {
                   child: Text(
                     l10n.t('goalRule'),
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w800,
                       color: theme.textPrimary,
                     ),
@@ -1082,7 +1082,7 @@ class _LegendRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w700,
                 color: theme.textPrimary,
               ),
