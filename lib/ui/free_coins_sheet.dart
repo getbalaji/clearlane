@@ -129,6 +129,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
       );
     });
 
+    SoundService.instance.playCoinFly();
     setState(() => _flyingCoins = list);
     _flightCtrl.forward(from: 0.0);
   }
@@ -267,26 +268,55 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                           accent: const Color(0xFFFFD84D),
                           title: l10n.t('dailyCheckIn'),
                           icon: Icons.calendar_month_rounded,
-                          trailing: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFD84D).withAlpha(35),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFFFFD84D).withAlpha(110),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (p.isVip) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFD84D).withAlpha(55),
+                                    borderRadius: BorderRadius.circular(9),
+                                    border: Border.all(
+                                      color: const Color(0xFFFFD84D),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'VIP 2×',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: Color(0xFFFFF3A1),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFD84D).withAlpha(35),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: const Color(0xFFFFD84D).withAlpha(110),
+                                  ),
+                                ),
+                                child: Text(
+                                  '${p.checkInStreak}/7',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: Color(0xFFFFE066),
+                                  ),
+                                ),
                               ),
-                            ),
-                            child: Text(
-                              '${p.checkInStreak}/7',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFFFFE066),
-                              ),
-                            ),
+                            ],
                           ),
                           child: _buildCheckInGrid(p, t, l10n),
                         ),
@@ -327,6 +357,27 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                           accent: const Color(0xFF22E59B),
                           title: '${p.adWatchesToday}/${ProgressService.dailyAdWatchCap}',
                           icon: Icons.play_circle_fill_rounded,
+                          trailing: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF22E59B).withAlpha(32),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: const Color(0xFF22E59B).withAlpha(120),
+                              ),
+                            ),
+                            child: Text(
+                              l10n.t('previewTag'),
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF6EF7D2),
+                              ),
+                            ),
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -426,6 +477,15 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: t.textMuted,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                l10n.t('referralCloudNote'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontStyle: FontStyle.italic,
+                                  color: t.textMuted.withAlpha(205),
                                 ),
                               ),
                               const SizedBox(height: 5),
@@ -563,7 +623,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                   final c = p.claimDailyQuest('all_bonus');
                                   setState(() {});
                                   widget.onChanged();
-                                  SoundService.instance.playCoinGain();
+                                  SoundService.instance.playChestPop();
                                   _launchCoinFlight(fromGlobal: pos);
                                   _toast('🎁 +$c!');
                                 },
@@ -1043,7 +1103,11 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                     const SizedBox(width: 6),
                     Text(
                       p.isVip
-                          ? '+${ProgressService.sevenDayRewards[p.nextCheckInDayIndex].coins} Bonus (Ad)'
+                          ? l10n.t('vipCheckInBonus', {
+                              'coins': ProgressService
+                                  .sevenDayRewards[p.nextCheckInDayIndex]
+                                  .coins,
+                            })
                           : l10n.t('doubleGiftAd', {
                               'coins': ProgressService
                                   .sevenDayRewards[p.nextCheckInDayIndex]
@@ -1141,7 +1205,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                   final c = p.claimGiftBox();
                   setState(() {});
                   widget.onChanged();
-                  SoundService.instance.playCoinGain();
+                  SoundService.instance.playChestPop();
                   _launchCoinFlight(fromKey: _giftBtnKey);
                   _toast('🎁 +$c!');
                 },

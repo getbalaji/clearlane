@@ -379,7 +379,41 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                       ],
                     ),
                     if (!acc.isSignedIn && !p.isMinorUser) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.slotBg.withAlpha(200),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: t.accent.withAlpha(80),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 14,
+                              color: t.accent,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                l10n.t('localProfilePreviewNote'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: t.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       FilledButton(
                         key: const ValueKey('signin_google_btn'),
                         onPressed: () async {
@@ -501,7 +535,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'ClearLane: Arrow Jam Puzzle',
-                  applicationVersion: '1.4.0',
+                  applicationVersion: '1.5.0',
                 ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(

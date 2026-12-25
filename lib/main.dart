@@ -19,6 +19,7 @@ import 'services/sound_service.dart';
 import 'ui/compliance_and_account_sheets.dart';
 import 'ui/home_screen.dart';
 import 'ui/liquid_lanes_opening.dart';
+import 'ui/live_move_strip.dart';
 import 'ui/modals.dart';
 import 'ui/win_modal.dart';
 
@@ -31,12 +32,14 @@ class ClearLaneApp extends StatefulWidget {
   final Locale? initialLocaleOverride;
   final bool startOnBoard;
   final bool skipOpening;
+  final int? initialGlobalLevel;
 
   const ClearLaneApp({
     super.key,
     this.initialLocaleOverride,
     this.startOnBoard = false,
     this.skipOpening = false,
+    this.initialGlobalLevel,
   });
 
   @override
@@ -66,6 +69,7 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
   void initState() {
     super.initState();
     _showHome = !widget.startOnBoard;
+    _launchGlobalLevel = max(1, widget.initialGlobalLevel ?? 1);
     _init();
   }
 
@@ -82,7 +86,7 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
     if (mounted) {
       setState(() {
         _loaded = true;
-        _launchGlobalLevel = _progress.currentGlobalLevel;
+        _launchGlobalLevel = widget.initialGlobalLevel ?? _progress.currentGlobalLevel;
         _openingActive = playOpening;
         _openingFullDaily = fullDaily;
       });
@@ -402,6 +406,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   bool _levelEnded = false;
   bool _pauseDialogOpen = false;
   bool _didInitSession = false;
+  bool _blindStartActive = false;
+  bool _blindStartRevealed = false;
 
   late ClearLaneLevel _level;
   late StageAddress _address;
@@ -443,11 +449,21 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _par = LevelSolver.calculateParEffort(_level);
     _timeLimitSeconds = _address.recommendedTimeSeconds;
     _gates = _level.gates.map((g) => g.clone()).toList();
+    _blindStartActive = LiveMoveTrackerLogic.shouldUseBlindStart(
+      isDaily: false,
+      isTraining: false,
+      address: _address,
+      bestStars: widget.progress.bestStars,
+    );
+    _blindStartRevealed = false;
     _game = ClearLaneGame(
       level: _level,
       theme: _theme,
       onArrowCleared: _onArrowCleared,
       onArrowBlocked: _onArrowBlocked,
+      onStoneBump: _onStoneBump,
+      onIceCracked: _onIceCracked,
+      onMysteryRevealed: _onMysteryRevealed,
     );
 
     if (widget.isProgressLoaded) {
@@ -509,6 +525,15 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _timerStarted = false;
     _timerPaused = false;
     _levelEnded = false;
+    _blindStartActive = LiveMoveTrackerLogic.shouldUseBlindStart(
+      isDaily: snap.isDaily,
+      isTraining: false,
+      address: addr,
+      bestStars: widget.progress.bestStars,
+    );
+    _blindStartRevealed = snap.elapsedSeconds > 0 ||
+        snap.activeArrows.length < snap.level.arrows.length ||
+        snap.blockedTaps > 0;
     _undoStack.clear();
 
     _game.loadLevel(snap.level, newTheme: _theme);
@@ -572,6 +597,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   }
 
   void _ensureTimerStarted() {
+    if (_blindStartActive && !_blindStartRevealed && !_isTrainingMode) {
+      if (mounted) {
+        setState(() => _blindStartRevealed = true);
+      } else {
+        _blindStartRevealed = true;
+      }
+    }
     if (_timerStarted || _levelEnded || _isTrainingMode) return;
     _timerStarted = true;
     _timerPaused = false;
@@ -622,6 +654,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _timerPaused = false;
     _timeLimitSeconds = null;
     _levelEnded = false;
+    _blindStartActive = false;
+    _blindStartRevealed = false;
     _undoStack.clear();
 
     _game.loadLevel(training.level, newTheme: _theme);
@@ -694,6 +728,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _timerPaused = false;
     _timeLimitSeconds = daily ? null : nextAddress.recommendedTimeSeconds;
     _levelEnded = false;
+    _blindStartActive = LiveMoveTrackerLogic.shouldUseBlindStart(
+      isDaily: daily,
+      isTraining: false,
+      address: nextAddress,
+      bestStars: widget.progress.bestStars,
+    );
+    _blindStartRevealed = false;
     _undoStack.clear();
 
     _game.loadLevel(nextLevel, newTheme: _theme);
@@ -841,7 +882,75 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     if (_levelEnded) return;
     _ensureTimerStarted();
     setState(() => _blockedTaps++);
-    SoundService.instance.playBlockedBonk();
+    if (_game.lastBlockedByStone) {
+      SoundService.instance.playStoneBump();
+    } else {
+      SoundService.instance.playBlockedBonk();
+    }
+  }
+
+  void _onStoneBump() {
+    if (_levelEnded) return;
+    SoundService.instance.playStoneBump();
+  }
+
+  void _onIceCracked(ArrowTile beforeCrackArrow) {
+    if (_levelEnded) return;
+    _ensureTimerStarted();
+    final prevArrows = [
+      for (final a in _game.activeArrows)
+        a.id == beforeCrackArrow.id ? beforeCrackArrow : a,
+    ];
+    _undoStack.add(
+      _MoveSnapshot(
+        arrows: prevArrows,
+        buffer: List<ArrowColor>.from(_buffer),
+        gates: _gates.map((g) => g.clone()).toList(),
+        activeGateIndex: _activeGateIndex,
+        combo: _combo,
+        bufferParks: _bufferParks,
+      ),
+    );
+    SoundService.instance.playIceCrack();
+    if (mounted) setState(() {});
+  }
+
+  void _onMysteryRevealed(ArrowTile revealedArrow) {
+    if (_levelEnded) return;
+    SoundService.instance.playMysteryReveal();
+  }
+
+  void _onLiveMoveStripOpenTap() {
+    if (_levelEnded) return;
+    SoundService.instance.playUiClick();
+    _timerPaused = true;
+    showDialog<void>(
+      context: context,
+      builder: (_) => MoveLegendDialog(theme: _theme),
+    ).whenComplete(() {
+      if (mounted && !_levelEnded && !_pauseDialogOpen) {
+        _timerPaused = false;
+      }
+    });
+  }
+
+  void _onBlindStartSealedTap() {
+    if (_levelEnded) return;
+    SoundService.instance.playUiClick();
+    if (widget.progress.isVip) {
+      // Opt-in VIP Pre-Scan: reveals GOAL | YOU | ±Δ WITHOUT starting _timerStarted!
+      setState(() => _blindStartRevealed = true);
+      return;
+    }
+    _timerPaused = true;
+    showDialog<void>(
+      context: context,
+      builder: (_) => BlindStartInfoDialog(theme: _theme),
+    ).whenComplete(() {
+      if (mounted && !_levelEnded && !_pauseDialogOpen) {
+        _timerPaused = false;
+      }
+    });
   }
 
   void _onArrowCleared(ArrowTile arrow) {
@@ -1109,6 +1218,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       activeGateIndex: _activeGateIndex,
       rows: _level.rows,
       cols: _level.cols,
+      stones: _level.stones,
     );
     if (hintId == null) return;
 
@@ -1335,6 +1445,11 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       parEffort: _par.parEffort,
       bufferCapacity: _bufferCapacity,
     );
+    if (settlement.stageChestCoinsEarned > 0) {
+      Future.delayed(const Duration(milliseconds: 220), () {
+        if (mounted) SoundService.instance.playChestPop();
+      });
+    }
     setState(() {});
 
     final shouldShowInterstitial = _adPolicy.canShowInterstitialBetweenLevels(
@@ -1630,7 +1745,23 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     final displaySeconds = isCountdown
         ? max(0, _timeLimitSeconds! - _elapsedSeconds)
         : _elapsedSeconds;
-    final urgentClock = isCountdown && displaySeconds <= 15;
+    final sprintRatio = (isCountdown && _timeLimitSeconds! > 0)
+        ? displaySeconds / _timeLimitSeconds!
+        : 1.0;
+    final sprintLowClock =
+        !_isDailyMode && _address.role == LevelRole.sprint && isCountdown && sprintRatio < 0.20;
+    final urgentClock = isCountdown && (displaySeconds <= 15 || sprintLowClock);
+    final clockWarnColor = (isCountdown && (displaySeconds <= 15 || sprintRatio < 0.10))
+        ? const Color(0xFFFF595E)
+        : const Color(0xFFFFB347);
+    final liveMetrics = LiveMoveTrackerLogic.computeMetrics(
+      totalArrows: _level.arrows.length,
+      activeArrows: _game.activeArrows.length,
+      bufferParks: _bufferParks,
+      blockedTaps: _blockedTaps,
+      undosUsed: _undosUsed,
+      goal: _par.parEffort,
+    );
 
     final roleTag = switch (_address.role) {
       LevelRole.boss => (l10n.t('bossTag'), const Color(0xFFFF595E)),
@@ -1826,13 +1957,12 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                       ),
                                       decoration: BoxDecoration(
                                         color: urgentClock
-                                            ? const Color(0xFFFF595E)
-                                                .withAlpha(55)
+                                            ? clockWarnColor.withAlpha(55)
                                             : t.boardBg.withAlpha(180),
                                         borderRadius: BorderRadius.circular(8),
                                         border: Border.all(
                                           color: urgentClock
-                                              ? const Color(0xFFFF595E)
+                                              ? clockWarnColor
                                               : t.textMuted.withAlpha(45),
                                         ),
                                       ),
@@ -1845,7 +1975,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                                 : Icons.timer_outlined,
                                             size: 12,
                                             color: urgentClock
-                                                ? const Color(0xFFFF595E)
+                                                ? clockWarnColor
                                                 : t.textMuted,
                                           ),
                                           const SizedBox(width: 3),
@@ -1855,7 +1985,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                               fontSize: 12,
                                               fontWeight: FontWeight.w800,
                                               color: urgentClock
-                                                  ? const Color(0xFFFF595E)
+                                                  ? clockWarnColor
                                                   : t.textPrimary,
                                             ),
                                           ),
@@ -1943,6 +2073,19 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                         ),
                       ],
                     ),
+                  ),
+
+                // Live Move & Genius Tracker Strip + Stage 3+ Blind Start
+                if (!_isTrainingMode && widget.progress.showLiveMovesHud)
+                  LiveMoveTrackerStrip(
+                    theme: t,
+                    goal: _par.parEffort,
+                    liveYou: liveMetrics.liveYou,
+                    liveDelta: liveMetrics.liveDelta,
+                    isSealed: _blindStartActive && !_blindStartRevealed,
+                    isVip: widget.progress.isVip,
+                    onOpenTap: _onLiveMoveStripOpenTap,
+                    onSealedTap: _onBlindStartSealedTap,
                   ),
 
                 // Active & Upcoming Exit Gates (LTR locked)

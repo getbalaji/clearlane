@@ -19,6 +19,7 @@ import 'package:clearlane/services/share_card_service.dart';
 import 'package:clearlane/ui/free_coins_sheet.dart';
 import 'package:clearlane/ui/home_screen.dart';
 import 'package:clearlane/ui/liquid_lanes_opening.dart';
+import 'package:clearlane/ui/live_move_strip.dart';
 import 'package:clearlane/ui/lucky_arrow_lanes.dart';
 import 'package:clearlane/ui/modals.dart';
 import 'package:clearlane/ui/win_modal.dart';
@@ -850,6 +851,298 @@ void main() {
     );
     await tester.pump();
     expect(find.text('1250'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('LiveMoveTrackerLogic Model B formulas and Stage 3+ Blind Start rules match locked spec', () {
+    // 1. Model B formulas: N=20, active=14 -> cleared=6, parks=1, bumps=1, undos=1
+    // liveYou = 6+1+1+1 = 9; projectedEffort = 20+1+1+1 = 23; GOAL=24 -> delta = -1 (Genius pace!)
+    final geniusPace = LiveMoveTrackerLogic.computeMetrics(
+      totalArrows: 20,
+      activeArrows: 14,
+      bufferParks: 1,
+      blockedTaps: 1,
+      undosUsed: 1,
+      goal: 24,
+    );
+    expect(geniusPace.liveYou, equals(9));
+    expect(geniusPace.projectedEffort, equals(23));
+    expect(geniusPace.liveDelta, equals(-1));
+
+    // Exact goal pace (delta == 0) & over-goal pace (delta > 0)
+    final goalPace = LiveMoveTrackerLogic.computeMetrics(
+      totalArrows: 20,
+      activeArrows: 20,
+      bufferParks: 0,
+      blockedTaps: 0,
+      undosUsed: 0,
+      goal: 20,
+    );
+    expect(goalPace.liveYou, equals(0));
+    expect(goalPace.liveDelta, equals(0));
+
+    final overPace = LiveMoveTrackerLogic.computeMetrics(
+      totalArrows: 20,
+      activeArrows: 10,
+      bufferParks: 3,
+      blockedTaps: 2,
+      undosUsed: 0,
+      goal: 22,
+    );
+    expect(overPace.liveYou, equals(15));
+    expect(overPace.liveDelta, equals(3));
+
+    // 2. Stage 3+ Blind Start rules:
+    // Stages 1-2 always open (even L5/L9)
+    expect(
+      LiveMoveTrackerLogic.shouldUseBlindStart(
+        isDaily: false,
+        isTraining: false,
+        address: StageBlueprint.forGlobalLevel(15), // Stage 2 L5
+        bestStars: const {},
+      ),
+      isFalse,
+    );
+    expect(
+      LiveMoveTrackerLogic.shouldUseBlindStart(
+        isDaily: false,
+        isTraining: false,
+        address: StageBlueprint.forGlobalLevel(19), // Stage 2 L9
+        bestStars: const {},
+      ),
+      isFalse,
+    );
+
+    // Stage 3+ L1-4, L6-8, L10 Boss always open
+    for (final lv in [21, 22, 23, 24, 26, 27, 28, 30]) {
+      expect(
+        LiveMoveTrackerLogic.shouldUseBlindStart(
+          isDaily: false,
+          isTraining: false,
+          address: StageBlueprint.forGlobalLevel(lv),
+          bestStars: const {},
+        ),
+        isFalse,
+        reason: 'Level $lv should be always open',
+      );
+    }
+
+    // Stage 3+ uncleared L5 (L25) and L9 (L29) -> Blind Start active!
+    expect(
+      LiveMoveTrackerLogic.shouldUseBlindStart(
+        isDaily: false,
+        isTraining: false,
+        address: StageBlueprint.forGlobalLevel(25),
+        bestStars: const {},
+      ),
+      isTrue,
+    );
+    expect(
+      LiveMoveTrackerLogic.shouldUseBlindStart(
+        isDaily: false,
+        isTraining: false,
+        address: StageBlueprint.forGlobalLevel(29),
+        bestStars: const {},
+      ),
+      isTrue,
+    );
+
+    // Cleared replay of Stage 3+ L5/L9 -> Open from frame 1!
+    expect(
+      LiveMoveTrackerLogic.shouldUseBlindStart(
+        isDaily: false,
+        isTraining: false,
+        address: StageBlueprint.forGlobalLevel(25),
+        bestStars: const {25: 4},
+      ),
+      isFalse,
+    );
+
+    // Daily & Training -> always open
+    expect(
+      LiveMoveTrackerLogic.shouldUseBlindStart(
+        isDaily: true,
+        isTraining: false,
+        address: StageBlueprint.forGlobalLevel(25),
+        bestStars: const {},
+      ),
+      isFalse,
+    );
+    expect(
+      LiveMoveTrackerLogic.shouldUseBlindStart(
+        isDaily: false,
+        isTraining: true,
+        address: StageBlueprint.forGlobalLevel(25),
+        bestStars: const {},
+      ),
+      isFalse,
+    );
+  });
+
+  testWidgets('LiveMoveTrackerStrip (open & Blind Start) & BlindStartInfoDialog render with zero overflow across all 24 locales at 320x568 and 1.3x', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final theme = ThemeCatalog.all.first;
+
+    for (final locale in AppStrings.supportedLocales) {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Column(
+              children: [
+                LiveMoveTrackerStrip(
+                  theme: theme,
+                  goal: 24,
+                  liveYou: 12,
+                  liveDelta: -2,
+                  isSealed: false,
+                  isVip: false,
+                  onOpenTap: () {},
+                  onSealedTap: () {},
+                ),
+                LiveMoveTrackerStrip(
+                  theme: theme,
+                  goal: 24,
+                  liveYou: 0,
+                  liveDelta: 0,
+                  isSealed: true,
+                  isVip: false,
+                  onOpenTap: () {},
+                  onSealedTap: () {},
+                ),
+                LiveMoveTrackerStrip(
+                  theme: theme,
+                  goal: 24,
+                  liveYou: 0,
+                  liveDelta: 3,
+                  isSealed: true,
+                  isVip: true,
+                  onOpenTap: () {},
+                  onSealedTap: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull,
+          reason: 'Overflow in LiveMoveTrackerStrip for locale $locale');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(body: BlindStartInfoDialog(theme: theme)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull,
+          reason: 'Overflow in BlindStartInfoDialog for locale $locale');
+    }
+  });
+
+  testWidgets('Stage 3 L5 Blind Start: sealed for uncleared Free, VIP Pre-Scan peeks cleanly, cleared replay opens immediately', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // 1. Uncleared Stage 3 L5 (globalLevel = 25), Free tier -> sealed cover; tapping opens BlindStartInfoDialog
+    SharedPreferences.setMockInitialValues({
+      'stage_number': 25,
+      'completed_training_stages': ['1', '2', '3'],
+      'legal_age_gate_done': true,
+      'player_tier': 'free',
+    });
+    await tester.pumpWidget(
+      const ClearLaneApp(
+        startOnBoard: true,
+        skipOpening: true,
+        initialGlobalLevel: 25,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('blind_start_cover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live_moves_strip')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('blind_start_cover')));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(BlindStartInfoDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // 2. Uncleared Stage 3 L5 (globalLevel = 25), VIP tier -> tapping cover reveals live strip (VIP Pre-Scan!)
+    SharedPreferences.setMockInitialValues({
+      'stage_number': 25,
+      'completed_training_stages': ['1', '2', '3'],
+      'legal_age_gate_done': true,
+      'player_tier': 'vip',
+    });
+    await tester.pumpWidget(
+      const ClearLaneApp(
+        key: ValueKey('vip_blind_start_app'),
+        startOnBoard: true,
+        skipOpening: true,
+        initialGlobalLevel: 25,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('blind_start_cover')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('blind_start_cover')));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(find.byKey(const ValueKey('live_moves_strip')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // 3. Cleared replay of Stage 3 L5 (`best_stars_map` has 25 -> 4★) -> Open immediately from frame 1!
+    SharedPreferences.setMockInitialValues({
+      'stage_number': 26,
+      'best_stars_map': '{"25":4}',
+      'completed_training_stages': ['1', '2', '3'],
+      'legal_age_gate_done': true,
+      'player_tier': 'free',
+    });
+    await tester.pumpWidget(
+      const ClearLaneApp(
+        key: ValueKey('cleared_replay_app'),
+        startOnBoard: true,
+        skipOpening: true,
+        initialGlobalLevel: 25,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('live_moves_strip')), findsOneWidget);
+    expect(find.byKey(const ValueKey('blind_start_cover')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

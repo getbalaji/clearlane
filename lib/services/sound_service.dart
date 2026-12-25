@@ -113,6 +113,32 @@ class SoundService {
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
 
+
+  void playStoneBump() {
+    _playAsset('stone_bump.wav', volume: 0.85);
+    if (hapticsEnabled) HapticFeedback.heavyImpact();
+  }
+
+  void playIceCrack() {
+    _playAsset('ice_crack.wav', volume: 0.84);
+    if (hapticsEnabled) HapticFeedback.mediumImpact();
+  }
+
+  void playMysteryReveal() {
+    _playAsset('mystery_reveal.wav', volume: 0.78);
+    if (hapticsEnabled) HapticFeedback.selectionClick();
+  }
+
+  void playCoinFly() {
+    _playAsset('coin_fly.wav', volume: 0.72);
+    if (hapticsEnabled) HapticFeedback.selectionClick();
+  }
+
+  void playChestPop() {
+    _playAsset('chest_pop.wav', volume: 0.88);
+    if (hapticsEnabled) HapticFeedback.mediumImpact();
+  }
+
   Future<void> dispose() async {
     for (final p in _pool) {
       try {

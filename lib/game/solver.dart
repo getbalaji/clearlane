@@ -3,7 +3,8 @@ import 'models.dart';
 
 class LevelSolver {
   /// Returns true if the given level can be cleared cleanly under exact
-  /// ClearLane ray-blocking, gate-queue, and buffer-slot rules.
+  /// ClearLane ray-blocking (including Stone Blockers), gate-queue, and
+  /// buffer-slot rules.
   static bool isSolvable(ClearLaneLevel level, {int maxNodes = 25000}) {
     var visitedNodes = 0;
     var hitNodeCap = false;
@@ -49,6 +50,9 @@ class LevelSolver {
         level.rows,
         (_) => List<bool>.filled(level.cols, false),
       );
+      for (final s in level.stones) {
+        occupied[s.row][s.col] = true;
+      }
       for (final a in remaining) {
         occupied[a.row][a.col] = true;
       }
@@ -176,6 +180,9 @@ class LevelSolver {
           level.rows,
           (_) => List<bool>.filled(level.cols, false),
         );
+        for (final s in level.stones) {
+          occupied[s.row][s.col] = true;
+        }
         for (final id in state.remainingIds) {
           final a = arrowMap[id]!;
           occupied[a.row][a.col] = true;
@@ -283,6 +290,9 @@ class LevelSolver {
       level.rows,
       (_) => List<bool>.filled(level.cols, false),
     );
+    for (final s in level.stones) {
+      occupied[s.row][s.col] = true;
+    }
     for (final a in order) {
       occupied[a.row][a.col] = true;
     }
@@ -335,8 +345,12 @@ class LevelSolver {
     required int activeGateIndex,
     required int rows,
     required int cols,
+    List<StoneBlocker> stones = const [],
   }) {
     final occupied = List.generate(rows, (_) => List<bool>.filled(cols, false));
+    for (final s in stones) {
+      occupied[s.row][s.col] = true;
+    }
     for (final a in remaining) {
       occupied[a.row][a.col] = true;
     }

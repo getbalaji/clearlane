@@ -1427,9 +1427,9 @@ class SettingsRoadmapSheet extends StatefulWidget {
 class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
   static const _roadmapItems = [
     ('Stage 1 (L1–10)', 'Pure Arrows & Flow Basics', true),
-    ('Stage 2 (L11–20)', 'Stone Blockers + Speed Sprint (L15)', false),
-    ('Stage 3 (L21–30)', 'Mystery ? Arrows', false),
-    ('Stage 4 (L31–40)', 'Ice / Frozen Arrows (2-Tap Crack)', false),
+    ('Stage 2 (L11–20)', 'Stone Blockers + Speed Sprint (L15)', true),
+    ('Stage 3 (L21–30)', 'Mystery ? Arrows + Blind Start (L25/L29)', true),
+    ('Stage 4 (L31–40)', 'Ice / Frozen Arrows (2-Tap Crack)', true),
     ('Stage 5 (L41–50)', 'Key & Lock Arrows + 3-Retry Pool', false),
     ('Stage 6 (L51–60)', '2-Tile Long Arrows', false),
     ('Stage 7 (L61–70)', 'Portals', false),
@@ -1535,6 +1535,29 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     widget.onStateChanged();
                   },
                 ),
+                    Divider(height: 1, color: t.textMuted.withAlpha(35)),
+                    SwitchListTile(
+                      key: const ValueKey('settings_live_moves_switch'),
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        l10n.t('liveMovesHud'),
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: t.textPrimary,
+                        ),
+                      ),
+                      value: widget.progress.showLiveMovesHud,
+                      activeColor: t.accent,
+                      onChanged: (val) {
+                        setState(() {
+                          widget.progress.showLiveMovesHud = val;
+                        });
+                        SoundService.instance.playUiClick();
+                        widget.progress.save();
+                        widget.onStateChanged();
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -1701,7 +1724,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               const SizedBox(height: 14),
               Center(
                 child: Text(
-                  'ClearLane: Arrow Jam Puzzle · v1.4.0',
+                  'ClearLane: Arrow Jam Puzzle · v1.5.0',
                   style: TextStyle(fontSize: 12, color: t.textMuted),
                 ),
               ),

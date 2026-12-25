@@ -3,8 +3,9 @@ import 'models.dart';
 
 class LevelGenerator {
   /// Generates an infinite Stage/Level board using deterministic reverse
-  /// construction with blocking-bias placement, variable gate sizes, and a
-  /// greedy-bot difficulty filter.
+  /// construction with blocking-bias placement, variable gate sizes,
+  /// Milestone 4 board mechanics (Stone Blockers, Mystery `?` Arrows, and
+  /// Ice 2-Tap Arrows), and a greedy-bot difficulty filter.
   ///
   /// [stageNumber] represents the global level number (1, 2, 3, ...), mapped
   /// internally as 10 levels per Stage (Stage 1 = L1–10, Stage 2 = L11–20, ...).
@@ -43,7 +44,7 @@ class LevelGenerator {
     return _generateWithFilter(
       baseSeed: baseSeed,
       stageNumber: 0,
-      stageIndex: 1,
+      stageIndex: 4,
       levelInStage: 9,
       isDaily: true,
       isSprintSlot: false,
@@ -63,6 +64,48 @@ class LevelGenerator {
     if (levelInStage == 5) return LevelDifficulty.flow;
     if (levelInStage == 9 || levelInStage == 10) return LevelDifficulty.hard;
     return LevelDifficulty.flow;
+  }
+
+  /// Determines which Milestone 4 board mechanics activate for a stage/level.
+  /// Stage 1: Pure arrows | Stage 2: Stone | Stage 3: Mystery (+ Stone L3-10) |
+  /// Stage 4: Ice (+ Stone/Mystery L3-10) | Stage 5+: Rotating Stone/Mystery/Ice.
+  static ({bool stone, bool mystery, bool ice}) _activeM4Mechanics({
+    required int stageIndex,
+    required int levelInStage,
+    required bool isDaily,
+    required int seed,
+  }) {
+    if (isDaily) {
+      return switch (seed.abs() % 3) {
+        0 => (stone: true, mystery: false, ice: true),
+        1 => (stone: true, mystery: true, ice: false),
+        _ => (stone: false, mystery: true, ice: true),
+      };
+    }
+    if (stageIndex <= 1) {
+      return (stone: false, mystery: false, ice: false);
+    }
+    if (stageIndex == 2) {
+      return (stone: true, mystery: false, ice: false);
+    }
+    if (stageIndex == 3) {
+      return (stone: levelInStage > 2, mystery: true, ice: false);
+    }
+    if (stageIndex == 4) {
+      if (levelInStage <= 2) {
+        return (stone: false, mystery: false, ice: true);
+      }
+      return levelInStage.isOdd
+          ? (stone: true, mystery: false, ice: true)
+          : (stone: false, mystery: true, ice: true);
+    }
+    // Stage 5+: Rich rotating combinations of Stone, Mystery `?`, and Ice
+    return switch ((stageIndex - 5) % 4) {
+      0 => (stone: true, mystery: false, ice: true),
+      1 => (stone: false, mystery: true, ice: true),
+      2 => (stone: true, mystery: true, ice: false),
+      _ => (stone: true, mystery: true, ice: true),
+    };
   }
 
   static ClearLaneLevel _generateWithFilter({
@@ -137,17 +180,23 @@ class LevelGenerator {
     required int bufferCapacity,
   }) {
     final rng = Random(seed);
+    final mech = _activeM4Mechanics(
+      stageIndex: stageIndex,
+      levelInStage: levelInStage,
+      isDaily: isDaily,
+      seed: seed,
+    );
 
     late final int rows;
     late final int cols;
-    late final int targetArrows;
+    late int targetArrows;
     late final int colorVariety;
     late final List<int> gateChoices;
 
     if (isDaily) {
       rows = 6;
       cols = 6;
-      targetArrows = 29; // ~81% density
+      targetArrows = 28;
       colorVariety = 5;
       gateChoices = const [2, 3, 4];
     } else if (stageIndex == 1 && levelInStage <= 2) {
@@ -198,6 +247,24 @@ class LevelGenerator {
       targetArrows = rows == 5 ? 21 : min(31, 25 + stageIndex);
       colorVariety = min(6, 4 + (stageIndex ~/ 2));
       gateChoices = stageIndex >= 2 ? const [2, 3, 4] : const [2, 3];
+    }
+
+    // Reserve breathing cells when Stone Blockers are active so reverse
+    // construction always places 100% of arrows cleanly across all seeds.
+    var desiredStones = 0;
+    if (mech.stone) {
+      if (rows <= 5) {
+        desiredStones = isSprintSlot ? 1 : 2;
+      } else if (rows == 6) {
+        desiredStones = isBossSlot ? 3 : 2;
+      } else {
+        desiredStones = isBossSlot ? 4 : 3;
+      }
+      final pad = rows >= 7 ? 7 : (rows == 6 ? 5 : 4);
+      final maxArrowsWithStones = (rows * cols) - desiredStones - pad;
+      if (targetArrows > maxArrowsWithStones) {
+        targetArrows = maxArrowsWithStones;
+      }
     }
 
     final palette = ArrowColor.values.sublist(0, colorVariety);
@@ -266,16 +333,54 @@ class LevelGenerator {
                     : (difficulty == LevelDifficulty.hard || isDaily ? 5 : 3))));
 
     List<ArrowTile> placed = [];
+    List<StoneBlocker> placedStones = const [];
     final dirs = ArrowDirection.values;
 
-    // 50 attempts with progressive bias relaxation keep dense 6x6 and 7x7
-    // boards placing reliably across CI seed checks.
-    for (var attempt = 0; attempt < 50; attempt++) {
-      final currentBias = attempt < 15
+    // 60 attempts with progressive bias & stone-count relaxation guarantee
+    // 100% reliable reverse-construction placement on dense 6x6 and 7x7 boards.
+    for (var attempt = 0; attempt < 60; attempt++) {
+      final currentBias = attempt < 18
           ? baseBias
-          : (attempt < 25 ? max(0, baseBias - 2) : 0);
+          : (attempt < 32 ? max(0, baseBias - 2) : 0);
+      final attemptStones = attempt < 40
+          ? desiredStones
+          : (attempt < 52 ? min(1, desiredStones) : 0);
 
       final occupied = List.generate(rows, (_) => List.filled(cols, false));
+      final stones = <StoneBlocker>[];
+
+      if (attemptStones > 0) {
+        final stoneCells = <(int, int)>[];
+        // Prefer interior cells so stones create tactical detours without
+        // blocking perimeter launch lanes.
+        for (var r = 1; r < rows - 1; r++) {
+          for (var c = 1; c < cols - 1; c++) {
+            stoneCells.add((r, c));
+          }
+        }
+        stoneCells.shuffle(rng);
+        for (final cell in stoneCells) {
+          if (stones.length >= attemptStones) break;
+          // Avoid placing two stones orthogonally adjacent when possible
+          final tooClose = stones.any(
+            (s) => (s.row - cell.$1).abs() + (s.col - cell.$2).abs() <= 1,
+          );
+          if (tooClose && stoneCells.length > attemptStones * 2) continue;
+          stones.add(StoneBlocker(row: cell.$1, col: cell.$2));
+          occupied[cell.$1][cell.$2] = true;
+        }
+        // Fallback fill if spacing filter was strict on a small 5x5 interior
+        if (stones.length < attemptStones) {
+          for (final cell in stoneCells) {
+            if (stones.length >= attemptStones) break;
+            if (!occupied[cell.$1][cell.$2]) {
+              stones.add(StoneBlocker(row: cell.$1, col: cell.$2));
+              occupied[cell.$1][cell.$2] = true;
+            }
+          }
+        }
+      }
+
       final current = <ArrowTile>[];
       var failed = false;
 
@@ -335,11 +440,69 @@ class LevelGenerator {
 
       if (!failed && current.length == exitColors.length) {
         placed = current;
+        placedStones = stones;
         break;
       }
     }
 
     placed.sort((a, b) => a.id.compareTo(b.id));
+
+    // Apply Milestone 4 per-tile modifiers (Mystery `?` and Ice 2-Tap)
+    // deterministically without altering reverse-construction solvability!
+    if ((mech.mystery || mech.ice) && placed.isNotEmpty) {
+      final fullOccupied = List.generate(rows, (_) => List.filled(cols, false));
+      for (final s in placedStones) {
+        fullOccupied[s.row][s.col] = true;
+      }
+      for (final a in placed) {
+        fullOccupied[a.row][a.col] = true;
+      }
+
+      final mysteryIds = <int>{};
+      if (mech.mystery) {
+        // Only assign Mystery `?` to arrows that start genuinely blocked so
+        // they begin hidden and reveal dynamically once unblocked!
+        final blockedIds = <int>[
+          for (final a in placed)
+            if (!_isRayClear(a.row, a.col, a.direction, rows, cols, fullOccupied))
+              a.id,
+        ]..shuffle(rng);
+        final desiredMystery = isBossSlot
+            ? 5
+            : (difficulty == LevelDifficulty.hard || isDaily
+                ? 4
+                : (difficulty == LevelDifficulty.relief ? 2 : 3));
+        for (final id in blockedIds.take(desiredMystery)) {
+          mysteryIds.add(id);
+        }
+      }
+
+      final iceIds = <int>{};
+      if (mech.ice) {
+        // Prefer non-mystery arrows so both icons stay visually crisp
+        final iceCandidates = <int>[
+          for (final a in placed)
+            if (!mysteryIds.contains(a.id)) a.id,
+        ]..shuffle(rng);
+        final desiredIce = isBossSlot
+            ? 6
+            : (difficulty == LevelDifficulty.hard || isDaily
+                ? 5
+                : (isSprintSlot ? 3 : (difficulty == LevelDifficulty.relief ? 2 : 4)));
+        for (final id in iceCandidates.take(desiredIce)) {
+          iceIds.add(id);
+        }
+      }
+
+      placed = [
+        for (final a in placed)
+          a.copyWith(
+            isMystery: mysteryIds.contains(a.id),
+            isRevealed: false,
+            iceHitsRemaining: iceIds.contains(a.id) ? 1 : 0,
+          ),
+      ];
+    }
 
     return ClearLaneLevel(
       seed: seed,
@@ -352,6 +515,7 @@ class LevelGenerator {
       difficulty: difficulty,
       arrows: placed,
       gates: gates,
+      stones: placedStones,
     );
   }
 
@@ -437,6 +601,9 @@ class LevelGenerator {
         level.rows,
         (_) => List.filled(level.cols, false),
       );
+      for (final s in level.stones) {
+        occupied[s.row][s.col] = true;
+      }
       for (final a in alive) {
         occupied[a.row][a.col] = true;
       }

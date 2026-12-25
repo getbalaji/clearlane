@@ -21,6 +21,17 @@ enum ArrowColor {
 
 enum LevelDifficulty { flow, hard, relief }
 
+/// Immovable stone obstacle occupying a grid cell (Stage 2+ mechanic).
+class StoneBlocker {
+  final int row;
+  final int col;
+
+  const StoneBlocker({
+    required this.row,
+    required this.col,
+  });
+}
+
 class ArrowTile {
   final int id;
   final int row;
@@ -28,21 +39,45 @@ class ArrowTile {
   final ArrowDirection direction;
   final ArrowColor arrowColor;
 
+  /// Mystery `?` Arrow (Stage 3+): color & shape remain hidden while blocked,
+  /// and reveal automatically the moment the arrow's exit ray becomes clear.
+  final bool isMystery;
+  final bool isRevealed;
+
+  /// Ice 2-Tap Arrow (Stage 4+): when > 0, first unblocked tap cracks the
+  /// frost shell (0 moves penalty); second tap launches the arrow cleanly.
+  final int iceHitsRemaining;
+
   const ArrowTile({
     required this.id,
     required this.row,
     required this.col,
     required this.direction,
     required this.arrowColor,
+    this.isMystery = false,
+    this.isRevealed = false,
+    this.iceHitsRemaining = 0,
   });
 
-  ArrowTile copyWith({int? row, int? col}) {
+  bool get isHiddenMystery => isMystery && !isRevealed;
+  bool get isFrozen => iceHitsRemaining > 0;
+
+  ArrowTile copyWith({
+    int? row,
+    int? col,
+    bool? isMystery,
+    bool? isRevealed,
+    int? iceHitsRemaining,
+  }) {
     return ArrowTile(
       id: id,
       row: row ?? this.row,
       col: col ?? this.col,
       direction: direction,
       arrowColor: arrowColor,
+      isMystery: isMystery ?? this.isMystery,
+      isRevealed: isRevealed ?? this.isRevealed,
+      iceHitsRemaining: iceHitsRemaining ?? this.iceHitsRemaining,
     );
   }
 }
@@ -79,6 +114,7 @@ class ClearLaneLevel {
   final LevelDifficulty difficulty;
   final List<ArrowTile> arrows;
   final List<ColorGate> gates;
+  final List<StoneBlocker> stones;
 
   const ClearLaneLevel({
     required this.seed,
@@ -91,6 +127,7 @@ class ClearLaneLevel {
     required this.difficulty,
     required this.arrows,
     required this.gates,
+    this.stones = const [],
   });
 }
 

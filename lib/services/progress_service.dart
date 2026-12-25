@@ -82,6 +82,7 @@ class ProgressService {
   static const _kLanguageCode = 'language_override_code';
   static const _kHaptics = 'haptics_enabled';
   static const _kSfx = 'sfx_enabled';
+  static const _kShowLiveMovesHud = 'show_live_moves_hud';
   static const _kPlayerTier = 'player_tier';
   static const _kFreeRetryDate = 'free_retry_utc_date';
   static const _kSkipAdDate = 'vip_skip_ad_date';
@@ -175,6 +176,7 @@ class ProgressService {
   String languageCode = 'system';
   bool hapticsEnabled = true;
   bool sfxEnabled = true;
+  bool showLiveMovesHud = true;
   PlayerTier playerTier = PlayerTier.free;
   String freeRetryDate = '';
   String skipAdDate = '';
@@ -606,6 +608,7 @@ class ProgressService {
     coins = prefs.getInt(_kCoins) ?? EconomyConfig.initialCoins;
     hapticsEnabled = prefs.getBool(_kHaptics) ?? true;
     sfxEnabled = prefs.getBool(_kSfx) ?? true;
+    showLiveMovesHud = prefs.getBool(_kShowLiveMovesHud) ?? true;
     final rawTier = prefs.getString(_kPlayerTier) ?? 'free';
     playerTier = PlayerTier.values.firstWhere(
       (e) => e.name == rawTier,
@@ -648,12 +651,22 @@ class ProgressService {
 
     final rawStars = prefs.getString(_kBestStars);
     if (rawStars != null) {
-      final decoded = jsonDecode(rawStars) as Map<String, dynamic>;
-      bestStars = {
-        for (final e in decoded.entries)
-          if (int.tryParse(e.key) != null)
-            int.parse(e.key): (e.value as num).toInt(),
-      };
+      try {
+        final decoded = jsonDecode(rawStars);
+        if (decoded is Map<String, dynamic>) {
+          final parsed = <int, int>{};
+          for (final e in decoded.entries) {
+            final k = int.tryParse(e.key);
+            final v = e.value;
+            if (k != null && v is num) {
+              parsed[k] = v.toInt();
+            }
+          }
+          bestStars = parsed;
+        }
+      } catch (_) {
+        // Keep other persisted save fields intact if bestStars JSON is malformed.
+      }
     }
 
     final rawGenius = prefs.getStringList(_kGeniusLevels);
@@ -679,21 +692,41 @@ class ProgressService {
 
     final rawScores = prefs.getString(_kPersonalScores);
     if (rawScores != null) {
-      final decoded = jsonDecode(rawScores) as Map<String, dynamic>;
-      personalScores = {
-        for (final e in decoded.entries)
-          e.key: (e.value as List<dynamic>)
-              .map((item) => LocalRunRecord.fromJson(item as Map<String, dynamic>))
-              .toList(),
-      };
+      try {
+        final decoded = jsonDecode(rawScores);
+        if (decoded is Map<String, dynamic>) {
+          final parsed = <String, List<LocalRunRecord>>{};
+          for (final e in decoded.entries) {
+            if (e.value is List<dynamic>) {
+              final list = <LocalRunRecord>[];
+              for (final item in (e.value as List<dynamic>)) {
+                if (item is Map<String, dynamic>) {
+                  list.add(LocalRunRecord.fromJson(item));
+                }
+              }
+              parsed[e.key] = list;
+            }
+          }
+          personalScores = parsed;
+        }
+      } catch (_) {
+        // Keep other persisted save fields intact if personalScores JSON is malformed.
+      }
     }
 
     final rawStyle = prefs.getString(_kPlayStyleHistory);
     if (rawStyle != null) {
-      final decoded = jsonDecode(rawStyle) as List<dynamic>;
-      playStyleHistory = decoded
-          .map((e) => PlayStyleMetrics.fromJson(e as Map<String, dynamic>))
-          .toList();
+      try {
+        final decoded = jsonDecode(rawStyle);
+        if (decoded is List<dynamic>) {
+          playStyleHistory = [
+            for (final e in decoded)
+              if (e is Map<String, dynamic>) PlayStyleMetrics.fromJson(e),
+          ];
+        }
+      } catch (_) {
+        // Keep other persisted save fields intact if playStyleHistory JSON is malformed.
+      }
     }
 
     // Free Coins Hub fields
@@ -976,6 +1009,7 @@ class ProgressService {
     await prefs.setInt(_kCoins, coins);
     await prefs.setBool(_kHaptics, hapticsEnabled);
     await prefs.setBool(_kSfx, sfxEnabled);
+    await prefs.setBool(_kShowLiveMovesHud, showLiveMovesHud);
     await prefs.setString(_kPlayerTier, playerTier.name);
     await prefs.setString(_kFreeRetryDate, freeRetryDate);
     await prefs.setString(_kSkipAdDate, skipAdDate);
@@ -1075,6 +1109,7 @@ class ProgressService {
     languageCode = 'system';
     hapticsEnabled = true;
     sfxEnabled = true;
+    showLiveMovesHud = true;
     playerTier = PlayerTier.free;
     freeHints = 1;
     freeUndos = 1;

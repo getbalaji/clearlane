@@ -3,6 +3,7 @@ import '../core/theme_catalog.dart';
 import '../game/stage_blueprint.dart';
 import '../l10n/app_strings.dart';
 import '../services/progress_service.dart';
+import '../services/sound_service.dart';
 
 class RetryCapDialog extends StatelessWidget {
   final ClearLaneTheme theme;
@@ -363,6 +364,31 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.science_outlined,
+                                    size: 15,
+                                    color: activeTheme.secondaryAccent,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      l10n.t('tierPreviewNote'),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: activeTheme.secondaryAccent,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                             for (final tier in PlayerTier.values)
                               Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 2),
@@ -472,23 +498,37 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: activeTheme.accent.withAlpha(35),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  pack.$2,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 13,
-                                    color: activeTheme.accent,
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: activeTheme.accent.withAlpha(35),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      pack.$2,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 13,
+                                        color: activeTheme.accent,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    l10n.t('comingSoonTag'),
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: activeTheme.textMuted,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -651,10 +691,12 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                             child: FilledButton(
                               onPressed: ready
                                   ? () {
-                                      widget.progress.claimStageVault(
+                                      if (widget.progress.claimStageVault(
                                         widget.activeStage,
                                         tier,
-                                      );
+                                      )) {
+                                        SoundService.instance.playChestPop();
+                                      }
                                       setState(() {});
                                       widget.onChanged();
                                     }
