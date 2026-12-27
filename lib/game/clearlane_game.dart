@@ -1102,7 +1102,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     final depth = tileSize * 0.10;
     final isHiddenMystery = vis.tile.isHiddenMystery;
     final baseColor = isHiddenMystery
-        ? const Color(0xFF3E3573)
+        ? const Color(0xFF24344D)
         : vis.tile.arrowColor.color;
 
     canvas.save();
@@ -1181,7 +1181,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       faceRRect.deflate(0.8),
       Paint()
         ..color = isHiddenMystery
-            ? const Color(0xFFC4B5FD).withAlpha(165)
+            ? const Color(0xFF94A3B8).withAlpha(190)
             : Colors.white.withAlpha(75)
         ..style = PaintingStyle.stroke
         ..strokeWidth = isHiddenMystery ? 1.6 : 1.2,

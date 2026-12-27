@@ -2020,6 +2020,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                             ],
                           ),
                         ),
+                        const SizedBox(width: 8),
                         RollingCoinPill(
                           coins: widget.progress.coins,
                           theme: t,
@@ -2075,19 +2076,6 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                     ),
                   ),
 
-                // Live Move & Genius Tracker Strip + Stage 3+ Blind Start
-                if (!_isTrainingMode && widget.progress.showLiveMovesHud)
-                  LiveMoveTrackerStrip(
-                    theme: t,
-                    goal: _par.parEffort,
-                    liveYou: liveMetrics.liveYou,
-                    liveDelta: liveMetrics.liveDelta,
-                    isSealed: _blindStartActive && !_blindStartRevealed,
-                    isVip: widget.progress.isVip,
-                    onOpenTap: _onLiveMoveStripOpenTap,
-                    onSealedTap: _onBlindStartSealedTap,
-                  ),
-
                 // Active & Upcoming Exit Gates (LTR locked)
                 Directionality(
                   textDirection: TextDirection.ltr,
@@ -2117,6 +2105,19 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                     child: GameWidget(game: _game),
                   ),
                 ),
+
+                // Unified Below-Board Live Move & Genius Capsule + Stage 3+ Blind Start
+                if (!_isTrainingMode && widget.progress.showLiveMovesHud)
+                  LiveMoveTrackerStrip(
+                    theme: t,
+                    goal: _par.parEffort,
+                    liveYou: liveMetrics.liveYou,
+                    liveDelta: liveMetrics.liveDelta,
+                    isSealed: _blindStartActive && !_blindStartRevealed,
+                    isVip: widget.progress.isVip,
+                    onOpenTap: _onLiveMoveStripOpenTap,
+                    onSealedTap: _onBlindStartSealedTap,
+                  ),
 
                 // Buffer Dock (LTR locked)
                 Directionality(

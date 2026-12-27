@@ -6,6 +6,7 @@ import '../game/models.dart';
 import '../game/stage_blueprint.dart';
 import '../l10n/app_strings.dart';
 import '../services/progress_service.dart';
+import 'prestige_watermarks.dart';
 
 class WinAchievementModal extends StatefulWidget {
   final ClearLaneTheme theme;
@@ -130,8 +131,12 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                 ),
               ],
             ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24.4),
+              child: Stack(
+                children: [
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -694,6 +699,24 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                       ),
                     ],
                   ),
+                ],
+              ),
+            ),
+                  if (isGenius || widget.stars >= 5)
+                    Positioned.fill(
+                      child: PrestigeWatermarkOverlay(
+                        key: ValueKey(
+                          isGenius
+                              ? 'win_watermark_genius'
+                              : 'win_watermark_5star',
+                        ),
+                        kind: isGenius
+                            ? PrestigeWatermarkKind.geniusCrown
+                            : PrestigeWatermarkKind.fiveStarCrest,
+                        surface: PrestigeWatermarkSurface.winModal,
+                        isDark: t.isDark,
+                      ),
+                    ),
                 ],
               ),
             ),

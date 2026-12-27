@@ -20,6 +20,7 @@ import 'package:clearlane/ui/free_coins_sheet.dart';
 import 'package:clearlane/ui/home_screen.dart';
 import 'package:clearlane/ui/liquid_lanes_opening.dart';
 import 'package:clearlane/ui/live_move_strip.dart';
+import 'package:clearlane/ui/prestige_watermarks.dart';
 import 'package:clearlane/ui/lucky_arrow_lanes.dart';
 import 'package:clearlane/ui/modals.dart';
 import 'package:clearlane/ui/win_modal.dart';
@@ -1143,6 +1144,239 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.byKey(const ValueKey('live_moves_strip')), findsOneWidget);
     expect(find.byKey(const ValueKey('blind_start_cover')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Build 8: Unified LiveMoveTrackerStrip sits below the board cleanly', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'stage_number': 12,
+      'completed_training_stages': ['1', '2'],
+      'legal_age_gate_done': true,
+    });
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const ClearLaneApp(
+        startOnBoard: true,
+        skipOpening: true,
+        initialGlobalLevel: 12,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final boardRect = tester.getRect(find.byKey(const ValueKey('clearlane_board_ltr')));
+    final stripRect = tester.getRect(find.byKey(const ValueKey('live_moves_strip')));
+    expect(stripRect.top, greaterThanOrEqualTo(boardRect.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Build 8: Foreground golden watermarks appear on GENIUS & 5-Star Win Modals, Stage Selector tiles, and Scoreboard rows at 320x568 1.3x', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final theme = ThemeCatalog.all.first;
+    final address = StageBlueprint.forGlobalLevel(29, arrowCount: 28);
+    const par = ParEstimate(parEffort: 32, parParks: 4);
+    const settlement = WinSettlement(
+      baseCoinsEarned: 58,
+      starBonusEarned: 45,
+      geniusBonusEarned: 20,
+      stageChestCoinsEarned: 0,
+      stageChestBoostersEarned: 0,
+      previousBestStars: 0,
+      newStars: 5,
+      isNewGenius: true,
+      isFirstClear: true,
+    );
+
+    Widget wrapWin({
+      required int stars,
+      required int bufferParks,
+      required bool disableAnimations,
+    }) {
+      return MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.3),
+            disableAnimations: disableAnimations,
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: WinAchievementModal(
+            theme: theme,
+            address: address,
+            isDaily: false,
+            dailyLabel: null,
+            telemetry: RunTelemetry(
+              arrowCount: 28,
+              bufferParks: bufferParks,
+              blockedTaps: 0,
+              undosUsed: 0,
+              maxCombo: 9,
+              maxDrainChain: 2,
+              peakBufferCount: 2,
+              elapsedSeconds: 38,
+            ),
+            par: par,
+            stars: stars,
+            score: 3180,
+            skillHighlight: SkillHighlightType.spatialPlanning,
+            settlement: settlement,
+            personalTopRuns: const [],
+            benchmarks: StageBlueprint.targetBenchmarks(
+              arrowCount: 28,
+              parEffort: 32,
+            ),
+            stageRetriesRemaining: 5,
+            dailyShareText: null,
+            onDoubleBaseAd: () {},
+            onRetry: () {},
+            onNext: () {},
+          ),
+        ),
+      );
+    }
+
+    // 1. GENIUS clear (28+1 = 29 < 32) -> Royal Crown foreground watermark
+    await tester.pumpWidget(wrapWin(stars: 5, bufferParks: 1, disableAnimations: false));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('win_watermark_genius')), findsOneWidget);
+    expect(find.byKey(const ValueKey('win_watermark_5star')), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // 2. Non-Genius 5★ clear (28+4 = 32 == 32) -> Radiant 5-Point Star Crest (with reduced motion)
+    await tester.pumpWidget(wrapWin(stars: 5, bufferParks: 4, disableAnimations: true));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('win_watermark_5star')), findsOneWidget);
+    expect(find.byKey(const ValueKey('win_watermark_genius')), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // 3. 4★ clear -> Clean card with neither golden prestige watermark
+    await tester.pumpWidget(wrapWin(stars: 4, bufferParks: 6, disableAnimations: true));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('win_watermark_genius')), findsNothing);
+    expect(find.byKey(const ValueKey('win_watermark_5star')), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // 4. Older Stages (StageSelectorSheet) & ScoreboardSheet rows
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+    progress.currentGlobalLevel = 12;
+    progress.bestStars = {1: 5, 2: 5, 3: 3};
+    progress.geniusLevels = {1};
+    progress.personalScores = {
+      'lvl_1': const [
+        LocalRunRecord(
+          score: 3420,
+          playerEffort: 12,
+          parEffort: 14,
+          elapsedSeconds: 24,
+          stars: 5,
+          isGenius: true,
+          timestampMs: 1000,
+        ),
+      ],
+      'lvl_2': const [
+        LocalRunRecord(
+          score: 2980,
+          playerEffort: 14,
+          parEffort: 14,
+          elapsedSeconds: 31,
+          stars: 5,
+          isGenius: false,
+          timestampMs: 2000,
+        ),
+      ],
+      'lvl_3': const [
+        LocalRunRecord(
+          score: 2150,
+          playerEffort: 18,
+          parEffort: 14,
+          elapsedSeconds: 45,
+          stars: 3,
+          isGenius: false,
+          timestampMs: 3000,
+        ),
+      ],
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.3),
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: StageSelectorSheet(
+            progress: progress,
+            onSelectLevel: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Scroll deterministically until Stage 1 tiles enter the ListView viewport
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('stage_tile_wm_1')),
+      140.0,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('stage_tile_wm_1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('stage_tile_wm_2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('stage_tile_wm_3')), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.3),
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: ScoreboardSheet(progress: progress),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('score_row_wm_lvl_1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('score_row_wm_lvl_2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('score_row_wm_lvl_3')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

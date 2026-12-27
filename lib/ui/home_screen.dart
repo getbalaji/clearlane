@@ -10,6 +10,7 @@ import '../services/sound_service.dart';
 import 'compliance_and_account_sheets.dart';
 import 'free_coins_sheet.dart';
 import 'modals.dart';
+import 'prestige_watermarks.dart';
 import 'win_modal.dart';
 
 /// Holds an in-memory snapshot when a player returns to Home mid-level,
@@ -1109,6 +1110,14 @@ class StageSelectorSheet extends StatelessWidget {
                             final stars = progress.bestStars[globalLv] ?? 0;
                             final isGenius =
                                 progress.geniusLevels.contains(globalLv);
+                            final isFiveStar = !isGenius && stars >= 5;
+                            final tileWatermark = !unlocked
+                                ? PrestigeWatermarkKind.none
+                                : (isGenius
+                                    ? PrestigeWatermarkKind.geniusCrown
+                                    : (isFiveStar
+                                        ? PrestigeWatermarkKind.fiveStarCrest
+                                        : PrestigeWatermarkKind.none));
 
                             return InkWell(
                               onTap: unlocked
@@ -1121,43 +1130,76 @@ class StageSelectorSheet extends StatelessWidget {
                                   decoration: BoxDecoration(
                                     color: isCurrent
                                         ? t.accent.withAlpha(42)
-                                        : t.slotBg,
+                                        : (isGenius
+                                            ? const Color(0xFFFFD84D)
+                                                .withAlpha(t.isDark ? 28 : 42)
+                                            : (isFiveStar
+                                                ? const Color(0xFFFFCA3A)
+                                                    .withAlpha(t.isDark ? 16 : 26)
+                                                : t.slotBg)),
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
                                       color: isCurrent
                                           ? t.accent
-                                          : (stars == 5
-                                              ? const Color(0xFFFFCA3A)
-                                                  .withAlpha(140)
-                                              : Colors.transparent),
-                                      width: isCurrent ? 1.8 : 1.0,
+                                          : (isGenius
+                                              ? const Color(0xFFFFD84D)
+                                                  .withAlpha(210)
+                                              : (isFiveStar
+                                                  ? const Color(0xFFFFCA3A)
+                                                      .withAlpha(165)
+                                                  : Colors.transparent)),
+                                      width: isCurrent
+                                          ? 1.8
+                                          : (isGenius ? 1.5 : 1.1),
                                     ),
                                   ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        '${i + 1}${isGenius ? '👑' : ''}',
-                                        style: TextStyle(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w900,
-                                          color: t.textPrimary,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10.8),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              '${i + 1}${isGenius ? '👑' : ''}',
+                                              style: TextStyle(
+                                                fontSize: 14.5,
+                                                fontWeight: FontWeight.w900,
+                                                color: t.textPrimary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              unlocked
+                                                  ? (stars > 0 ? '$stars★' : '▶')
+                                                  : '🔒',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: stars > 0
+                                                    ? const Color(0xFFFFCA3A)
+                                                    : t.accent,
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        unlocked
-                                            ? (stars > 0 ? '$stars★' : '▶')
-                                            : '🔒',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: stars > 0
-                                              ? const Color(0xFFFFCA3A)
-                                              : t.accent,
-                                        ),
-                                      ),
-                                    ],
+                                        if (tileWatermark !=
+                                            PrestigeWatermarkKind.none)
+                                          Positioned.fill(
+                                            child: PrestigeWatermarkOverlay(
+                                              key: ValueKey(
+                                                'stage_tile_wm_$globalLv',
+                                              ),
+                                              kind: tileWatermark,
+                                              surface: PrestigeWatermarkSurface
+                                                  .stageTile,
+                                              isDark: t.isDark,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1305,56 +1347,116 @@ class ScoreboardSheet extends StatelessWidget {
                 )
               else
                 for (final item in entries.take(12))
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: t.boardBg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _friendlyKeyLabel(item.$1, l10n),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: t.textPrimary,
-                            ),
-                          ),
+                  Builder(
+                    builder: (_) {
+                      final lvlNum = item.$1.startsWith('lvl_')
+                          ? int.tryParse(item.$1.substring(4))
+                          : null;
+                      final rowGenius = item.$2.isGenius ||
+                          (lvlNum != null &&
+                              progress.geniusLevels.contains(lvlNum));
+                      final rowFiveStar = !rowGenius &&
+                          (item.$2.stars >= 5 ||
+                              (lvlNum != null &&
+                                  (progress.bestStars[lvlNum] ?? 0) >= 5));
+                      final rowWatermark = rowGenius
+                          ? PrestigeWatermarkKind.geniusCrown
+                          : (rowFiveStar
+                              ? PrestigeWatermarkKind.fiveStarCrest
+                              : PrestigeWatermarkKind.none);
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        decoration: BoxDecoration(
+                          color: rowGenius
+                              ? Color.alphaBlend(
+                                  const Color(0xFFFFD84D)
+                                      .withAlpha(t.isDark ? 20 : 28),
+                                  t.boardBg,
+                                )
+                              : (rowFiveStar
+                                  ? Color.alphaBlend(
+                                      const Color(0xFFFFCA3A)
+                                          .withAlpha(t.isDark ? 12 : 18),
+                                      t.boardBg,
+                                    )
+                                  : t.boardBg),
+                          borderRadius: BorderRadius.circular(12),
+                          border: rowWatermark != PrestigeWatermarkKind.none
+                              ? Border.all(
+                                  color: (rowGenius
+                                          ? const Color(0xFFFFD84D)
+                                          : const Color(0xFFFFCA3A))
+                                      .withAlpha(rowGenius ? 155 : 105),
+                                  width: rowGenius ? 1.2 : 1.0,
+                                )
+                              : null,
                         ),
-                        Text(
-                          '→${item.$2.playerEffort} · ${_formatClock(item.$2.elapsedSeconds)} · ${item.$2.stars}★${item.$2.isGenius ? '👑' : ''}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: t.textMuted,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        SizedBox(
-                          width: 48,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Text(
-                              '${item.$2.score}',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w900,
-                                color: t.secondaryAccent,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(11.2),
+                          child: Stack(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        _friendlyKeyLabel(item.$1, l10n),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: t.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '→${item.$2.playerEffort} · ${_formatClock(item.$2.elapsedSeconds)} · ${item.$2.stars}★${rowGenius ? '👑' : ''}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: t.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    SizedBox(
+                                      width: 48,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: AlignmentDirectional.centerEnd,
+                                        child: Text(
+                                          '${item.$2.score}',
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w900,
+                                            color: t.secondaryAccent,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
+                              if (rowWatermark != PrestigeWatermarkKind.none)
+                                Positioned.fill(
+                                  child: PrestigeWatermarkOverlay(
+                                    key: ValueKey('score_row_wm_${item.$1}'),
+                                    kind: rowWatermark,
+                                    surface:
+                                        PrestigeWatermarkSurface.scoreboardRow,
+                                    isDark: t.isDark,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
               const SizedBox(height: 16),
               Text(
@@ -1724,7 +1826,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               const SizedBox(height: 14),
               Center(
                 child: Text(
-                  'ClearLane: Arrow Jam Puzzle · v1.5.0',
+                  'ClearLane: Arrow Jam Puzzle · v1.5.1',
                   style: TextStyle(fontSize: 12, color: t.textMuted),
                 ),
               ),

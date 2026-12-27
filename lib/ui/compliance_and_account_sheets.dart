@@ -535,7 +535,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'ClearLane: Arrow Jam Puzzle',
-                  applicationVersion: '1.5.0',
+                  applicationVersion: '1.5.1',
                 ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(

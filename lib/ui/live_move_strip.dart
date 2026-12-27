@@ -7,7 +7,7 @@ import '../l10n/app_strings.dart';
 
 /// Pure logic helpers for the Live Move & Genius Tracker + Stage 3+ Blind Start.
 class LiveMoveTrackerLogic {
-  /// Stage 3+ Blind Start (Final Locked 2026-12-25):
+  /// Stage 3+ Blind Start (Final Locked 2026-12-26):
   /// - Stages 1-2 (L1-20), Daily Challenge, Training, and 8/10 levels per stage: Always Open.
   /// - Stage 3+ L5 (Speed Sprint) and L9 (Hard) while UNCLEARED (`bestStars == 0`): Blind Start.
   /// - Replaying any already-cleared level (`bestStars > 0`): Open from frame 1.
@@ -45,9 +45,9 @@ class LiveMoveTrackerLogic {
   }
 }
 
-/// Slim (~34dp) Jewel Sapphire 2.0 3-pill strip (`GOAL | YOU | ±Δ`) placed
-/// between the Top HUD row and Exit Gates, with optional Stage 3+ Blind Start
-/// cover & opt-in VIP Pre-Scan.
+/// Sleek unified (~30dp) Jewel Sapphire glass capsule (`GOAL 33 │ YOU 3 │ 👑 -3`)
+/// positioned below the interactive arrow board (above the Buffer Dock) with
+/// 8dp thumb clearance and zero-jump Stage 3+ Blind Start + VIP Pre-Scan morph.
 class LiveMoveTrackerStrip extends StatelessWidget {
   final ClearLaneTheme theme;
   final int goal;
@@ -76,7 +76,8 @@ class LiveMoveTrackerStrip extends StatelessWidget {
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 2, 14, 4),
+      // 8dp top thumb clearance below the arrow grid + matching 14dp dock inset
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
       child: AnimatedSwitcher(
         duration: disableAnimations
             ? Duration.zero
@@ -88,14 +89,14 @@ class LiveMoveTrackerStrip extends StatelessWidget {
           return FadeTransition(
             opacity: anim,
             child: ScaleTransition(
-              scale: Tween<double>(begin: 0.96, end: 1.0).animate(anim),
+              scale: Tween<double>(begin: 0.97, end: 1.0).animate(anim),
               child: child,
             ),
           );
         },
         child: isSealed
             ? _buildBlindCover(context)
-            : _buildOpenStrip(context),
+            : _buildUnifiedCapsule(context),
       ),
     );
   }
@@ -113,7 +114,7 @@ class LiveMoveTrackerStrip extends StatelessWidget {
         onTap: onSealedTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          height: 34,
+          height: 30,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -132,13 +133,13 @@ class LiveMoveTrackerStrip extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: accent.withAlpha(isVip ? 190 : 120),
-              width: 1.3,
+              color: accent.withAlpha(isVip ? 190 : 115),
+              width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: accent.withAlpha(isVip ? 55 : 28),
-                blurRadius: 8,
+                color: accent.withAlpha(isVip ? 48 : 22),
+                blurRadius: 7,
                 offset: const Offset(0, 2),
               ),
             ],
@@ -148,7 +149,7 @@ class LiveMoveTrackerStrip extends StatelessWidget {
             children: [
               Icon(
                 isVip ? Icons.visibility_rounded : Icons.lock_outline_rounded,
-                size: 15,
+                size: 14,
                 color: accent,
               ),
               const SizedBox(width: 6),
@@ -159,7 +160,7 @@ class LiveMoveTrackerStrip extends StatelessWidget {
                     '${l10n.t('blindStartTitle')} · ${isVip ? l10n.t('blindStartVipTap') : l10n.t('blindStartTapToReveal')}',
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 0.2,
                       color: isVip ? const Color(0xFFFFE066) : t.textPrimary,
@@ -170,7 +171,7 @@ class LiveMoveTrackerStrip extends StatelessWidget {
               const SizedBox(width: 5),
               Icon(
                 isVip ? Icons.touch_app_rounded : Icons.info_outline_rounded,
-                size: 14,
+                size: 13.5,
                 color: t.textMuted,
               ),
             ],
@@ -180,27 +181,23 @@ class LiveMoveTrackerStrip extends StatelessWidget {
     );
   }
 
-  Widget _buildOpenStrip(BuildContext context) {
+  Widget _buildUnifiedCapsule(BuildContext context) {
     final l10n = AppStrings.of(context);
     final t = theme;
 
-    final (String deltaText, Color deltaColor, Color deltaBg) = liveDelta < 0
-        ? (
-            '👑 $liveDelta',
-            const Color(0xFFFFD84D),
-            const Color(0xFFFFD84D).withAlpha(t.isDark ? 36 : 42),
-          )
+    final (String deltaText, Color deltaColor) = liveDelta < 0
+        ? ('👑 $liveDelta', const Color(0xFFFFD84D))
         : (liveDelta == 0
-            ? (
-                '★ 0',
-                const Color(0xFF38E8D8),
-                const Color(0xFF38E8D8).withAlpha(t.isDark ? 32 : 38),
-              )
-            : (
-                '▲ +$liveDelta',
-                const Color(0xFFFFB347),
-                const Color(0xFFFFB347).withAlpha(t.isDark ? 34 : 40),
-              ));
+            ? ('★ 0', const Color(0xFF38E8D8))
+            : ('▲ +$liveDelta', const Color(0xFFFFB347)));
+
+    final capsuleBorder = liveDelta < 0
+        ? const Color(0xFFFFD84D).withAlpha(130)
+        : (liveDelta == 0
+            ? t.accent.withAlpha(80)
+            : const Color(0xFFFFB347).withAlpha(110));
+
+    final dividerColor = t.textMuted.withAlpha(t.isDark ? 55 : 70);
 
     return Semantics(
       button: true,
@@ -209,35 +206,33 @@ class LiveMoveTrackerStrip extends StatelessWidget {
         key: const ValueKey('live_moves_strip'),
         onTap: onOpenTap,
         borderRadius: BorderRadius.circular(14),
-        child: SizedBox(
-          height: 34,
+        child: Container(
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: t.boardBg.withAlpha(t.isDark ? 215 : 235),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: capsuleBorder, width: 1.15),
+          ),
           child: Row(
             children: [
-              _TrackerPill(
+              _CapsuleSegment(
                 label: l10n.t('par'),
                 value: '$goal',
                 valueColor: t.textPrimary,
-                bgColor: t.boardBg.withAlpha(220),
-                borderColor: t.textMuted.withAlpha(65),
                 mutedColor: t.textMuted,
               ),
-              const SizedBox(width: 6),
-              _TrackerPill(
+              Container(width: 1, height: 14, color: dividerColor),
+              _CapsuleSegment(
                 label: l10n.t('you'),
                 value: '$liveYou',
                 valueColor: t.accent,
-                bgColor: t.boardBg.withAlpha(220),
-                borderColor: t.accent.withAlpha(95),
                 mutedColor: t.textMuted,
               ),
-              const SizedBox(width: 6),
-              _TrackerPill(
-                label: l10n.t('livePace'),
+              Container(width: 1, height: 14, color: dividerColor),
+              _CapsuleDeltaSegment(
                 value: deltaText,
                 valueColor: deltaColor,
-                bgColor: deltaBg,
-                borderColor: deltaColor.withAlpha(155),
-                mutedColor: deltaColor.withAlpha(210),
               ),
             ],
           ),
@@ -247,34 +242,24 @@ class LiveMoveTrackerStrip extends StatelessWidget {
   }
 }
 
-class _TrackerPill extends StatelessWidget {
+class _CapsuleSegment extends StatelessWidget {
   final String label;
   final String value;
   final Color valueColor;
-  final Color bgColor;
-  final Color borderColor;
   final Color mutedColor;
 
-  const _TrackerPill({
+  const _CapsuleSegment({
     required this.label,
     required this.value,
     required this.valueColor,
-    required this.bgColor,
-    required this.borderColor,
     required this.mutedColor,
   });
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: Container(
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 7),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: borderColor, width: 1.15),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
@@ -295,7 +280,7 @@ class _TrackerPill extends StatelessWidget {
                 value,
                 maxLines: 1,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w900,
                   color: valueColor,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -309,7 +294,39 @@ class _TrackerPill extends StatelessWidget {
   }
 }
 
-/// Clean info dialog shown when a non-VIP player taps a sealed Blind Start strip.
+class _CapsuleDeltaSegment extends StatelessWidget {
+  final String value;
+  final Color valueColor;
+
+  const _CapsuleDeltaSegment({
+    required this.value,
+    required this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              color: valueColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Clean info dialog shown when a non-VIP player taps a sealed Blind Start capsule.
 class BlindStartInfoDialog extends StatelessWidget {
   final ClearLaneTheme theme;
 
