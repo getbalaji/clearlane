@@ -667,22 +667,30 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                       ),
                       child: Column(
                         children: [
-                          Text(
-                            '${tier.requiredStars} ★',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 14,
-                              color: ready
-                                  ? const Color(0xFFFFCA3A)
-                                  : t.textPrimary,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${tier.requiredStars} ★',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 14,
+                                color: ready
+                                    ? const Color(0xFFFFCA3A)
+                                    : t.textPrimary,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            '+${tier.bonusCoins} 🪙',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: t.textMuted,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '+${tier.bonusCoins} 🪙',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: t.textMuted,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -834,6 +842,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 value: widget.progress.languageCode,
                 dropdownColor: t.cardBg,
                 decoration: InputDecoration(

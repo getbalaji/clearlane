@@ -1700,6 +1700,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 value: widget.progress.languageCode,
                 dropdownColor: t.cardBg,
                 decoration: InputDecoration(
@@ -1745,14 +1746,22 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                   if (widget.onOpenAccountPrivacy != null)
                     ActionChip(
                       avatar: Icon(Icons.verified_user_rounded, size: 17, color: t.accent),
-                      label: Text(l10n.t('accountPrivacy')),
+                      label: Text(
+                        l10n.t('accountPrivacy'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       backgroundColor: t.boardBg,
                       labelStyle: TextStyle(color: t.textPrimary, fontSize: 13),
                       onPressed: widget.onOpenAccountPrivacy,
                     ),
                   ActionChip(
                     avatar: Icon(Icons.help_outline_rounded, size: 17, color: t.accent),
-                    label: Text(l10n.t('howMovesWork')),
+                    label: Text(
+                      l10n.t('howMovesWork'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     backgroundColor: t.boardBg,
                     labelStyle: TextStyle(color: t.textPrimary, fontSize: 13),
                     onPressed: () {
@@ -1764,14 +1773,22 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                   ),
                   ActionChip(
                     avatar: const Icon(Icons.school_rounded, size: 17, color: Color(0xFFFFCA3A)),
-                    label: Text(l10n.t('practiceStage', {'stage': widget.activeStage})),
+                    label: Text(
+                      l10n.t('practiceStage', {'stage': widget.activeStage}),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     backgroundColor: t.boardBg,
                     labelStyle: TextStyle(color: t.textPrimary, fontSize: 13),
                     onPressed: widget.onStartPractice,
                   ),
                   ActionChip(
                     avatar: Icon(Icons.share_rounded, size: 17, color: t.secondaryAccent),
-                    label: Text(l10n.t('sharePosterBtn')),
+                    label: Text(
+                      l10n.t('sharePosterBtn'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     backgroundColor: t.boardBg,
                     labelStyle: TextStyle(color: t.textPrimary, fontSize: 13),
                     onPressed: () async {
