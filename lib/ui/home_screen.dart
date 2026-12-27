@@ -1571,11 +1571,10 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
     final l10n = AppStrings.of(context);
     final t = ThemeCatalog.byId(widget.progress.selectedThemeId);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: t.cardBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-      ),
+    return Material(
+      color: t.cardBg,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+      clipBehavior: Clip.antiAlias,
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -1605,15 +1604,15 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                   ),
                 ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: t.boardBg,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  children: [
-                    SwitchListTile(
+              Material(
+                color: t.boardBg,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Column(
+                    children: [
+                      SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
                         l10n.t('soundEffects'),
@@ -1686,7 +1685,8 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                         widget.onStateChanged();
                       },
                     ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 12),

@@ -157,11 +157,10 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
     final l10n = AppStrings.of(context);
     final activeTheme = ThemeCatalog.byId(widget.progress.selectedThemeId);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: activeTheme.cardBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-      ),
+    return Material(
+      color: activeTheme.cardBg,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+      clipBehavior: Clip.antiAlias,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -185,6 +184,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -591,11 +591,10 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
     final totalStars = widget.progress.lifetimeStars;
     final style = widget.progress.aggregatedPlayStyle;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: t.cardBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-      ),
+    return Material(
+      color: t.cardBg,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+      clipBehavior: Clip.antiAlias,
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
