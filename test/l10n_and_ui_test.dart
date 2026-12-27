@@ -1386,4 +1386,205 @@ void main() {
     expect(find.byKey(const ValueKey('score_row_wm_lvl_3')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  test('Zero stale Milestone 4 roadmap notes across all 24 locales', () {
+    for (final code in AppStrings.supportedCodes) {
+      final map = AppStrings.allTranslations[code]!;
+      expect(
+        map['roadmapNote']!.contains('Milestone 4'),
+        isFalse,
+        reason: 'Stale Milestone 4 note in locale $code',
+      );
+    }
+  });
+
+  testWidgets('Full Localization Completeness: Settings, Theme Shop, Profile & Vaults render zero English leaks in Tamil & Chinese and zero overflow across all 24 locales at 320x568 1.3x', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // 1. Verify Tamil & Simplified Chinese have ZERO leaked hardcoded English phrases!
+    for (final code in ['ta', 'zh_Hans']) {
+      final loc = AppStrings.localeFromCode(code)!;
+
+      // SettingsRoadmapSheet
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: loc,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: SettingsRoadmapSheet(
+              progress: progress,
+              activeStage: 4,
+              onLanguageChanged: (_) {},
+              onStartPractice: () {},
+              onStateChanged: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final leak in [
+        'Pure Arrows',
+        'Stone Blockers',
+        'Mystery ? Arrows',
+        'Ice / Frozen Arrows',
+        'Key & Lock',
+        '2-Tile Long',
+        'Countdown Bomb',
+        'Dual Exit Gates',
+        'Infinite Curated',
+      ]) {
+        expect(
+          find.textContaining(leak),
+          findsNothing,
+          reason: 'Found untranslated "$leak" in SettingsRoadmapSheet ($code)',
+        );
+      }
+      expect(tester.takeException(), isNull);
+
+      // ThemeShopSheet
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: loc,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: ThemeShopSheet(
+              progress: progress,
+              onChanged: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final leak in [
+        'Jewel Sapphire',
+        'Daylight Linen',
+        'Starter Pack',
+        'Remove Forced Ads',
+        'Zero interstitials',
+        'Theme Designer Pack',
+        'Coin Chest',
+      ]) {
+        expect(
+          find.textContaining(leak),
+          findsNothing,
+          reason: 'Found untranslated "$leak" in ThemeShopSheet ($code)',
+        );
+      }
+      expect(tester.takeException(), isNull);
+
+      // ProfileVaultsSheet
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: loc,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: ProfileVaultsSheet(
+              progress: progress,
+              activeStage: 4,
+              onLanguageChanged: (_) {},
+              onChanged: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final leak in [
+        'Daily Free Hint',
+        'Speed Sprint Cushion',
+        'Free Hint per Stage',
+        'Free Retry (Stage',
+        'Aurora Prism Discount',
+      ]) {
+        expect(
+          find.textContaining(leak),
+          findsNothing,
+          reason: 'Found untranslated "$leak" in ProfileVaultsSheet ($code)',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+
+    // 2. Full 24-locale overflow sweep at 320x568 and 1.3x for Settings, Theme Shop & Profile Vaults
+    for (final locale in AppStrings.supportedLocales) {
+      for (final entry in [
+        (
+          'SettingsRoadmapSheet',
+          SettingsRoadmapSheet(
+            progress: progress,
+            activeStage: 4,
+            onLanguageChanged: (_) {},
+            onStartPractice: () {},
+            onStateChanged: () {},
+          ),
+        ),
+        (
+          'ThemeShopSheet',
+          ThemeShopSheet(
+            progress: progress,
+            onChanged: () {},
+          ),
+        ),
+        (
+          'ProfileVaultsSheet',
+          ProfileVaultsSheet(
+            progress: progress,
+            activeStage: 4,
+            onLanguageChanged: (_) {},
+            onChanged: () {},
+          ),
+        ),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: locale,
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: const [
+              AppStrings.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(1.3),
+              ),
+              child: child!,
+            ),
+            home: Scaffold(body: entry.$2),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Overflow in ${entry.$1} for locale $locale',
+        );
+      }
+    }
+  });
 }

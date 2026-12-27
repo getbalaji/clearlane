@@ -586,16 +586,20 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                           context: context,
                           theme: t,
                           headline: widget.isDaily
-                              ? 'DAILY ${widget.dailyLabel ?? ''} CLEARED!'
-                              : 'STAGE ${widget.address.stage} • ${widget.address.levelInStage}/10',
+                              ? '${l10n.t('dailyTitle', {'date': widget.dailyLabel ?? ''})} · ${l10n.t('dailyCleared')}'
+                              : l10n.t('stageHud', {
+                                  'stage': widget.address.stage,
+                                  'level': widget.address.levelInStage,
+                                }),
                           statLine:
-                              'YOU ${widget.telemetry.playerEffort} / GOAL ${widget.par.parEffort}  •  $timeStr',
+                              '${l10n.t('you')} ${widget.telemetry.playerEffort} / ${l10n.t('par')} ${widget.par.parEffort}  •  $timeStr',
                           subtitle:
-                              'Score ${widget.score}  •  ${l10n.skillLabel(widget.skillHighlight)}',
-                          badgeLine: 'BEAT MY SCORE ON GOOGLE PLAY',
+                              '${l10n.t('score')} ${widget.score}  •  ${l10n.skillLabel(widget.skillHighlight)}',
+                          badgeLine: l10n.t('posterBeatScore'),
                           caption: caption,
                           stars: widget.stars,
                           isGenius: isGenius,
+                          shareTitle: l10n.t('shareApp'),
                           fileName: 'clearlane_victory.png',
                         );
                       },

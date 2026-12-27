@@ -407,6 +407,7 @@ class ShareCardService {
     required String caption,
     int? stars,
     bool isGenius = false,
+    String? shareTitle,
     String fileName = 'clearlane_challenge.png',
   }) async {
     final pngBytes = await renderSharePosterPng(
@@ -434,7 +435,7 @@ class ShareCardService {
         fileNameOverrides: [fileName],
         text: caption,
         subject: 'ClearLane: Arrow Jam Puzzle',
-        title: 'Share ClearLane',
+        title: shareTitle ?? 'Share ClearLane',
         sharePositionOrigin: origin,
       ),
     );

@@ -1025,7 +1025,15 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     }
 
     if (_combo >= 2) {
-      _game.triggerComboPopup(_combo, arrow);
+      final l10n = AppStrings.of(context);
+      final comboText = switch (_combo) {
+        2 => l10n.t('comboNice'),
+        3 => l10n.t('comboFlow'),
+        4 => l10n.t('comboSuper'),
+        5 => l10n.t('comboBlaze'),
+        _ => l10n.t('comboFire', {'combo': _combo}),
+      };
+      _game.triggerComboPopup(_combo, arrow, customLabel: comboText);
     }
 
     if (_isTrainingMode && _activeTraining != null) {
@@ -1046,7 +1054,9 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _game.setInputLocked(true);
       _clockTimer?.cancel();
       SoundService.instance.playWinFanfare();
-      _game.triggerWinCelebration();
+      _game.triggerWinCelebration(
+        clearText: AppStrings.of(context).t('boardClearPopup'),
+      );
       Future.delayed(const Duration(milliseconds: 480), () {
         if (!mounted) return;
         if (_isTrainingMode) {
@@ -1458,12 +1468,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       now: DateTime.now(),
     );
 
+    final l10n = AppStrings.of(context);
     final starGlyphs = List.generate(5, (i) => i < stars ? '★' : '☆').join();
     final shareText = _isDailyMode
-        ? 'ClearLane Daily ${_level.dailyLabel}\n'
+        ? 'ClearLane ${l10n.t('dailyTitle', {'date': _level.dailyLabel ?? ''})}\n'
             '${_gates.map((g) => g.arrowColor.emoji).join()}\n'
-            '$starGlyphs${isGenius ? ' 👑G' : ''} · YOU ${telemetry.playerEffort} / GOAL ${_par.parEffort} · ${_formatClock(telemetry.elapsedSeconds)}\n'
-            'Play ClearLane: https://play.google.com/store/apps/details?id=com.balaji.clearlane'
+            '$starGlyphs${isGenius ? ' 👑' : ''} · ${l10n.t('you')} ${telemetry.playerEffort} / ${l10n.t('par')} ${_par.parEffort} · ${_formatClock(telemetry.elapsedSeconds)}\n'
+            '${l10n.t('dailySharePlay', {'url': 'https://play.google.com/store/apps/details?id=com.balaji.clearlane'})}'
         : null;
 
     final benchmarks = StageBlueprint.targetBenchmarks(

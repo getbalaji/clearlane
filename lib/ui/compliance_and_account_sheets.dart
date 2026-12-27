@@ -345,7 +345,10 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                             children: [
                               Text(
                                 acc.isSignedIn
-                                    ? acc.displayName
+                                    ? (acc.provider == AuthProviderType.playGames &&
+                                            acc.displayName == 'Play Games Player'
+                                        ? l10n.t('playGamesPlayer')
+                                        : acc.displayName)
                                     : l10n.t('signInGuest'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -535,7 +538,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'ClearLane: Arrow Jam Puzzle',
-                  applicationVersion: '1.5.1',
+                  applicationVersion: '1.5.2',
                 ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(

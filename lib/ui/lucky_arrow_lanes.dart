@@ -245,7 +245,9 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            isCoin ? '${s.label} (2×: +${s.coins * 2})' : s.label,
+                            isCoin
+                                ? '${s.label} (2×: +${s.coins * 2})'
+                                : l10n.spinRewardLabel(s),
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
@@ -288,9 +290,13 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
     );
   }
 
-  Widget _buildRewardBadge(SpinReward r, {required bool dimmed}) {
+  Widget _buildRewardBadge(
+    SpinReward r,
+    AppStrings l10n, {
+    required bool dimmed,
+  }) {
     final isCoin = r.coins > 0;
-    final label = isCoin ? '+${r.coins}' : r.label;
+    final label = l10n.spinRewardLabel(r);
     return Opacity(
       opacity: dimmed ? 0.56 : 1.0,
       child: FittedBox(
@@ -348,8 +354,8 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
                     ? l10n.t('spinAd')
                     : (_wonReward != null
                         ? (_wonViaAd
-                            ? '🎉 ${l10n.t('spinAd')}: ${_wonReward!.coins > 0 ? '+${_wonReward!.coins}' : _wonReward!.label}'
-                            : '🎉 ${_wonReward!.coins > 0 ? '+${_wonReward!.coins}' : _wonReward!.label}')
+                            ? '🎉 ${l10n.t('spinAd')}: ${l10n.spinRewardLabel(_wonReward!)}'
+                            : '🎉 ${l10n.spinRewardLabel(_wonReward!)}')
                         : l10n.t('spinDone'))),
             textAlign: TextAlign.center,
             maxLines: 1,
@@ -411,7 +417,7 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
                         padding: const EdgeInsets.symmetric(horizontal: 3),
                         child: Semantics(
                           button: isInteractive,
-                          label: 'Mystery Gate ${lane + 1} of 4',
+                          label: l10n.t('mysteryGateA11y', {'num': lane + 1}),
                           child: GestureDetector(
                             key: ValueKey('lucky_gate_$lane'),
                             behavior: HitTestBehavior.opaque,
@@ -503,6 +509,7 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
                                       child: showFace
                                           ? _buildRewardBadge(
                                               _laneOutcomes[lane],
+                                              l10n,
                                               dimmed: revealOther,
                                             )
                                           : Text(

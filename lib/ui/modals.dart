@@ -144,12 +144,12 @@ class ThemeShopSheet extends StatefulWidget {
 
 class _ThemeShopSheetState extends State<ThemeShopSheet> {
   static const _iapPreview = [
-    ('Starter Pack', '\$1.99', '1,000 🪙 + 3 Hints + 2 Undos'),
-    ('Remove Forced Ads', '\$2.99', 'Zero interstitials forever'),
-    ('ClearLane VIP Pass', '\$1.49/mo', 'No ads + Daily perks + Obsidian Gold'),
-    ('Retry & Booster Pouch', '\$0.99', '600 🪙 + 5 Retries + 2 Hints'),
-    ('Theme Designer Pack', '\$2.49', '3 Themes + 800 🪙'),
-    ('Coin Chest', '\$2.99', '1,800 🪙'),
+    ('packStarterName', '\$1.99', 'packStarterDesc', false),
+    ('packNoAdsName', '\$2.99', 'packNoAdsDesc', false),
+    ('packVipName', 'packVipPrice', 'packVipDesc', true),
+    ('packPouchName', '\$0.99', 'packPouchDesc', false),
+    ('packThemesName', '\$2.49', 'packThemesDesc', false),
+    ('packChestName', '\$2.99', 'packChestDesc', false),
   ];
 
   @override
@@ -300,7 +300,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                       const SizedBox(width: 6),
                                       Expanded(
                                         child: Text(
-                                          item.name,
+                                          l10n.themeNameById(item.id, item.name),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -476,7 +476,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      pack.$1,
+                                      l10n.t(pack.$1),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -486,8 +486,8 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                       ),
                                     ),
                                     Text(
-                                      pack.$3,
-                                      maxLines: 1,
+                                      l10n.t(pack.$3),
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 12,
@@ -511,7 +511,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
-                                      pack.$2,
+                                      pack.$4 ? l10n.t(pack.$2) : pack.$2,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w900,
                                         fontSize: 13,
@@ -565,11 +565,11 @@ class ProfileVaultsSheet extends StatefulWidget {
 
 class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
   static const _prestigeMilestones = [
-    (50, '+1 Daily Free Hint'),
-    (150, '+10s Speed Sprint Cushion'),
-    (300, '+1 Free Hint per Stage'),
-    (500, '+1 Free Retry (Stage 5+: 3→4)'),
-    (1000, 'Aurora Prism Discount + Crest'),
+    (50, 'perk50'),
+    (150, 'perk150'),
+    (300, 'perk300'),
+    (500, 'perk500'),
+    (1000, 'perk1000'),
   ];
 
   @override
@@ -763,7 +763,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          m.$2,
+                          l10n.t(m.$2),
                           style: TextStyle(
                             fontSize: 13,
                             color: t.textPrimary,

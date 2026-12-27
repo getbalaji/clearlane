@@ -149,11 +149,13 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
       await ShareCardService.sharePosterCard(
         context: context,
         theme: t,
-        headline: 'CAN YOU BEAT ME?',
-        statLine: 'Stage $frontierStage  •  $stars ★  •  $genius 👑',
-        subtitle: '5-Star Spatial Arrow Escape Puzzle',
-        badgeLine: 'PLAY FREE ON GOOGLE PLAY',
+        headline: l10n.t('posterBeatMe'),
+        statLine:
+            '${l10n.t('stageLabel', {'stage': frontierStage})}  •  $stars ★  •  $genius 👑',
+        subtitle: l10n.t('posterSub'),
+        badgeLine: l10n.t('posterPlayFree'),
         caption: caption,
+        shareTitle: l10n.t('shareApp'),
         fileName: 'clearlane_invite.png',
       );
       final bonus = widget.progress.recordSocialShareAndMaybeGrantWeeklyBonus();
@@ -167,10 +169,13 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
     }
   }
 
-  String _formatCooldown(Duration d) {
+  String _formatCooldown(Duration d, AppStrings l10n) {
     final h = d.inHours;
     final m = d.inMinutes % 60;
-    return '${h}h ${m.toString().padLeft(2, '0')}m';
+    return l10n.t('cooldownHm', {
+      'h': h,
+      'm': m.toString().padLeft(2, '0'),
+    });
   }
 
   @override
@@ -343,7 +348,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                 _launchCoinFlight(fromGlobal: globalPos);
                                 _toast('+${reward.coins} ${l10n.t('freeCoins')}!');
                               } else {
-                                _toast('🎉 ${reward.label}!');
+                                _toast('🎉 ${l10n.spinRewardLabel(reward)}!');
                               }
                             },
                           ),
@@ -472,7 +477,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                '1→ +300 · 3→ Cyber Neon · 5→ 7d VIP · 10→ +1500',
+                                l10n.t('referralMilestones', {'theme': l10n.themeNameById('cyber_neon', 'Cyber Neon')}),
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -1252,7 +1257,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                       p.giftClaimsToday >= ProgressService.giftBoxDailyCap
                           ? l10n.t('giftDoneToday')
                           : l10n.t('giftWait', {
-                              'time': _formatCooldown(rem),
+                              'time': _formatCooldown(rem, l10n),
                             }),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

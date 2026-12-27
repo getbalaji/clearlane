@@ -851,7 +851,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                     _HubTile(
                       icon: Icons.palette_rounded,
                       label: l10n.t('themes'),
-                      subtitle: t.name,
+                      subtitle: l10n.themeNameById(t.id, t.name),
                       accent: const Color(0xFFA78BFA),
                       gradStart: t.isDark
                           ? const Color(0xFF361F5E)
@@ -1554,16 +1554,16 @@ class SettingsRoadmapSheet extends StatefulWidget {
 
 class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
   static const _roadmapItems = [
-    ('Stage 1 (L1–10)', 'Pure Arrows & Flow Basics', true),
-    ('Stage 2 (L11–20)', 'Stone Blockers + Speed Sprint (L15)', true),
-    ('Stage 3 (L21–30)', 'Mystery ? Arrows + Blind Start (L25/L29)', true),
-    ('Stage 4 (L31–40)', 'Ice / Frozen Arrows (2-Tap Crack)', true),
-    ('Stage 5 (L41–50)', 'Key & Lock Arrows + 3-Retry Pool', false),
-    ('Stage 6 (L51–60)', '2-Tile Long Arrows', false),
-    ('Stage 7 (L61–70)', 'Portals', false),
-    ('Stage 8 (L71–80)', 'Countdown Bomb Arrows', false),
-    ('Stage 9 (L81–90)', 'Dual Exit Gates', false),
-    ('Stage 10+ (L91+)', 'Infinite Curated Combos', false),
+    (1, 1, 10, 'rmDesc1', true, false),
+    (2, 11, 20, 'rmDesc2', true, false),
+    (3, 21, 30, 'rmDesc3', true, false),
+    (4, 31, 40, 'rmDesc4', true, false),
+    (5, 41, 50, 'rmDesc5', false, false),
+    (6, 51, 60, 'rmDesc6', false, false),
+    (7, 61, 70, 'rmDesc7', false, false),
+    (8, 71, 80, 'rmDesc8', false, false),
+    (9, 81, 90, 'rmDesc9', false, false),
+    (10, 91, 0, 'rmDesc10', false, true),
   ];
 
   @override
@@ -1783,12 +1783,13 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                       await ShareCardService.sharePosterCard(
                         context: context,
                         theme: t,
-                        headline: 'CAN YOU BEAT ME?',
+                        headline: l10n.t('posterBeatMe'),
                         statLine:
-                            'Stage ${widget.progress.currentStage}  •  ${widget.progress.lifetimeStars} ★  •  ${widget.progress.geniusCount} 👑',
-                        subtitle: '5-Star Spatial Arrow Escape Puzzle',
-                        badgeLine: 'PLAY FREE ON GOOGLE PLAY',
+                            '${l10n.t('stageLabel', {'stage': widget.progress.currentStage})}  •  ${widget.progress.lifetimeStars} ★  •  ${widget.progress.geniusCount} 👑',
+                        subtitle: l10n.t('posterSub'),
+                        badgeLine: l10n.t('posterPlayFree'),
                         caption: caption,
+                        shareTitle: l10n.t('shareApp'),
                         fileName: 'clearlane_invite.png',
                       );
                       final bonus = widget.progress
@@ -1817,33 +1818,51 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               const SizedBox(height: 8),
               for (final r in _roadmapItems)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  padding: const EdgeInsets.symmetric(vertical: 3.5),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        r.$3 ? Icons.check_circle_rounded : Icons.auto_awesome_rounded,
-                        size: 15,
-                        color: r.$3 ? const Color(0xFF2EC4B6) : t.secondaryAccent,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        r.$1,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: t.accent,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          r.$5 ? Icons.check_circle_rounded : Icons.auto_awesome_rounded,
+                          size: 15,
+                          color: r.$5 ? const Color(0xFF2EC4B6) : t.secondaryAccent,
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          r.$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: t.textPrimary,
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: r.$6
+                                    ? l10n.t('roadmapStagePlus', {
+                                        'stage': r.$1,
+                                        'from': r.$2,
+                                      })
+                                    : l10n.t('roadmapStageRange', {
+                                        'stage': r.$1,
+                                        'from': r.$2,
+                                        'to': r.$3,
+                                      }),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: t.accent,
+                                ),
+                              ),
+                              TextSpan(
+                                text: '  ${l10n.t(r.$4)}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: t.textPrimary,
+                                ),
+                              ),
+                            ],
                           ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -1852,7 +1871,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               const SizedBox(height: 14),
               Center(
                 child: Text(
-                  'ClearLane: Arrow Jam Puzzle · v1.5.1',
+                  'ClearLane: Arrow Jam Puzzle · v1.5.2',
                   style: TextStyle(fontSize: 12, color: t.textMuted),
                 ),
               ),

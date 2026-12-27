@@ -174,16 +174,17 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     }
   }
 
-  void triggerComboPopup(int combo, ArrowTile arrow) {
+  void triggerComboPopup(int combo, ArrowTile arrow, {String? customLabel}) {
     if (combo < 2 || !hasLayout) return;
     final pos = _cellCenter(arrow.row, arrow.col);
-    final label = switch (combo) {
-      2 => 'x2 NICE!',
-      3 => 'x3 FLOW!',
-      4 => 'x4 SUPER!',
-      5 => 'x5 BLAZE!',
-      _ => 'x$combo ON FIRE!',
-    };
+    final label = customLabel ??
+        switch (combo) {
+          2 => 'x2 NICE!',
+          3 => 'x3 FLOW!',
+          4 => 'x4 SUPER!',
+          5 => 'x5 BLAZE!',
+          _ => 'x$combo ON FIRE!',
+        };
     final color = combo >= 4
         ? const Color(0xFFFFCF40)
         : (combo == 3 ? const Color(0xFF38E8D8) : Colors.white);
@@ -195,7 +196,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     ));
   }
 
-  void triggerWinCelebration() {
+  void triggerWinCelebration({String? clearText}) {
     if (!hasLayout) return;
     _victoryWaveTime = 0.0;
     final center = Offset(size.x / 2, size.y / 2);
@@ -227,7 +228,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       life: 0.55,
     ));
     _popups.add(_FloatingPopup(
-      text: 'CLEAR!',
+      text: clearText ?? 'CLEAR!',
       pos: center,
       color: const Color(0xFFFFCF40),
       baseFontSize: 30,
