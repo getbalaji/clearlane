@@ -219,7 +219,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                           crossAxisCount: 2,
                           mainAxisSpacing: 10,
                           crossAxisSpacing: 10,
-                          childAspectRatio: 1.48,
+                          childAspectRatio: 1.36,
                         ),
                         itemBuilder: (context, index) {
                           final item = ThemeCatalog.all[index];
@@ -498,37 +498,48 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: activeTheme.accent.withAlpha(35),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      pack.$4 ? l10n.t(pack.$2) : pack.$2,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 13,
-                                        color: activeTheme.accent,
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 112),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: activeTheme.accent.withAlpha(35),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          pack.$4 ? l10n.t(pack.$2) : pack.$2,
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 13,
+                                            color: activeTheme.accent,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    l10n.t('comingSoonTag'),
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: activeTheme.textMuted,
+                                    const SizedBox(height: 2),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        l10n.t('comingSoonTag'),
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: activeTheme.textMuted,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -862,6 +873,8 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                     value: 'system',
                     child: Text(
                       l10n.t('systemDefault'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: t.textPrimary, fontSize: 14),
                     ),
                   ),
@@ -870,6 +883,8 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                       value: code,
                       child: Text(
                         AppStrings.displayNameForCode(code),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: t.textPrimary, fontSize: 14),
                       ),
                     ),
@@ -958,14 +973,19 @@ class _StyleBar extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 30,
-            child: Text(
-              '$value',
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: theme.textPrimary,
+            width: 32,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                '$value',
+                maxLines: 1,
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: theme.textPrimary,
+                ),
               ),
             ),
           ),

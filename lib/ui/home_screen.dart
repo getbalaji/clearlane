@@ -1720,6 +1720,8 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     value: 'system',
                     child: Text(
                       l10n.t('systemDefault'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: t.textPrimary, fontSize: 14),
                     ),
                   ),
@@ -1728,6 +1730,8 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                       value: code,
                       child: Text(
                         AppStrings.displayNameForCode(code),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: t.textPrimary, fontSize: 14),
                       ),
                     ),
