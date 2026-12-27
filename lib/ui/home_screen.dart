@@ -1051,6 +1051,7 @@ class StageSelectorSheet extends StatelessWidget {
             ),
             Expanded(
               child: ListView.builder(
+                key: const ValueKey('stage_selector_list'),
                 padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
                 itemCount: maxStage,
                 itemBuilder: (context, idx) {
@@ -1101,7 +1102,7 @@ class StageSelectorSheet extends StatelessWidget {
                             crossAxisCount: 5,
                             mainAxisSpacing: 8,
                             crossAxisSpacing: 8,
-                            childAspectRatio: 0.95,
+                            childAspectRatio: 0.88,
                           ),
                           itemBuilder: (context, i) {
                             final globalLv = startLv + i;
@@ -1158,32 +1159,46 @@ class StageSelectorSheet extends StatelessWidget {
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Text(
-                                              '${i + 1}${isGenius ? '👑' : ''}',
-                                              style: TextStyle(
-                                                fontSize: 14.5,
-                                                fontWeight: FontWeight.w900,
-                                                color: t.textPrimary,
+                                        Center(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 2,
+                                              vertical: 2,
+                                            ),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Text(
+                                                    '${i + 1}${isGenius ? '👑' : ''}',
+                                                    maxLines: 1,
+                                                    style: TextStyle(
+                                                      fontSize: 14.5,
+                                                      fontWeight: FontWeight.w900,
+                                                      color: t.textPrimary,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 1),
+                                                  Text(
+                                                    unlocked
+                                                        ? (stars > 0 ? '$stars★' : '▶')
+                                                        : '🔒',
+                                                    maxLines: 1,
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: stars > 0
+                                                          ? const Color(0xFFFFCA3A)
+                                                          : t.accent,
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              unlocked
-                                                  ? (stars > 0 ? '$stars★' : '▶')
-                                                  : '🔒',
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w800,
-                                                color: stars > 0
-                                                    ? const Color(0xFFFFCA3A)
-                                                    : t.accent,
-                                              ),
-                                            ),
-                                          ],
+                                          ),
                                         ),
                                         if (tileWatermark !=
                                             PrestigeWatermarkKind.none)
@@ -1404,6 +1419,7 @@ class ScoreboardSheet extends StatelessWidget {
                                 child: Row(
                                   children: [
                                     Expanded(
+                                      flex: 5,
                                       child: Text(
                                         _friendlyKeyLabel(item.$1, l10n),
                                         maxLines: 1,
@@ -1415,22 +1431,32 @@ class ScoreboardSheet extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                    Text(
-                                      '→${item.$2.playerEffort} · ${_formatClock(item.$2.elapsedSeconds)} · ${item.$2.stars}★${rowGenius ? '👑' : ''}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: t.textMuted,
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      flex: 5,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: AlignmentDirectional.centerEnd,
+                                        child: Text(
+                                          '→${item.$2.playerEffort} · ${_formatClock(item.$2.elapsedSeconds)} · ${item.$2.stars}★${rowGenius ? '👑' : ''}',
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: t.textMuted,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
+                                    const SizedBox(width: 6),
                                     SizedBox(
-                                      width: 48,
+                                      width: 44,
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         alignment: AlignmentDirectional.centerEnd,
                                         child: Text(
                                           '${item.$2.score}',
+                                          maxLines: 1,
                                           style: TextStyle(
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w900,

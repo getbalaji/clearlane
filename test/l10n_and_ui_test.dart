@@ -1341,11 +1341,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     // Scroll deterministically until Stage 1 tiles enter the ListView viewport
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('stage_tile_wm_1')),
-      140.0,
-      scrollable: find.byType(Scrollable).first,
-    );
+    if (find.byKey(const ValueKey('stage_tile_wm_1')).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('stage_tile_wm_1')),
+        140.0,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('stage_selector_list')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+    }
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('stage_tile_wm_1')), findsOneWidget);
     expect(find.byKey(const ValueKey('stage_tile_wm_2')), findsOneWidget);
