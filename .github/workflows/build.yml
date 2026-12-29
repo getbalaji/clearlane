@@ -49,6 +49,10 @@ jobs:
           }
 
           beforeSettings { settings ->
+            // Order google() first so AGP (com.android.application) resolves
+            // directly from dl.google.com instead of hitting plugins.gradle.org
+            // -> repo.maven.apache.org HTTP 429 before Google is queried.
+            settings.pluginManagement.repositories.google()
             settings.pluginManagement.repositories.maven { url = mirrorUrl }
             settings.pluginManagement.repositories.gradlePluginPortal()
             rewriteRepos(settings.pluginManagement.repositories)
