@@ -5,12 +5,12 @@ enum ArrowDirection { up, down, left, right }
 enum ArrowShape { circle, triangle, square, star, diamond, hexagon }
 
 enum ArrowColor {
-  coral(Color(0xFFFF595E), ArrowShape.circle, '🟥'),
-  ocean(Color(0xFF1982C4), ArrowShape.triangle, '🟦'),
-  emerald(Color(0xFF2EC4B6), ArrowShape.square, '🟩'),
-  amber(Color(0xFFFFCA3A), ArrowShape.star, '🟨'),
-  violet(Color(0xFF8338EC), ArrowShape.diamond, '🟪'),
-  tangerine(Color(0xFFFF924C), ArrowShape.hexagon, '🟧');
+  coral(Color(0xFFFF4F64), ArrowShape.circle, '🟥'),
+  ocean(Color(0xFF1F96F5), ArrowShape.triangle, '🟦'),
+  emerald(Color(0xFF00C996), ArrowShape.square, '🟩'),
+  amber(Color(0xFFFFD02C), ArrowShape.star, '🟨'),
+  violet(Color(0xFFCC5ED9), ArrowShape.diamond, '🟪'),
+  tangerine(Color(0xFFFF8624), ArrowShape.hexagon, '🟧');
 
   final Color color;
   final ArrowShape shape;
@@ -32,6 +32,27 @@ class StoneBlocker {
   });
 }
 
+/// Twin warp portal pair sitting on empty grid cells (Stage 7+ mechanic).
+/// An arrow's exit ray entering (rowA, colA) continues seamlessly from
+/// (rowB, colB) in the same direction (and vice versa).
+class PortalPair {
+  final int id;
+  final int rowA;
+  final int colA;
+  final int rowB;
+  final int colB;
+
+  const PortalPair({
+    required this.id,
+    required this.rowA,
+    required this.colA,
+    required this.rowB,
+    required this.colB,
+  });
+
+  Color get color => id.isEven ? const Color(0xFF00E5FF) : const Color(0xFFE879F9);
+}
+
 class ArrowTile {
   final int id;
   final int row;
@@ -48,6 +69,19 @@ class ArrowTile {
   /// frost shell (0 moves penalty); second tap launches the arrow cleanly.
   final int iceHitsRemaining;
 
+  /// Key & Lock Arrows (Stage 5+): launching a golden Key arrow unlocks all
+  /// locked arrows on the board; locked arrows cannot be tapped until unlocked.
+  final bool isKey;
+  final bool isLocked;
+
+  /// 2-Tile Long Arrow (Stage 6+): length 2 occupies both head (row, col) and
+  /// tail one cell opposite `direction`.
+  final int length;
+
+  /// Countdown Bomb Arrow (Stage 8+): ticks down by 1 per successful launch
+  /// of another arrow; launching the bomb arrow defuses it, hitting 0 detonates.
+  final int? bombMovesRemaining;
+
   const ArrowTile({
     required this.id,
     required this.row,
@@ -57,10 +91,30 @@ class ArrowTile {
     this.isMystery = false,
     this.isRevealed = false,
     this.iceHitsRemaining = 0,
+    this.isKey = false,
+    this.isLocked = false,
+    this.length = 1,
+    this.bombMovesRemaining,
   });
 
   bool get isHiddenMystery => isMystery && !isRevealed;
   bool get isFrozen => iceHitsRemaining > 0;
+  bool get isBomb => bombMovesRemaining != null;
+
+  int get tailRow => switch (direction) {
+        ArrowDirection.up => row + (length - 1),
+        ArrowDirection.down => row - (length - 1),
+        ArrowDirection.left || ArrowDirection.right => row,
+      };
+
+  int get tailCol => switch (direction) {
+        ArrowDirection.left => col + (length - 1),
+        ArrowDirection.right => col - (length - 1),
+        ArrowDirection.up || ArrowDirection.down => col,
+      };
+
+  List<(int, int)> get occupiedCells =>
+      length >= 2 ? [(row, col), (tailRow, tailCol)] : [(row, col)];
 
   ArrowTile copyWith({
     int? row,
@@ -68,6 +122,11 @@ class ArrowTile {
     bool? isMystery,
     bool? isRevealed,
     int? iceHitsRemaining,
+    bool? isKey,
+    bool? isLocked,
+    int? length,
+    int? bombMovesRemaining,
+    bool clearBomb = false,
   }) {
     return ArrowTile(
       id: id,
@@ -78,6 +137,11 @@ class ArrowTile {
       isMystery: isMystery ?? this.isMystery,
       isRevealed: isRevealed ?? this.isRevealed,
       iceHitsRemaining: iceHitsRemaining ?? this.iceHitsRemaining,
+      isKey: isKey ?? this.isKey,
+      isLocked: isLocked ?? this.isLocked,
+      length: length ?? this.length,
+      bombMovesRemaining:
+          clearBomb ? null : (bombMovesRemaining ?? this.bombMovesRemaining),
     );
   }
 }
@@ -115,6 +179,8 @@ class ClearLaneLevel {
   final List<ArrowTile> arrows;
   final List<ColorGate> gates;
   final List<StoneBlocker> stones;
+  final List<PortalPair> portals;
+  final bool dualGateMode;
 
   const ClearLaneLevel({
     required this.seed,
@@ -128,6 +194,8 @@ class ClearLaneLevel {
     required this.arrows,
     required this.gates,
     this.stones = const [],
+    this.portals = const [],
+    this.dualGateMode = false,
   });
 }
 
