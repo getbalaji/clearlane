@@ -1,9 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../core/theme_catalog.dart';
 import '../game/stage_blueprint.dart';
 import '../l10n/app_strings.dart';
 import '../services/progress_service.dart';
 import '../services/sound_service.dart';
+
+/// Testing-only tier preview switcher is enabled in debug builds or when built
+/// with `--dart-define=ENABLE_TIER_PREVIEW=true`, and hidden in production release builds.
+const bool kEnableTierPreview =
+    kDebugMode || bool.fromEnvironment('ENABLE_TIER_PREVIEW', defaultValue: false);
 
 class RetryCapDialog extends StatelessWidget {
   final ClearLaneTheme theme;
@@ -185,22 +191,15 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: activeTheme.boardBg,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      '🪙 ${widget.progress.coins}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        color: activeTheme.secondaryAccent,
-                      ),
-                    ),
+                  RollingCoinPill(
+                    coins: widget.progress.coins,
+                    theme: activeTheme,
+                    onTap: () {},
+                  ),
+                  IconButton(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, color: activeTheme.textMuted),
                   ),
                 ],
               ),
@@ -350,7 +349,8 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                         },
                       ),
                       const SizedBox(height: 16),
-                      // Fair Free vs Paid Tier Preview (for Closed Testing)
+                      if (kEnableTierPreview) ...[
+                      // Fair Free vs Paid Tier Preview (debug or ENABLE_TIER_PREVIEW only)
                       Container(
                         padding: const EdgeInsets.all(10),
                         margin: const EdgeInsets.only(bottom: 12),
@@ -449,6 +449,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                           ],
                         ),
                       ),
+                      ],
                       Text(
                         l10n.t('iapPacks'),
                         style: TextStyle(

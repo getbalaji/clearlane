@@ -15,6 +15,7 @@ import 'l10n/app_strings.dart';
 import 'services/ad_policy.dart';
 import 'services/account_service.dart';
 import 'services/progress_service.dart';
+import 'services/share_card_service.dart';
 import 'services/sound_service.dart';
 import 'ui/compliance_and_account_sheets.dart';
 import 'ui/home_screen.dart';
@@ -50,6 +51,8 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final ProgressService _progress = ProgressService();
   final AccountService _account = AccountService();
+  // Hoisted so interstitial cooldown survives Home <-> Play navigation.
+  final AdPolicy _adPolicy = AdPolicy();
   bool _ageGatePrompted = false;
   bool _loaded = false;
   late bool _showHome;
@@ -73,13 +76,24 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
     _init();
   }
 
+  @override
+  void dispose() {
+    unawaited(SoundService.instance.dispose());
+    super.dispose();
+  }
+
   Future<void> _init() async {
     await _progress.load();
     await _account.load();
     SoundService.instance.syncPreferences(
       sfx: _progress.sfxEnabled,
       haptics: _progress.hapticsEnabled,
+      music: _progress.musicEnabled,
+      newSfxVolume: _progress.sfxVolume,
+      newMusicVolume: _progress.musicVolume,
     );
+    unawaited(SoundService.instance.preload());
+    SoundService.instance.ensureMusicPlaying();
     final playOpening = !widget.startOnBoard && !widget.skipOpening;
     final fullDaily = playOpening ? _progress.consumeFullOpeningForToday() : false;
 
@@ -332,6 +346,7 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
           : ClearLaneScreen(
               key: ValueKey('clearlane_session_$_sessionCounter'),
               progress: _progress,
+              adPolicy: _adPolicy,
               isProgressLoaded: _loaded,
               initialGlobalLevel: _launchGlobalLevel,
               initialDaily: _launchDaily,
@@ -354,6 +369,7 @@ class _MoveSnapshot {
   final int activeGateIndex;
   final int combo;
   final int bufferParks;
+  final int trainingStepIndex;
 
   _MoveSnapshot({
     required this.arrows,
@@ -362,11 +378,13 @@ class _MoveSnapshot {
     required this.activeGateIndex,
     required this.combo,
     required this.bufferParks,
+    this.trainingStepIndex = 0,
   });
 }
 
 class ClearLaneScreen extends StatefulWidget {
   final ProgressService progress;
+  final AdPolicy? adPolicy;
   final bool isProgressLoaded;
   final int initialGlobalLevel;
   final bool initialDaily;
@@ -379,6 +397,7 @@ class ClearLaneScreen extends StatefulWidget {
   const ClearLaneScreen({
     super.key,
     required this.progress,
+    this.adPolicy,
     required this.isProgressLoaded,
     required this.initialGlobalLevel,
     required this.initialDaily,
@@ -395,7 +414,24 @@ class ClearLaneScreen extends StatefulWidget {
 
 class _ClearLaneScreenState extends State<ClearLaneScreen>
     with WidgetsBindingObserver {
-  final AdPolicy _adPolicy = AdPolicy();
+  late final AdPolicy _adPolicy = widget.adPolicy ?? AdPolicy();
+  int _runGeneration = 0;
+  Timer? _endDelayTimer;
+  Timer? _chestPopTimer;
+  final List<Timer> _drainChimeTimers = [];
+  bool _boosterBusy = false;
+
+  void _cancelPendingTimers() {
+    _runGeneration++;
+    _endDelayTimer?.cancel();
+    _endDelayTimer = null;
+    _chestPopTimer?.cancel();
+    _chestPopTimer = null;
+    for (final t in _drainChimeTimers) {
+      t.cancel();
+    }
+    _drainChimeTimers.clear();
+  }
 
   bool _isDailyMode = false;
   bool _isTrainingMode = false;
@@ -493,6 +529,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     PausedRunSnapshot snap, {
     bool notify = true,
   }) {
+    _cancelPendingTimers();
     _clockTimer?.cancel();
     final addr = StageBlueprint.forGlobalLevel(
       snap.isDaily ? 1 : snap.globalLevel,
@@ -536,6 +573,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         snap.blockedTaps > 0;
     _undoStack.clear();
 
+    _game.setAccessibility(
+      colorBlindSymbols: widget.progress.colorBlindSymbols,
+      reduceMotion: widget.progress.reducedAnimations,
+    );
     _game.loadLevel(snap.level, newTheme: _theme);
     _game.restoreArrows(snap.activeArrows);
     _game.setInputLocked(false);
@@ -572,6 +613,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   void didUpdateWidget(covariant ClearLaneScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     _game.setTheme(_theme);
+    _game.setAccessibility(
+      colorBlindSymbols: widget.progress.colorBlindSymbols,
+      reduceMotion: widget.progress.reducedAnimations,
+    );
     if (widget.isProgressLoaded && !_didInitSession) {
       _didInitSession = true;
       _bootstrapSession(notify: false);
@@ -580,6 +625,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
   @override
   void dispose() {
+    _cancelPendingTimers();
     _clockTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -591,8 +637,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden) {
       _timerPaused = true;
+      SoundService.instance.pauseForLifecycle();
     } else if (state == AppLifecycleState.resumed) {
       if (!_levelEnded && !_pauseDialogOpen) _timerPaused = false;
+      SoundService.instance.resumeFromLifecycle();
     }
   }
 
@@ -623,6 +671,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   }
 
   void _startTrainingForStage(int stage, {bool notify = true}) {
+    _cancelPendingTimers();
     _clockTimer?.cancel();
     final training = TrainingLevels.forStage(stage);
     final addr = StageBlueprint.forGlobalLevel(
@@ -658,6 +707,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _blindStartRevealed = false;
     _undoStack.clear();
 
+    _game.setAccessibility(
+      colorBlindSymbols: widget.progress.colorBlindSymbols,
+      reduceMotion: widget.progress.reducedAnimations,
+    );
     _game.loadLevel(training.level, newTheme: _theme);
     _game.setInputLocked(false);
     _game.setGuidedArrow(
@@ -690,6 +743,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         return;
       }
     }
+    _cancelPendingTimers();
     _clockTimer?.cancel();
     final nextLevel = daily
         ? LevelGenerator.generateDaily(DateTime.now().toUtc())
@@ -737,6 +791,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _blindStartRevealed = false;
     _undoStack.clear();
 
+    _game.setAccessibility(
+      colorBlindSymbols: widget.progress.colorBlindSymbols,
+      reduceMotion: widget.progress.reducedAnimations,
+    );
     _game.loadLevel(nextLevel, newTheme: _theme);
     _game.setInputLocked(false);
     if (notify && mounted) setState(() {});
@@ -909,6 +967,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         activeGateIndex: _activeGateIndex,
         combo: _combo,
         bufferParks: _bufferParks,
+        trainingStepIndex: _trainingStepIndex,
       ),
     );
     SoundService.instance.playIceCrack();
@@ -966,6 +1025,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         activeGateIndex: _activeGateIndex,
         combo: _combo,
         bufferParks: _bufferParks,
+        trainingStepIndex: _trainingStepIndex,
       ),
     );
 
@@ -1014,13 +1074,15 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     );
     if (drainedColors.isNotEmpty) {
       _game.triggerDockAutoDrain(drainedColors);
+      final gen = _runGeneration;
       for (var i = 0; i < drainedColors.length; i++) {
         final stepCombo = max(1, _combo - drainedColors.length + i + 1);
-        Future.delayed(Duration(milliseconds: 110 * (i + 1)), () {
-          if (mounted && !_levelEnded) {
+        final timer = Timer(Duration(milliseconds: 110 * (i + 1)), () {
+          if (mounted && !_levelEnded && gen == _runGeneration) {
             SoundService.instance.playComboChime(stepCombo);
           }
         });
+        _drainChimeTimers.add(timer);
       }
     }
 
@@ -1057,8 +1119,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _game.triggerWinCelebration(
         clearText: AppStrings.of(context).t('boardClearPopup'),
       );
-      Future.delayed(const Duration(milliseconds: 480), () {
-        if (!mounted) return;
+      _endDelayTimer?.cancel();
+      final gen = _runGeneration;
+      _endDelayTimer = Timer(const Duration(milliseconds: 480), () {
+        if (!mounted || gen != _runGeneration || !_levelEnded) return;
         if (_isTrainingMode) {
           _handleTrainingComplete();
         } else {
@@ -1069,8 +1133,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _levelEnded = true;
       _game.setInputLocked(true);
       _timerPaused = true;
-      Future.delayed(const Duration(milliseconds: 340), () {
-        if (!mounted) return;
+      _endDelayTimer?.cancel();
+      final gen = _runGeneration;
+      _endDelayTimer = Timer(const Duration(milliseconds: 340), () {
+        if (!mounted || gen != _runGeneration || !_levelEnded) return;
         if (_isTrainingMode) {
           _startTrainingForStage(_activeTraining?.stage ?? _address.stage);
         } else {
@@ -1110,13 +1176,14 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   }) async {
     if (hasFreeToken) {
       consumeFreeToken();
+      await widget.progress.save();
       return true;
     }
     final l10n = AppStrings.of(context);
     _timerPaused = true;
     final choice = await showDialog<String>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogCtx) => AlertDialog(
         scrollable: true,
         backgroundColor: _theme.cardBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -1133,7 +1200,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           children: [
             FilledButton(
               onPressed: widget.progress.coins >= coinCost
-                  ? () => Navigator.of(context).pop('coins')
+                  ? () => Navigator.of(dialogCtx).pop('coins')
                   : null,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -1146,7 +1213,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
             const SizedBox(height: 8),
             if (widget.progress.skipAdTicketsLeft > 0) ...[
               FilledButton.tonalIcon(
-                onPressed: () => Navigator.of(context).pop('skip_ticket'),
+                onPressed: () => Navigator.of(dialogCtx).pop('skip_ticket'),
                 icon: const Icon(Icons.confirmation_number_rounded, size: 18),
                 label: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -1161,109 +1228,142 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
               const SizedBox(height: 8),
             ],
             OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).pop('ad'),
+              onPressed: () => Navigator.of(dialogCtx).pop('ad'),
               icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
               label: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(l10n.t('watchAdFree'), maxLines: 1),
+                child: Text(
+                  '${l10n.t('watchAdFree')} · ${l10n.t('previewTag')}',
+                  maxLines: 1,
+                ),
               ),
             ),
           ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(dialogCtx).pop(),
             child: Text(l10n.t('close')),
           ),
         ],
       ),
     );
+    if (!mounted) return false;
     if (!_levelEnded) _timerPaused = false;
     if (choice == 'coins') {
       final ok = widget.progress.spendCoins(coinCost);
-      setState(() {});
+      await widget.progress.save();
+      if (mounted) setState(() {});
       return ok;
     }
     if (choice == 'skip_ticket') {
       final ok = widget.progress.consumeSkipAdTicket();
-      setState(() {});
+      await widget.progress.save();
+      if (mounted) setState(() {});
       return ok;
     }
     return choice == 'ad';
   }
 
   Future<void> _handleUndo() async {
-    if (_undoStack.isEmpty) return;
-    final allowed = await _authorizeBooster(
-      coinCost: EconomyConfig.undoCost,
-      hasFreeToken: widget.progress.freeUndos > 0,
-      consumeFreeToken: () {
-        widget.progress.freeUndos--;
-        widget.progress.save();
-      },
-    );
-    if (!allowed || _undoStack.isEmpty) return;
+    if (_boosterBusy || _levelEnded || _undoStack.isEmpty) return;
+    _boosterBusy = true;
+    try {
+      final allowed = await _authorizeBooster(
+        coinCost: EconomyConfig.undoCost,
+        hasFreeToken: widget.progress.freeUndos > 0,
+        consumeFreeToken: () {
+          widget.progress.freeUndos--;
+        },
+      );
+      if (!mounted || !allowed || _levelEnded || _undoStack.isEmpty) return;
 
-    final snap = _undoStack.removeLast();
-    if (widget.progress.hapticsEnabled) HapticFeedback.selectionClick();
-    setState(() {
-      _levelEnded = false;
-      _timerPaused = false;
-      _undosUsed++;
-      _buffer = snap.buffer;
-      _gates = snap.gates;
-      _activeGateIndex = snap.activeGateIndex;
-      _combo = snap.combo;
-      _bufferParks = snap.bufferParks;
-    });
-    _game.restoreArrows(snap.arrows);
-    _game.setInputLocked(false);
+      _cancelPendingTimers();
+      final snap = _undoStack.removeLast();
+      if (widget.progress.hapticsEnabled) HapticFeedback.selectionClick();
+      setState(() {
+        _levelEnded = false;
+        _timerPaused = false;
+        _undosUsed++;
+        _buffer = snap.buffer;
+        _gates = snap.gates;
+        _activeGateIndex = snap.activeGateIndex;
+        _combo = snap.combo;
+        _bufferParks = snap.bufferParks;
+        _trainingStepIndex = snap.trainingStepIndex;
+      });
+      _game.restoreArrows(snap.arrows);
+      if (_isTrainingMode && _activeTraining != null) {
+        final steps = _activeTraining!.guidedSteps;
+        _game.setGuidedArrow(
+          _trainingStepIndex < steps.length
+              ? steps[_trainingStepIndex].arrowId
+              : null,
+        );
+      }
+      _game.setInputLocked(false);
+    } finally {
+      _boosterBusy = false;
+    }
   }
 
   Future<void> _handleHint() async {
-    final hintId = LevelSolver.findHintArrowId(
-      remaining: _game.activeArrows,
-      buffer: _buffer,
-      gates: _gates,
-      activeGateIndex: _activeGateIndex,
-      rows: _level.rows,
-      cols: _level.cols,
-      stones: _level.stones,
-    );
-    if (hintId == null) return;
+    if (_boosterBusy || _levelEnded) return;
+    _boosterBusy = true;
+    try {
+      final hint = LevelSolver.findSafeHint(
+        remaining: _game.activeArrows,
+        buffer: _buffer,
+        gates: _gates,
+        activeGateIndex: _activeGateIndex,
+        rows: _level.rows,
+        cols: _level.cols,
+        bufferCapacity: _bufferCapacity,
+        stones: _level.stones,
+      );
+      if (hint == null) return;
 
-    final allowed = await _authorizeBooster(
-      coinCost: EconomyConfig.hintCost,
-      hasFreeToken: widget.progress.freeHints > 0,
-      consumeFreeToken: () {
-        widget.progress.freeHints--;
-        widget.progress.save();
-      },
-    );
-    if (!allowed) return;
+      final allowed = await _authorizeBooster(
+        coinCost: EconomyConfig.hintCost,
+        hasFreeToken: widget.progress.freeHints > 0,
+        consumeFreeToken: () {
+          widget.progress.freeHints--;
+        },
+      );
+      if (!mounted || !allowed || _levelEnded) return;
 
-    if (widget.progress.hapticsEnabled) HapticFeedback.selectionClick();
-    _game.setHint(hintId);
-    setState(() {});
+      if (widget.progress.hapticsEnabled) HapticFeedback.selectionClick();
+      _game.setHint(hint.arrowId);
+      setState(() {});
+    } finally {
+      _boosterBusy = false;
+    }
   }
 
-  Future<bool> _handleAddSlot() async {
-    if (_bufferCapacity >= 6) return false;
-    final allowed = await _authorizeBooster(
-      coinCost: EconomyConfig.extraSlotCost,
-      hasFreeToken: false,
-      consumeFreeToken: () {},
-    );
-    if (!allowed) return false;
+  Future<bool> _handleAddSlot({bool allowWhenJammed = false}) async {
+    if (_boosterBusy || _bufferCapacity >= 6) return false;
+    if (_levelEnded && !allowWhenJammed) return false;
+    _boosterBusy = true;
+    try {
+      final allowed = await _authorizeBooster(
+        coinCost: EconomyConfig.extraSlotCost,
+        hasFreeToken: false,
+        consumeFreeToken: () {},
+      );
+      if (!mounted || !allowed || _bufferCapacity >= 6) return false;
 
-    if (widget.progress.hapticsEnabled) HapticFeedback.mediumImpact();
-    setState(() {
-      _levelEnded = false;
-      _timerPaused = false;
-      _bufferCapacity++;
-    });
-    _game.setInputLocked(false);
-    return true;
+      _cancelPendingTimers();
+      if (widget.progress.hapticsEnabled) HapticFeedback.mediumImpact();
+      setState(() {
+        _levelEnded = false;
+        _timerPaused = false;
+        _bufferCapacity++;
+      });
+      _game.setInputLocked(false);
+      return true;
+    } finally {
+      _boosterBusy = false;
+    }
   }
 
   void _handleTrainingComplete() {
@@ -1456,8 +1556,12 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       bufferCapacity: _bufferCapacity,
     );
     if (settlement.stageChestCoinsEarned > 0) {
-      Future.delayed(const Duration(milliseconds: 220), () {
-        if (mounted) SoundService.instance.playChestPop();
+      _chestPopTimer?.cancel();
+      final gen = _runGeneration;
+      _chestPopTimer = Timer(const Duration(milliseconds: 220), () {
+        if (mounted && gen == _runGeneration) {
+          SoundService.instance.playChestPop();
+        }
       });
     }
     setState(() {});
@@ -1474,12 +1578,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         ? 'ClearLane ${l10n.t('dailyTitle', {'date': _level.dailyLabel ?? ''})}\n'
             '${_gates.map((g) => g.arrowColor.emoji).join()}\n'
             '$starGlyphs${isGenius ? ' 👑' : ''} · ${l10n.t('you')} ${telemetry.playerEffort} / ${l10n.t('par')} ${_par.parEffort} · ${_formatClock(telemetry.elapsedSeconds)}\n'
-            '${l10n.t('dailySharePlay', {'url': 'https://play.google.com/store/apps/details?id=com.balaji.clearlane'})}'
+            '${l10n.t('dailySharePlay', {'url': ShareCardService.playStoreUrl})}'
         : null;
 
     final benchmarks = StageBlueprint.targetBenchmarks(
       arrowCount: _level.arrows.length,
       parEffort: _par.parEffort,
+      role: _isDailyMode ? LevelRole.hard : _address.role,
     );
 
     showDialog(
@@ -1579,7 +1684,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
             if (_bufferCapacity < 6)
               FilledButton.tonal(
                 onPressed: () async {
-                  final revived = await _handleAddSlot();
+                  final revived = await _handleAddSlot(allowWhenJammed: true);
                   if (revived && dialogCtx.mounted) {
                     Navigator.of(dialogCtx).pop();
                   }

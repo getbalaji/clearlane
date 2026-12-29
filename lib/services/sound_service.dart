@@ -1,9 +1,16 @@
+import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Studio-grade procedural SFX + synchronized haptics engine.
-/// Uses a small pool of low-latency AudioPlayers so ascending pentatonic combo
-/// chimes overlap smoothly without clipping, and stays 100% safe in widget tests.
+/// Studio audio + synchronized haptics engine.
+/// - Dedicated low-latency SFX pool (6 channels + dedicated combo channel) with
+///   awaited player setup, preloading, and serialized play calls so drain chains
+///   never cut off overlapping chimes.
+/// - Dedicated looping ambient background music channel (`ambient_loop.ogg`)
+///   with independent Music & SFX enable/volume controls.
+/// - Mixes cleanly with external media (Android AudioFocus gain-mix).
+/// - Stays 100% safe when `disableForTests == true` inside `flutter test`.
 class SoundService {
   SoundService._();
   static final SoundService instance = SoundService._();
@@ -13,47 +20,210 @@ class SoundService {
 
   bool sfxEnabled = true;
   bool hapticsEnabled = true;
+  bool musicEnabled = true;
+  double sfxVolume = 1.0;
+  double musicVolume = 0.42;
 
-  static const int _poolSize = 4;
+  static const int _poolSize = 6;
+  static const String _musicAsset = 'audio/ambient_loop.ogg';
+  static const List<String> _preloadAssets = [
+    'tap_launch.wav',
+    'dock_park.wav',
+    'blocked_bonk.wav',
+    'gate_complete.wav',
+    'ui_click.wav',
+    'coin_gain.wav',
+    'coin_fly.wav',
+    'ice_crack.wav',
+    'mystery_reveal.wav',
+    'stone_bump.wav',
+    'chest_pop.wav',
+    'soft_fail.wav',
+    'win_fanfare.wav',
+    'chime_1.wav',
+    'chime_2.wav',
+    'chime_3.wav',
+    'chime_4.wav',
+    'chime_5.wav',
+    'chime_6.wav',
+    'chime_7.wav',
+    'chime_8.wav',
+  ];
+
   final List<AudioPlayer> _pool = [];
+  final List<Future<void>> _poolChains = [];
+  final Set<int> _poolReady = {};
   int _nextIdx = 0;
 
-  void syncPreferences({required bool sfx, required bool haptics}) {
+  AudioPlayer? _comboPlayer;
+  Future<void> _comboChain = Future.value();
+  bool _comboReady = false;
+
+  AudioPlayer? _musicPlayer;
+  bool _musicStarted = false;
+  bool _musicPausedByLifecycle = false;
+  bool _preloaded = false;
+
+  Timer? _winHapticTimer;
+
+  static final AudioContext _mixAudioContext = AudioContext(
+    android: const AudioContextAndroid(
+      isSpeakerphoneOn: false,
+      stayAwake: false,
+      contentType: AndroidContentType.sonification,
+      usageType: AndroidUsageType.game,
+      audioFocus: AndroidAudioFocus.none,
+    ),
+    iOS: AudioContextIOS(
+      category: AVAudioSessionCategory.ambient,
+      options: const {AVAudioSessionOptions.mixWithOthers},
+    ),
+  );
+
+  void syncPreferences({
+    required bool sfx,
+    required bool haptics,
+    bool? music,
+    double? newSfxVolume,
+    double? newMusicVolume,
+  }) {
     sfxEnabled = sfx;
     hapticsEnabled = haptics;
+    if (music != null) musicEnabled = music;
+    if (newSfxVolume != null) sfxVolume = newSfxVolume.clamp(0.0, 1.0);
+    if (newMusicVolume != null) musicVolume = newMusicVolume.clamp(0.0, 1.0);
+
+    if (disableForTests) return;
+    _syncMusicPlayback();
   }
 
-  AudioPlayer? _acquirePlayer() {
-    if (disableForTests || !sfxEnabled) return null;
+  /// Pre-warms SFX assets into AudioCache on app launch for zero first-tap lag.
+  Future<void> preload() async {
+    if (disableForTests || _preloaded) return;
+    _preloaded = true;
     try {
-      if (_pool.length < _poolSize) {
-        final p = AudioPlayer();
-        p.setPlayerMode(PlayerMode.lowLatency);
-        p.setReleaseMode(ReleaseMode.stop);
-        _pool.add(p);
-        return p;
+      await AudioPlayer.global.setAudioContext(_mixAudioContext);
+      for (final file in _preloadAssets) {
+        await AudioCache.instance.load('audio/$file');
       }
-      final p = _pool[_nextIdx % _pool.length];
-      _nextIdx = (_nextIdx + 1) % _pool.length;
-      return p;
-    } catch (_) {
-      return null;
+    } catch (e) {
+      debugPrint('ClearLane SoundService.preload warning: $e');
     }
   }
 
-  void _playAsset(String assetFile, {double volume = 0.85}) {
-    if (disableForTests || !sfxEnabled) return;
-    final player = _acquirePlayer();
-    if (player == null) return;
-    () async {
-      try {
-        await player.stop();
-        await player.setVolume(volume.clamp(0.0, 1.0));
-        await player.play(AssetSource('audio/$assetFile'));
-      } catch (_) {
-        // Never interrupt gameplay if a device audio route is busy
+  void ensureMusicPlaying() {
+    if (disableForTests) return;
+    _musicPausedByLifecycle = false;
+    _syncMusicPlayback();
+  }
+
+  void pauseForLifecycle() {
+    _musicPausedByLifecycle = true;
+    if (disableForTests || _musicPlayer == null) return;
+    unawaited(
+      _musicPlayer!.pause().catchError((Object e) {
+        debugPrint('ClearLane music pause warning: $e');
+      }),
+    );
+  }
+
+  void resumeFromLifecycle() {
+    _musicPausedByLifecycle = false;
+    if (disableForTests) return;
+    _syncMusicPlayback();
+  }
+
+  void _syncMusicPlayback() {
+    if (disableForTests) return;
+    final shouldPlay = musicEnabled && musicVolume > 0.01 && !_musicPausedByLifecycle;
+    if (!shouldPlay) {
+      if (_musicPlayer != null) {
+        unawaited(
+          _musicPlayer!.pause().catchError((Object e) {
+            debugPrint('ClearLane music pause warning: $e');
+          }),
+        );
       }
-    }();
+      return;
+    }
+    unawaited(_startOrUpdateMusic());
+  }
+
+  Future<void> _startOrUpdateMusic() async {
+    try {
+      if (_musicPlayer == null) {
+        final mp = AudioPlayer();
+        await mp.setAudioContext(_mixAudioContext);
+        await mp.setReleaseMode(ReleaseMode.loop);
+        _musicPlayer = mp;
+      }
+      await _musicPlayer!.setVolume(musicVolume.clamp(0.0, 1.0));
+      if (!_musicStarted) {
+        _musicStarted = true;
+        await _musicPlayer!.play(AssetSource(_musicAsset));
+      } else {
+        await _musicPlayer!.resume();
+      }
+    } catch (e) {
+      debugPrint('ClearLane music playback warning: $e');
+    }
+  }
+
+  void _playAsset(String assetFile, {double volume = 0.85, bool isCombo = false}) {
+    if (disableForTests || !sfxEnabled || sfxVolume <= 0.01) return;
+    final effectiveVolume = (volume * sfxVolume).clamp(0.0, 1.0);
+
+    if (isCombo) {
+      _comboChain = _comboChain.then((_) async {
+        try {
+          if (_comboPlayer == null) {
+            final p = AudioPlayer();
+            await p.setAudioContext(_mixAudioContext);
+            await p.setPlayerMode(PlayerMode.lowLatency);
+            await p.setReleaseMode(ReleaseMode.stop);
+            _comboPlayer = p;
+            _comboReady = true;
+          } else if (!_comboReady) {
+            await _comboPlayer!.setPlayerMode(PlayerMode.lowLatency);
+            await _comboPlayer!.setReleaseMode(ReleaseMode.stop);
+            _comboReady = true;
+          }
+          await _comboPlayer!.stop();
+          await _comboPlayer!.setVolume(effectiveVolume);
+          await _comboPlayer!.play(AssetSource('audio/$assetFile'));
+        } catch (e) {
+          debugPrint('ClearLane combo SFX warning ($assetFile): $e');
+        }
+      });
+      return;
+    }
+
+    int slot;
+    if (_pool.length < _poolSize) {
+      slot = _pool.length;
+      _pool.add(AudioPlayer());
+      _poolChains.add(Future.value());
+    } else {
+      slot = _nextIdx % _pool.length;
+      _nextIdx = (_nextIdx + 1) % _pool.length;
+    }
+
+    final player = _pool[slot];
+    _poolChains[slot] = _poolChains[slot].then((_) async {
+      try {
+        if (!_poolReady.contains(slot)) {
+          await player.setAudioContext(_mixAudioContext);
+          await player.setPlayerMode(PlayerMode.lowLatency);
+          await player.setReleaseMode(ReleaseMode.stop);
+          _poolReady.add(slot);
+        }
+        await player.stop();
+        await player.setVolume(effectiveVolume);
+        await player.play(AssetSource('audio/$assetFile'));
+      } catch (e) {
+        debugPrint('ClearLane SFX warning ($assetFile): $e');
+      }
+    });
   }
 
   void playTapLaunch() {
@@ -62,7 +232,7 @@ class SoundService {
   }
 
   void playDockPark() {
-    _playAsset('dock_park.wav', volume: 0.75);
+    _playAsset('dock_park.wav', volume: 0.74);
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
 
@@ -71,10 +241,10 @@ class SoundService {
     if (hapticsEnabled) HapticFeedback.heavyImpact();
   }
 
-  /// Plays ascending C-major pentatonic chime (chime_1..chime_8) as FLOW combo climbs!
+  /// Plays ascending C-major pentatonic chime (chime_1..chime_8) on a dedicated channel.
   void playComboChime(int combo) {
     final idx = combo.clamp(1, 8);
-    _playAsset('chime_$idx.wav', volume: 0.82);
+    _playAsset('chime_$idx.wav', volume: 0.82, isCombo: true);
     if (hapticsEnabled) HapticFeedback.mediumImpact();
   }
 
@@ -87,14 +257,15 @@ class SoundService {
     _playAsset('win_fanfare.wav', volume: 0.92);
     if (hapticsEnabled) {
       HapticFeedback.mediumImpact();
-      Future.delayed(const Duration(milliseconds: 140), () {
+      _winHapticTimer?.cancel();
+      _winHapticTimer = Timer(const Duration(milliseconds: 140), () {
         if (hapticsEnabled) HapticFeedback.lightImpact();
       });
     }
   }
 
   void playSoftFail() {
-    _playAsset('soft_fail.wav', volume: 0.80);
+    _playAsset('soft_fail.wav', volume: 0.78);
     if (hapticsEnabled) HapticFeedback.heavyImpact();
   }
 
@@ -104,15 +275,9 @@ class SoundService {
   }
 
   void playUiClick() {
-    _playAsset('ui_click.wav', volume: 0.55);
+    _playAsset('ui_click.wav', volume: 0.56);
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
-
-  void playSpinTick() {
-    _playAsset('spin_tick.wav', volume: 0.52);
-    if (hapticsEnabled) HapticFeedback.selectionClick();
-  }
-
 
   void playStoneBump() {
     _playAsset('stone_bump.wav', volume: 0.85);
@@ -130,7 +295,7 @@ class SoundService {
   }
 
   void playCoinFly() {
-    _playAsset('coin_fly.wav', volume: 0.72);
+    _playAsset('coin_fly.wav', volume: 0.70);
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
 
@@ -140,11 +305,30 @@ class SoundService {
   }
 
   Future<void> dispose() async {
+    _winHapticTimer?.cancel();
+    _winHapticTimer = null;
     for (final p in _pool) {
       try {
         await p.dispose();
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('ClearLane SFX dispose warning: $e');
+      }
     }
     _pool.clear();
+    _poolChains.clear();
+    _poolReady.clear();
+
+    try {
+      await _comboPlayer?.dispose();
+    } catch (_) {}
+    _comboPlayer = null;
+    _comboReady = false;
+
+    try {
+      await _musicPlayer?.dispose();
+    } catch (_) {}
+    _musicPlayer = null;
+    _musicStarted = false;
+    _preloaded = false;
   }
 }

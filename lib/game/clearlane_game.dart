@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,8 @@ import '../core/theme_catalog.dart';
 import 'models.dart';
 
 class ClearLaneGame extends FlameGame with TapCallbacks {
+  static const int _maxParticles = 180;
+
   ClearLaneLevel level;
   ClearLaneTheme theme;
   final void Function(ArrowTile arrow) onArrowCleared;
@@ -29,10 +32,13 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   int? guidedArrowId;
   bool inputLocked = false;
   bool lastBlockedByStone = false;
+  bool showColorBlindSymbols = true;
+  bool reducedAnimations = false;
   bool _pendingAnimateEntrance = true;
 
   double _shakeTime = 0;
   Offset _shakeAxis = const Offset(1, 1);
+  Offset _shakeOffset = Offset.zero;
   double _victoryWaveTime = -1;
   double _elapsed = 0;
   final _rng = Random();
@@ -42,6 +48,10 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   double _boardTop = 0;
   double _boardWidth = 0;
   double _boardHeight = 0;
+
+  ui.Picture? _boardPicture;
+  TextPainter? _questionPainter;
+  double _cachedQuestionFontSize = -1;
 
   ClearLaneGame({
     required this.level,
@@ -53,6 +63,17 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     this.onMysteryRevealed,
   }) {
     activeArrows = List<ArrowTile>.from(level.arrows);
+  }
+
+  void _invalidateBoardCache() {
+    _boardPicture?.dispose();
+    _boardPicture = null;
+  }
+
+  @override
+  void onRemove() {
+    _invalidateBoardCache();
+    super.onRemove();
   }
 
   @override
@@ -70,6 +91,9 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     lastBlockedByStone = false;
     _pendingAnimateEntrance = true;
     _victoryWaveTime = -1;
+    _shakeTime = 0;
+    _shakeOffset = Offset.zero;
+    _elapsed = 0;
     _particles.clear();
     _popups.clear();
     _beams.clear();
@@ -79,9 +103,10 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     _comets.clear();
     _visuals.clear();
     _stoneVisuals.clear();
+    _invalidateBoardCache();
     if (hasLayout) {
       _computeLayout();
-      _rebuildVisuals(animateEntrance: true);
+      _rebuildVisuals(animateEntrance: !reducedAnimations);
     }
     _revealNewlyUnblockedMysteries(silent: true);
   }
@@ -89,9 +114,16 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   void restoreArrows(List<ArrowTile> arrows) {
     activeArrows = List<ArrowTile>.from(arrows);
     hintedArrowId = null;
+    guidedArrowId = null;
     lastBlockedByStone = false;
     _pendingAnimateEntrance = false;
     _victoryWaveTime = -1;
+    _shakeTime = 0;
+    _shakeOffset = Offset.zero;
+    _particles.clear();
+    _popups.clear();
+    _rings.clear();
+    _cellFlashes.clear();
     _beams.clear();
     _blockedRays.clear();
     _comets.clear();
@@ -116,7 +148,20 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   }
 
   void setTheme(ClearLaneTheme newTheme) {
-    theme = newTheme;
+    if (theme.id != newTheme.id) {
+      theme = newTheme;
+      _invalidateBoardCache();
+    } else {
+      theme = newTheme;
+    }
+  }
+
+  void setAccessibility({
+    required bool colorBlindSymbols,
+    required bool reduceMotion,
+  }) {
+    showColorBlindSymbols = colorBlindSymbols;
+    reducedAnimations = reduceMotion;
   }
 
   /// Launches a glowing curved comet from the cleared tile's exit point directly
@@ -268,6 +313,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     _boardHeight = _cellSize * level.rows;
     _boardLeft = (size.x - _boardWidth) / 2;
     _boardTop = (size.y - _boardHeight) / 2;
+    _invalidateBoardCache();
   }
 
   Offset _cellCenter(int row, int col) {
@@ -310,7 +356,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     final tapOffset = Offset(tap.x, tap.y);
     for (final arrow in List<ArrowTile>.from(activeArrows)) {
       final vis = _visuals[arrow.id];
-      if (vis == null || vis.isExiting) continue;
+      if (vis == null || vis.isExiting || vis.spawnProgress < 0.25) continue;
       final rect = Rect.fromCenter(
         center: vis.pos,
         width: _cellSize * 0.94,
@@ -512,7 +558,9 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       _spawnParticles(vis.pos, arrow.arrowColor.color, count: 16);
       // Fire onArrowCleared BEFORE mystery reveal so Undo snapshots preserve pre-reveal state!
       onArrowCleared(arrow);
-      _revealNewlyUnblockedMysteries(silent: false);
+      if (!inputLocked) {
+        _revealNewlyUnblockedMysteries(silent: false);
+      }
     } else {
       // Blocked by Arrow or Stone: tactile bonk + dashed laser ray + micro-shake!
       vis.bumpTimer = 0.26;
@@ -564,7 +612,16 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     int count = 12,
     double speedScale = 1.0,
   }) {
-    for (var i = 0; i < count; i++) {
+    final effectiveCount = reducedAnimations ? (count ~/ 3).clamp(1, 6) : count;
+    if (_particles.length + effectiveCount > _maxParticles) {
+      final drop = (_particles.length + effectiveCount) - _maxParticles;
+      if (drop >= _particles.length) {
+        _particles.clear();
+      } else {
+        _particles.removeRange(0, drop);
+      }
+    }
+    for (var i = 0; i < effectiveCount; i++) {
       final angle = _rng.nextDouble() * pi * 2;
       final speed = (70 + _rng.nextDouble() * 175) * speedScale;
       final life = 0.30 + _rng.nextDouble() * 0.25;
@@ -588,6 +645,17 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
     if (_shakeTime > 0) {
       _shakeTime = max(0, _shakeTime - safeDt);
+      if (reducedAnimations || _shakeTime == 0) {
+        _shakeOffset = Offset.zero;
+      } else {
+        final strength = (_shakeTime / 0.17) * 7.5;
+        _shakeOffset = Offset(
+          (_rng.nextDouble() - 0.5) * strength * _shakeAxis.dx,
+          (_rng.nextDouble() - 0.5) * strength * _shakeAxis.dy,
+        );
+      }
+    } else if (_shakeOffset != Offset.zero) {
+      _shakeOffset = Offset.zero;
     }
     if (_victoryWaveTime >= 0) {
       _victoryWaveTime += safeDt;
@@ -740,19 +808,9 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     _popups.removeWhere((pop) => pop.life <= 0);
   }
 
-  @override
-  void render(Canvas canvas) {
-    super.render(canvas);
-    if (_cellSize <= 0) return;
-
-    canvas.save();
-    if (_shakeTime > 0) {
-      final strength = (_shakeTime / 0.17) * 7.5;
-      final dx = (_rng.nextDouble() - 0.5) * strength * _shakeAxis.dx;
-      final dy = (_rng.nextDouble() - 0.5) * strength * _shakeAxis.dy;
-      canvas.translate(dx, dy);
-    }
-
+  ui.Picture _buildBoardPicture() {
+    final recorder = ui.PictureRecorder();
+    final picCanvas = Canvas(recorder);
     final boardRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(
         _boardLeft - 10,
@@ -762,15 +820,15 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       ),
       const Radius.circular(24),
     );
-    canvas.drawRRect(
+    picCanvas.drawRRect(
       boardRect.shift(const Offset(0, 7)),
       Paint()..color = Colors.black.withAlpha(theme.isDark ? 105 : 34),
     );
-    canvas.drawRRect(
+    picCanvas.drawRRect(
       boardRect,
       Paint()..color = theme.boardBg.withAlpha(theme.isDark ? 232 : 238),
     );
-    canvas.drawRRect(
+    picCanvas.drawRRect(
       boardRect,
       Paint()
         ..color = theme.accent.withAlpha(theme.isDark ? 80 : 85)
@@ -778,8 +836,13 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         ..strokeWidth = 1.8,
     );
 
-    // Recessed grid slots + victory diagonal wave glow
     final slotPaint = Paint()..color = theme.slotBg;
+    final slotEdgePaint = Paint()
+      ..color = theme.isDark
+          ? Colors.white.withAlpha(14)
+          : Colors.black.withAlpha(12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
     for (var r = 0; r < level.rows; r++) {
       for (var c = 0; c < level.cols; c++) {
         final center = _cellCenter(r, c);
@@ -791,15 +854,45 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           ),
           const Radius.circular(13),
         );
-        canvas.drawRRect(rect, slotPaint);
-        if (_victoryWaveTime >= 0) {
+        picCanvas.drawRRect(rect, slotPaint);
+        picCanvas.drawRRect(rect, slotEdgePaint);
+      }
+    }
+    return recorder.endRecording();
+  }
+
+  @override
+  void render(Canvas canvas) {
+    super.render(canvas);
+    if (_cellSize <= 0) return;
+
+    canvas.save();
+    if (_shakeOffset != Offset.zero) {
+      canvas.translate(_shakeOffset.dx, _shakeOffset.dy);
+    }
+
+    _boardPicture ??= _buildBoardPicture();
+    canvas.drawPicture(_boardPicture!);
+
+    // Victory diagonal wave glow (only runs during active win celebration)
+    if (_victoryWaveTime >= 0) {
+      final wavePaint = Paint();
+      for (var r = 0; r < level.rows; r++) {
+        for (var c = 0; c < level.cols; c++) {
           final waveDist = ((r + c) * 0.055) - _victoryWaveTime;
           if (waveDist.abs() < 0.22) {
             final glow = 1.0 - (waveDist.abs() / 0.22);
-            canvas.drawRRect(
-              rect,
-              Paint()..color = theme.accent.withAlpha((135 * glow).round()),
+            final center = _cellCenter(r, c);
+            final rect = RRect.fromRectAndRadius(
+              Rect.fromCenter(
+                center: center,
+                width: _cellSize * 0.84,
+                height: _cellSize * 0.84,
+              ),
+              const Radius.circular(13),
             );
+            wavePaint.color = theme.accent.withAlpha((135 * glow).round());
+            canvas.drawRRect(rect, wavePaint);
           }
         }
       }
@@ -1304,23 +1397,29 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.4,
       );
-      final qTp = TextPainter(
-        text: TextSpan(
-          text: '?',
-          style: TextStyle(
-            fontFamily: 'Lato',
-            fontSize: tileSize * 0.22,
-            fontWeight: FontWeight.w900,
-            color: const Color(0xFFFFE066),
+      final qFontSize = tileSize * 0.22;
+      if (_questionPainter == null ||
+          (_cachedQuestionFontSize - qFontSize).abs() > 0.5) {
+        _cachedQuestionFontSize = qFontSize;
+        _questionPainter = TextPainter(
+          text: TextSpan(
+            text: '?',
+            style: TextStyle(
+              fontFamily: 'Lato',
+              fontSize: qFontSize,
+              fontWeight: FontWeight.w900,
+              color: const Color(0xFFFFE066),
+            ),
           ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+          textDirection: TextDirection.ltr,
+        )..layout();
+      }
+      final qTp = _questionPainter!;
       qTp.paint(
         canvas,
         Offset(badgePos.dx - qTp.width / 2, badgePos.dy - qTp.height / 2),
       );
-    } else {
+    } else if (showColorBlindSymbols) {
       _drawColorblindShape(
         canvas,
         badgePos,

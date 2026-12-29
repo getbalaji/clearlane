@@ -1472,7 +1472,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 120));
       for (final leak in [
         'Jewel Sapphire',
         'Daylight Linen',

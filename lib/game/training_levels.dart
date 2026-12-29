@@ -101,16 +101,27 @@ class TrainingLevels {
           difficulty: LevelDifficulty.flow,
           arrows: arrows,
           gates: gates,
+          stones: const [
+            // Immovable blockers clearly placed without obstructing any exit ray.
+            StoneBlocker(row: 0, col: 2),
+            StoneBlocker(row: 2, col: 3),
+          ],
         ),
       );
     }
 
     // Stage 3+: 4x4, 8-arrow chain-drain warm-up, deterministically rotated &
-    // recolored per stage so every new stage feels fresh and 100% solvable.
+    // recolored per stage, featuring the actual mechanics introduced on that stage.
     final rot = (safeStage - 3) % 4;
     final shift = (safeStage - 3) % ArrowColor.values.length;
     ArrowColor c(int idx) =>
         ArrowColor.values[(idx + shift) % ArrowColor.values.length];
+
+    final hasStone = safeStage >= 5 && ((safeStage - 5) % 4 != 1);
+    final hasMystery = safeStage == 3 ||
+        (safeStage >= 5 && ((safeStage - 5) % 4 != 0));
+    final hasIce = safeStage == 4 ||
+        (safeStage >= 5 && ((safeStage - 5) % 4 != 2));
 
     final baseArrows = [
       (1, 0, 2, ArrowDirection.up, c(4)),
@@ -123,25 +134,43 @@ class TrainingLevels {
       (8, 3, 2, ArrowDirection.down, c(1)),
     ];
 
-    final rotatedArrows = baseArrows.map((e) {
-      var r = e.$2;
-      var col = e.$3;
-      var dir = e.$4;
+    (int, int) rotateCell(int r0, int c0) {
+      var r = r0;
+      var col = c0;
       for (var k = 0; k < rot; k++) {
         final nr = col;
         final nc = 3 - r;
         r = nr;
         col = nc;
+      }
+      return (r, col);
+    }
+
+    final rotatedArrows = baseArrows.map((e) {
+      final pos = rotateCell(e.$2, e.$3);
+      var dir = e.$4;
+      for (var k = 0; k < rot; k++) {
         dir = _rotateCw(dir);
       }
+      final isMysteryTile = hasMystery && (e.$1 == 3 || e.$1 == 4);
+      final iceHits = hasIce && (e.$1 == 2 || e.$1 == 6) ? 1 : 0;
       return ArrowTile(
         id: e.$1,
-        row: r,
-        col: col,
+        row: pos.$1,
+        col: pos.$2,
         direction: dir,
         arrowColor: e.$5,
+        isMystery: isMysteryTile,
+        isRevealed: false,
+        iceHitsRemaining: iceHits,
       );
     }).toList();
+
+    // (0, 0) sits outside every base arrow ray so rotation keeps it non-blocking.
+    final stonePos = rotateCell(0, 0);
+    final stones = hasStone
+        ? [StoneBlocker(row: stonePos.$1, col: stonePos.$2)]
+        : const <StoneBlocker>[];
 
     final gates = [
       ColorGate(arrowColor: c(4), requiredCount: 2),
@@ -169,6 +198,7 @@ class TrainingLevels {
         difficulty: LevelDifficulty.flow,
         arrows: rotatedArrows,
         gates: gates,
+        stones: stones,
       ),
     );
   }

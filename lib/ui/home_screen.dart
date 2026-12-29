@@ -1801,7 +1801,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                         'stars': widget.progress.lifetimeStars,
                         'url': ShareCardService.playStoreUrl,
                       });
-                      await ShareCardService.sharePosterCard(
+                      final shared = await ShareCardService.sharePosterCard(
                         context: context,
                         theme: t,
                         headline: l10n.t('posterBeatMe'),
@@ -1813,10 +1813,12 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                         shareTitle: l10n.t('shareApp'),
                         fileName: 'clearlane_invite.png',
                       );
-                      final bonus = widget.progress
-                          .recordSocialShareAndMaybeGrantWeeklyBonus();
-                      if (bonus > 0) {
-                        widget.onStateChanged();
+                      if (shared) {
+                        final bonus = widget.progress
+                            .recordSocialShareAndMaybeGrantWeeklyBonus();
+                        if (bonus > 0) {
+                          widget.onStateChanged();
+                        }
                       }
                     },
                   ),

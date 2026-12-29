@@ -1,17 +1,22 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum AuthProviderType { guest, google, playGames, email }
 
-/// Offline-first Multi-Option Account & Cloud Save manager.
-/// Keeps Guest Play zero-friction on launch, supports linking Google,
-/// Google Play Games, or Email credentials, respects Strict Minor Privacy Mode
-/// (under-18 DPDP/COPPA safeguard), and provides 1-tap Account & Data Deletion
-/// ready for direct Firebase Auth + Firestore hookup.
+/// Offline-first Multi-Option Local Profile manager (Phase 1 Preview).
+/// Real Google Sign-In / Play Games / Firebase Auth & cloud backup are planned
+/// for Phase 4. Keeps Guest Play zero-friction, respects Strict Minor Privacy
+/// Mode (under-18 DPDP/COPPA safeguard), validates email format, and provides
+/// 1-tap local account & data deletion without fabricating external credentials.
 class AccountService {
   static const _kProvider = 'acc_provider';
   static const _kDisplayName = 'acc_display_name';
   static const _kEmail = 'acc_email';
   static const _kLastSyncMs = 'acc_last_sync_ms';
+
+  static final RegExp _emailPattern = RegExp(
+    r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$',
+  );
 
   AuthProviderType provider = AuthProviderType.guest;
   String displayName = 'Guest Player';
@@ -20,16 +25,37 @@ class AccountService {
 
   bool get isSignedIn => provider != AuthProviderType.guest;
 
+  /// True while authentication runs locally without a live cloud identity provider.
+  bool get isLocalPreview => true;
+
+  static bool isValidEmail(String raw) => _emailPattern.hasMatch(raw.trim());
+
   Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_kProvider) ?? 'guest';
-    provider = AuthProviderType.values.firstWhere(
-      (e) => e.name == raw,
-      orElse: () => AuthProviderType.guest,
-    );
-    displayName = prefs.getString(_kDisplayName) ?? 'Guest Player';
-    email = prefs.getString(_kEmail);
-    lastSyncMs = prefs.getInt(_kLastSyncMs) ?? 0;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rawObj = prefs.get(_kProvider);
+      final raw = rawObj is String ? rawObj : 'guest';
+      provider = AuthProviderType.values.firstWhere(
+        (e) => e.name == raw,
+        orElse: () => AuthProviderType.guest,
+      );
+      final nameObj = prefs.get(_kDisplayName);
+      displayName = (nameObj is String && nameObj.trim().isNotEmpty)
+          ? nameObj.trim()
+          : 'Guest Player';
+      final emailObj = prefs.get(_kEmail);
+      email = emailObj is String && emailObj.trim().isNotEmpty
+          ? emailObj.trim()
+          : null;
+      final syncObj = prefs.get(_kLastSyncMs);
+      lastSyncMs = syncObj is int && syncObj >= 0 ? syncObj : 0;
+    } catch (e) {
+      debugPrint('ClearLane AccountService.load failed: $e');
+      provider = AuthProviderType.guest;
+      displayName = 'Guest Player';
+      email = null;
+      lastSyncMs = 0;
+    }
   }
 
   Future<bool> signInWithProvider({
@@ -44,38 +70,45 @@ class AccountService {
       return false;
     }
 
+    final trimmedEmail = userEmail?.trim();
+    final trimmedName = userDisplayName?.trim();
+
+    if (target == AuthProviderType.email) {
+      if (trimmedEmail == null || !isValidEmail(trimmedEmail)) {
+        return false;
+      }
+    }
+
     provider = target;
     switch (target) {
       case AuthProviderType.guest:
         displayName = 'Guest Player';
         email = null;
       case AuthProviderType.google:
-        email = (userEmail != null && userEmail.trim().isNotEmpty)
-            ? userEmail.trim()
-            : 'player@gmail.com';
-        displayName = (userDisplayName != null && userDisplayName.trim().isNotEmpty)
-            ? userDisplayName.trim()
-            : email!.split('@').first;
+        email = (trimmedEmail != null && isValidEmail(trimmedEmail))
+            ? trimmedEmail
+            : null;
+        displayName = (trimmedName != null && trimmedName.isNotEmpty)
+            ? trimmedName
+            : (email != null ? email!.split('@').first : 'Google Preview');
       case AuthProviderType.playGames:
         email = null;
-        displayName = (userDisplayName != null && userDisplayName.trim().isNotEmpty)
-            ? userDisplayName.trim()
+        displayName = (trimmedName != null && trimmedName.isNotEmpty)
+            ? trimmedName
             : 'Play Games Player';
       case AuthProviderType.email:
-        email = (userEmail != null && userEmail.trim().isNotEmpty)
-            ? userEmail.trim()
-            : 'player@clearlane.app';
-        displayName = (userDisplayName != null && userDisplayName.trim().isNotEmpty)
-            ? userDisplayName.trim()
-            : email!.split('@').first;
+        email = trimmedEmail;
+        displayName = (trimmedName != null && trimmedName.isNotEmpty)
+            ? trimmedName
+            : trimmedEmail!.split('@').first;
     }
-    lastSyncMs = DateTime.now().millisecondsSinceEpoch;
+    lastSyncMs = 0; // No cloud sync occurs in local preview mode.
     await save();
     return true;
   }
 
   Future<void> markSyncedNow() async {
-    if (!isSignedIn) return;
+    if (!isSignedIn || isLocalPreview) return;
     lastSyncMs = DateTime.now().millisecondsSinceEpoch;
     await save();
   }
@@ -89,14 +122,18 @@ class AccountService {
   }
 
   Future<void> save() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kProvider, provider.name);
-    await prefs.setString(_kDisplayName, displayName);
-    if (email != null) {
-      await prefs.setString(_kEmail, email!);
-    } else {
-      await prefs.remove(_kEmail);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kProvider, provider.name);
+      await prefs.setString(_kDisplayName, displayName);
+      if (email != null) {
+        await prefs.setString(_kEmail, email!);
+      } else {
+        await prefs.remove(_kEmail);
+      }
+      await prefs.setInt(_kLastSyncMs, lastSyncMs);
+    } catch (e) {
+      debugPrint('ClearLane AccountService.save failed: $e');
     }
-    await prefs.setInt(_kLastSyncMs, lastSyncMs);
   }
 }

@@ -146,7 +146,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
         'stars': stars,
         'url': ShareCardService.playStoreUrl,
       });
-      await ShareCardService.sharePosterCard(
+      final shared = await ShareCardService.sharePosterCard(
         context: context,
         theme: t,
         headline: l10n.t('posterBeatMe'),
@@ -158,11 +158,13 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
         shareTitle: l10n.t('shareApp'),
         fileName: 'clearlane_invite.png',
       );
-      final bonus = widget.progress.recordSocialShareAndMaybeGrantWeeklyBonus();
-      if (bonus > 0) {
-        widget.onChanged();
-        SoundService.instance.playCoinGain();
-        _toast('+$bonus ${l10n.t('freeCoins')}!');
+      if (shared) {
+        final bonus = widget.progress.recordSocialShareAndMaybeGrantWeeklyBonus();
+        if (bonus > 0) {
+          widget.onChanged();
+          SoundService.instance.playCoinGain();
+          _toast('+$bonus ${l10n.t('freeCoins')}!');
+        }
       }
     } finally {
       if (mounted) setState(() => _isSharing = false);

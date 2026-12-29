@@ -258,12 +258,24 @@ class StageBlueprint {
   static List<BenchmarkTier> targetBenchmarks({
     required int arrowCount,
     required int parEffort,
+    LevelRole role = LevelRole.flow,
   }) {
     final targetTime = max(12, (arrowCount * 2.5).round());
     final geniusTime = max(10, (targetTime * 0.72).round());
     final parTime = max(12, (targetTime * 0.88).round());
     final sharpTime = max(15, (targetTime * 1.05).round());
     final flowTime = max(20, (targetTime * 1.30).round());
+
+    final sharpStars = calculateFiveStars(
+      role: role,
+      playerEffort: parEffort + 2,
+      parEffort: parEffort,
+    );
+    final flowStars = calculateFiveStars(
+      role: role,
+      playerEffort: parEffort + 4,
+      parEffort: parEffort,
+    );
 
     return [
       BenchmarkTier(
@@ -298,28 +310,28 @@ class StageBlueprint {
         key: 'sharp',
         effort: parEffort + 2,
         timeSeconds: sharpTime,
-        stars: 4,
+        stars: sharpStars,
         score: calculateCompositeScore(
           arrowCount: arrowCount,
           parEffort: parEffort,
           playerEffort: parEffort + 2,
           elapsedSeconds: sharpTime,
           maxCombo: 5,
-          stars: 4,
+          stars: sharpStars,
         ),
       ),
       BenchmarkTier(
         key: 'flow',
         effort: parEffort + 4,
         timeSeconds: flowTime,
-        stars: 3,
+        stars: flowStars,
         score: calculateCompositeScore(
           arrowCount: arrowCount,
           parEffort: parEffort,
           playerEffort: parEffort + 4,
           elapsedSeconds: flowTime,
           maxCombo: 3,
-          stars: 3,
+          stars: flowStars,
         ),
       ),
     ];
@@ -418,72 +430,20 @@ class StageBlueprint {
                 ? const [ClearLaneMechanic.ice, ClearLaneMechanic.stone]
                 : const [ClearLaneMechanic.ice, ClearLaneMechanic.mystery]);
       case 5:
-        return levelInStage <= 2
-            ? const [ClearLaneMechanic.keyLock]
-            : const [ClearLaneMechanic.keyLock, ClearLaneMechanic.ice];
-      case 6:
-        return levelInStage <= 2
-            ? const [ClearLaneMechanic.long2]
-            : const [ClearLaneMechanic.long2, ClearLaneMechanic.stone];
-      case 7:
-        return levelInStage <= 2
-            ? const [ClearLaneMechanic.portal]
-            : const [ClearLaneMechanic.portal, ClearLaneMechanic.long2];
-      case 8:
-        return levelInStage <= 2
-            ? const [ClearLaneMechanic.bomb]
-            : const [ClearLaneMechanic.bomb, ClearLaneMechanic.ice];
-      case 9:
-        return levelInStage <= 2
-            ? const [ClearLaneMechanic.dualGate]
-            : const [ClearLaneMechanic.dualGate, ClearLaneMechanic.portal];
       default:
-        return _rotateInfiniteCombo(stage);
+        // Matches LevelGenerator._activeM4Mechanics until Phase 2 mechanics ship
+        // (prevents phantom mechanics from skewing Sprint timers or Boss rules).
+        return switch ((stage - 5) % 4) {
+          0 => const [ClearLaneMechanic.stone, ClearLaneMechanic.ice],
+          1 => const [ClearLaneMechanic.mystery, ClearLaneMechanic.ice],
+          2 => const [ClearLaneMechanic.stone, ClearLaneMechanic.mystery],
+          _ => const [
+              ClearLaneMechanic.stone,
+              ClearLaneMechanic.mystery,
+              ClearLaneMechanic.ice,
+            ],
+        };
     }
-  }
-
-  static List<ClearLaneMechanic> _rotateInfiniteCombo(int stage) {
-    final validCombos = _allValidCombos();
-    final idx = (stage - 10) % validCombos.length;
-    return validCombos[idx];
-  }
-
-  static List<List<ClearLaneMechanic>> _allValidCombos() {
-    const all = ClearLaneMechanic.values;
-    final out = <List<ClearLaneMechanic>>[];
-
-    bool isBanned(Set<ClearLaneMechanic> s) {
-      if (s.contains(ClearLaneMechanic.mystery) &&
-          s.contains(ClearLaneMechanic.bomb)) {
-        return true;
-      }
-      if (s.contains(ClearLaneMechanic.long2) &&
-          s.contains(ClearLaneMechanic.dualGate)) {
-        return true;
-      }
-      if (s.contains(ClearLaneMechanic.bomb) &&
-          s.contains(ClearLaneMechanic.ice) &&
-          s.contains(ClearLaneMechanic.keyLock)) {
-        return true;
-      }
-      return false;
-    }
-
-    for (var i = 0; i < all.length; i++) {
-      for (var j = i + 1; j < all.length; j++) {
-        final pair = {all[i], all[j]};
-        if (!isBanned(pair)) out.add([all[i], all[j]]);
-      }
-    }
-    for (var i = 0; i < all.length; i++) {
-      for (var j = i + 1; j < all.length; j++) {
-        for (var k = j + 1; k < all.length; k++) {
-          final triple = {all[i], all[j], all[k]};
-          if (!isBanned(triple)) out.add([all[i], all[j], all[k]]);
-        }
-      }
-    }
-    return out;
   }
 
   static int _computeTimerSeconds({
