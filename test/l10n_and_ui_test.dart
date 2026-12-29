@@ -1858,4 +1858,58 @@ void main() {
       );
     }
   });
+
+  test('SoundService.panForColumn maps board columns symmetrically within stereo bounds', () {
+    expect(SoundService.panForColumn(0, 1), equals(0.0));
+    expect(SoundService.panForColumn(0, 0), equals(0.0));
+    final left = SoundService.panForColumn(0, 6);
+    final midLeft = SoundService.panForColumn(2, 6);
+    final midRight = SoundService.panForColumn(3, 6);
+    final right = SoundService.panForColumn(5, 6);
+    expect(left, lessThan(0));
+    expect(right, greaterThan(0));
+    expect(left, closeTo(-right, 0.0001));
+    expect(midLeft, closeTo(-midRight, 0.0001));
+    expect(left.abs(), lessThanOrEqualTo(0.68));
+    expect(right.abs(), lessThanOrEqualTo(0.68));
+  });
+
+  test('ArrowColor palette has 6 unique jewel-cut colors with strong ocean-vs-violet separation', () {
+    final colors = ArrowColor.values.map((c) => c.color.toARGB32()).toSet();
+    expect(colors.length, equals(ArrowColor.values.length));
+    final ocean = ArrowColor.ocean.color;
+    final violet = ArrowColor.violet.color;
+    final redDelta = (ocean.r - violet.r).abs();
+    final blueDelta = (ocean.b - violet.b).abs();
+    expect(redDelta + blueDelta, greaterThan(0.55));
+  });
+
+  testWidgets('SettingsRoadmapSheet shows honest Coming Soon badges on unshipped Stages 5-10', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: SettingsRoadmapSheet(
+            progress: progress,
+            activeStage: 8,
+            onLanguageChanged: (_) {},
+            onStartPractice: () {},
+            onStateChanged: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Coming Soon'), findsNWidgets(6));
+  });
 }
