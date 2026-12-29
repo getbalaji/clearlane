@@ -100,6 +100,7 @@ class LevelSolver {
     }
 
     final arrowCounts = <ArrowColor, int>{};
+    final linkGroups = <int, List<ArrowTile>>{};
     var hasKey = false;
     var hasLocked = false;
     for (final a in level.arrows) {
@@ -108,6 +109,18 @@ class LevelSolver {
       }
       if (a.length < 1 || a.length > 2) {
         errors.add('Arrow ${a.id} has invalid length: ${a.length}');
+      }
+      if (a.isTurntable && a.length != 1) {
+        errors.add('Turntable arrow ${a.id} must have length 1');
+      }
+      if (a.linkGroupId != null) {
+        if (a.length != 1) {
+          errors.add('Linked arrow ${a.id} must have length 1');
+        }
+        if (a.isTurntable) {
+          errors.add('Arrow ${a.id} cannot be both linked and turntable');
+        }
+        linkGroups.putIfAbsent(a.linkGroupId!, () => []).add(a);
       }
       if (a.bombMovesRemaining != null && a.bombMovesRemaining! <= 0) {
         errors.add('Arrow ${a.id} bomb countdown must be >= 1');
@@ -130,6 +143,23 @@ class LevelSolver {
         }
       }
       arrowCounts[a.arrowColor] = (arrowCounts[a.arrowColor] ?? 0) + 1;
+    }
+
+    for (final entry in linkGroups.entries) {
+      final members = entry.value;
+      if (members.length != 2) {
+        errors.add(
+          'Link group ${entry.key} must have exactly 2 arrows (got ${members.length})',
+        );
+      } else {
+        final dist = (members[0].row - members[1].row).abs() +
+            (members[0].col - members[1].col).abs();
+        if (dist != 1) {
+          errors.add(
+            'Link group ${entry.key} arrows must be orthogonally adjacent',
+          );
+        }
+      }
     }
 
     if (hasLocked && !hasKey) {
@@ -249,6 +279,193 @@ class LevelSolver {
     }
   }
 
+  static int _countCompletedGates(List<ColorGate> gates, List<int> filled) {
+    var count = 0;
+    for (var i = 0; i < gates.length; i++) {
+      if (filled[i] >= gates[i].requiredCount) count++;
+    }
+    return count;
+  }
+
+  static ArrowDirection _rotateDirCw(ArrowDirection dir, int times) {
+    var d = dir;
+    final steps = times % 4;
+    for (var k = 0; k < steps; k++) {
+      d = d.rotatedClockwise;
+    }
+    return d;
+  }
+
+  static List<List<ArrowTile>> _legalMoves(
+    List<ArrowTile> rem,
+    int rows,
+    int cols,
+    List<List<bool>> grid,
+    List<PortalPair> portals,
+  ) {
+    final byLink = <int, List<ArrowTile>>{};
+    for (final a in rem) {
+      if (a.linkGroupId != null) {
+        byLink.putIfAbsent(a.linkGroupId!, () => []).add(a);
+      }
+    }
+    final seenLinks = <int>{};
+    final moves = <List<ArrowTile>>[];
+    for (final a in rem) {
+      final gid = a.linkGroupId;
+      if (gid == null) {
+        if (isArrowUnblocked(a, rows, cols, grid, portals: portals)) {
+          moves.add([a]);
+        }
+      } else if (seenLinks.add(gid)) {
+        final pair = byLink[gid]!;
+        if (pair.length == 2 &&
+            isArrowUnblocked(pair[0], rows, cols, grid, portals: portals) &&
+            isArrowUnblocked(pair[1], rows, cols, grid, portals: portals)) {
+          pair.sort((x, y) => x.id.compareTo(y.id));
+          moves.add(pair);
+        }
+      }
+    }
+    return moves;
+  }
+
+  static ({
+    bool exploded,
+    List<ArrowTile> nextRem,
+    List<ArrowColor> nextBuf,
+    List<int> nextFilled,
+    int parksAdded,
+    int gatesCompletedDelta,
+  }) _applyMove({
+    required List<ArrowTile> rem,
+    required List<ArrowTile> move,
+    required List<ArrowColor> buf,
+    required List<int> filled,
+    required List<ColorGate> gates,
+    required bool dualGateMode,
+  }) {
+    final moveIds = move.map((m) => m.id).toSet();
+    final unlockedKey = move.any((m) => m.isKey);
+    final nextRem = <ArrowTile>[];
+    for (final e in rem) {
+      if (moveIds.contains(e.id)) continue;
+      var updated = e;
+      if (unlockedKey && e.isLocked) {
+        updated = updated.copyWith(isLocked: false);
+      }
+      if (e.isBomb) {
+        final nextCount = e.bombMovesRemaining! - 1;
+        if (nextCount <= 0) {
+          return (
+            exploded: true,
+            nextRem: const [],
+            nextBuf: const [],
+            nextFilled: const [],
+            parksAdded: 0,
+            gatesCompletedDelta: 0,
+          );
+        }
+        updated = updated.copyWith(bombMovesRemaining: nextCount);
+      }
+      nextRem.add(updated);
+    }
+
+    final nextBuf = List<ArrowColor>.from(buf);
+    final nextFilled = List<int>.from(filled);
+    final prevCompleted = _countCompletedGates(gates, nextFilled);
+    var parksAdded = 0;
+    for (final pick in move) {
+      final curOpen = activeGateIndicesFor(gates, nextFilled, dualGateMode);
+      int? matchedGateIdx;
+      for (final gi in curOpen) {
+        if (gates[gi].arrowColor == pick.arrowColor) {
+          matchedGateIdx = gi;
+          break;
+        }
+      }
+      if (matchedGateIdx != null) {
+        nextFilled[matchedGateIdx]++;
+      } else {
+        nextBuf.add(pick.arrowColor);
+        parksAdded++;
+      }
+    }
+
+    _drainBufferIntoOpenGates(nextBuf, gates, nextFilled, dualGateMode);
+    final completedDelta = _countCompletedGates(gates, nextFilled) - prevCompleted;
+    if (completedDelta > 0) {
+      final rotSteps = completedDelta % 4;
+      if (rotSteps > 0) {
+        for (var i = 0; i < nextRem.length; i++) {
+          final a = nextRem[i];
+          if (a.isTurntable) {
+            nextRem[i] = a.copyWith(direction: _rotateDirCw(a.direction, rotSteps));
+          }
+        }
+      }
+    }
+
+    return (
+      exploded: false,
+      nextRem: nextRem,
+      nextBuf: nextBuf,
+      nextFilled: nextFilled,
+      parksAdded: parksAdded,
+      gatesCompletedDelta: completedDelta,
+    );
+  }
+
+  /// Computes how many gates complete strictly BEFORE each arrow's move when
+  /// cleared in ascending ID order (grouping linked pairs atomically).
+  /// Used by `LevelGenerator` to back-rotate turntable initial directions.
+  static Map<int, int> gatesCompletedBeforeIdOrder(ClearLaneLevel level) {
+    final sorted = List<ArrowTile>.from(level.arrows)
+      ..sort((a, b) => a.id.compareTo(b.id));
+    final byLink = <int, List<ArrowTile>>{};
+    for (final a in sorted) {
+      if (a.linkGroupId != null) {
+        byLink.putIfAbsent(a.linkGroupId!, () => []).add(a);
+      }
+    }
+    final consumed = <int>{};
+    final filled = List<int>.filled(level.gates.length, 0);
+    final buf = <ArrowColor>[];
+    final result = <int, int>{};
+    var completedSoFar = 0;
+
+    for (final a in sorted) {
+      if (consumed.contains(a.id)) continue;
+      final move = a.linkGroupId != null
+          ? (List<ArrowTile>.from(byLink[a.linkGroupId!]!)
+            ..sort((x, y) => x.id.compareTo(y.id)))
+          : [a];
+      for (final m in move) {
+        consumed.add(m.id);
+        result[m.id] = completedSoFar;
+      }
+      final prev = _countCompletedGates(level.gates, filled);
+      for (final m in move) {
+        final open = activeGateIndicesFor(level.gates, filled, level.dualGateMode);
+        int? match;
+        for (final gi in open) {
+          if (level.gates[gi].arrowColor == m.arrowColor) {
+            match = gi;
+            break;
+          }
+        }
+        if (match != null) {
+          filled[match]++;
+        } else {
+          buf.add(m.arrowColor);
+        }
+      }
+      _drainBufferIntoOpenGates(buf, level.gates, filled, level.dualGateMode);
+      completedSoFar += _countCompletedGates(level.gates, filled) - prev;
+    }
+    return result;
+  }
+
   static SolveStatus _solveFromState({
     required List<ArrowTile> remaining,
     required List<ArrowColor> buffer,
@@ -271,6 +488,7 @@ class LevelSolver {
 
     final hasAnyBombs = remaining.any((a) => a.isBomb);
     final hasAnyLocks = remaining.any((a) => a.isLocked);
+    final hasAnyTurntables = remaining.any((a) => a.isTurntable);
 
     // Reuse a single flat occupancy grid mutated in-place during DFS.
     final grid = List.generate(rows, (_) => List<bool>.filled(cols, false));
@@ -293,11 +511,26 @@ class LevelSolver {
         return false;
       }
 
+      var curRem = rem;
       final curBuffer = List<ArrowColor>.from(buf);
       final curFilled = List<int>.from(filled);
+      final prevCompleted = _countCompletedGates(gates, curFilled);
       _drainBufferIntoOpenGates(curBuffer, gates, curFilled, dualGateMode);
+      final entryCompletedDelta =
+          _countCompletedGates(gates, curFilled) - prevCompleted;
+      if (entryCompletedDelta > 0 && hasAnyTurntables) {
+        final steps = entryCompletedDelta % 4;
+        if (steps > 0) {
+          curRem = [
+            for (final a in curRem)
+              a.isTurntable
+                  ? a.copyWith(direction: _rotateDirCw(a.direction, steps))
+                  : a,
+          ];
+        }
+      }
 
-      if (rem.isEmpty) {
+      if (curRem.isEmpty) {
         return curBuffer.isEmpty &&
             activeGateIndicesFor(gates, curFilled, dualGateMode).isEmpty;
       }
@@ -308,77 +541,53 @@ class LevelSolver {
       final gateKey = dualGateMode
           ? open.map((i) => '$i:${curFilled[i]}').join(',')
           : (open.isEmpty ? 'done' : '${open.first}:${curFilled[open.first]}');
-      final lockKey = hasAnyLocks ? (rem.any((a) => a.isLocked) ? 'L' : 'U') : '';
+      final lockKey = hasAnyLocks ? (curRem.any((a) => a.isLocked) ? 'L' : 'U') : '';
       final bombKey = hasAnyBombs
-          ? '|${rem.where((a) => a.isBomb).map((a) => '${a.id}=${a.bombMovesRemaining}').join(',')}'
+          ? '|${curRem.where((a) => a.isBomb).map((a) => '${a.id}=${a.bombMovesRemaining}').join(',')}'
           : '';
-      final stateKey =
-          '${rem.map((e) => e.id).join(',')}|${sortedBuf.join(',')}|$gateKey|$lockKey$bombKey';
+      final remKey = hasAnyTurntables
+          ? curRem.map((e) => e.isTurntable ? '${e.id}:${e.direction.index}' : '${e.id}').join(',')
+          : curRem.map((e) => e.id).join(',');
+      final stateKey = '$remKey|${sortedBuf.join(',')}|$gateKey|$lockKey$bombKey';
       if (!visitedStates.add(stateKey)) return false;
 
-      final unblocked = <ArrowTile>[];
-      for (final a in rem) {
-        if (isArrowUnblocked(a, rows, cols, grid, portals: portals)) {
-          unblocked.add(a);
-        }
-      }
-      if (unblocked.isEmpty) return false;
+      final moves = _legalMoves(curRem, rows, cols, grid, portals);
+      if (moves.isEmpty) return false;
 
       final openColors = open.map((i) => gates[i].arrowColor).toSet();
-      final locksPresent = rem.any((a) => a.isLocked);
-      unblocked.sort((a, b) {
-        int rank(ArrowTile t) {
-          if (t.isBomb && t.bombMovesRemaining! <= 2) return 0;
-          if (locksPresent && t.isKey) return 1;
-          if (openColors.contains(t.arrowColor)) return 2;
-          return 3;
+      final locksPresent = curRem.any((a) => a.isLocked);
+      moves.sort((ma, mb) {
+        int rank(List<ArrowTile> m) {
+          if (m.any((t) => t.isBomb && t.bombMovesRemaining! <= 2)) return 0;
+          if (locksPresent && m.any((t) => t.isKey)) return 1;
+          if (m.every((t) => openColors.contains(t.arrowColor))) return 2;
+          if (m.any((t) => openColors.contains(t.arrowColor))) return 3;
+          return 4;
         }
 
-        final rCmp = rank(a).compareTo(rank(b));
+        final rCmp = rank(ma).compareTo(rank(mb));
         if (rCmp != 0) return rCmp;
-        return a.id.compareTo(b.id);
+        return ma.first.id.compareTo(mb.first.id);
       });
 
-      for (final pick in unblocked) {
-        var bombExploded = false;
-        final nextRem = <ArrowTile>[];
-        for (final e in rem) {
-          if (e.id == pick.id) continue;
-          var updated = e;
-          if (pick.isKey && e.isLocked) {
-            updated = updated.copyWith(isLocked: false);
-          }
-          if (e.isBomb) {
-            final nextCount = e.bombMovesRemaining! - 1;
-            if (nextCount <= 0) {
-              bombExploded = true;
-              break;
-            }
-            updated = updated.copyWith(bombMovesRemaining: nextCount);
-          }
-          nextRem.add(updated);
-        }
-        if (bombExploded) continue;
+      for (final move in moves) {
+        final res = _applyMove(
+          rem: curRem,
+          move: move,
+          buf: curBuffer,
+          filled: curFilled,
+          gates: gates,
+          dualGateMode: dualGateMode,
+        );
+        if (res.exploded) continue;
 
-        final nextBuf = List<ArrowColor>.from(curBuffer);
-        final nextFilled = List<int>.from(curFilled);
-        final curOpen = activeGateIndicesFor(gates, nextFilled, dualGateMode);
-        int? matchedGateIdx;
-        for (final gi in curOpen) {
-          if (gates[gi].arrowColor == pick.arrowColor) {
-            matchedGateIdx = gi;
-            break;
-          }
+        for (final m in move) {
+          _markArrow(grid, m, false);
         }
-        if (matchedGateIdx != null) {
-          nextFilled[matchedGateIdx]++;
-        } else {
-          nextBuf.add(pick.arrowColor);
+        final ok = dfs(res.nextRem, res.nextBuf, res.nextFilled);
+        for (final m in move) {
+          _markArrow(grid, m, true);
         }
-
-        _markArrow(grid, pick, false);
-        final ok = dfs(nextRem, nextBuf, nextFilled);
-        _markArrow(grid, pick, true);
         if (ok) return true;
       }
 
@@ -421,34 +630,15 @@ class LevelSolver {
       for (final a in sortedArrows) a.id: a,
     };
 
-    // Upper-bound par from reverse-construction ID order.
-    final idBuf = <ArrowColor>[];
-    final idFilled = List<int>.filled(level.gates.length, 0);
-    var bestParks = 0;
-    for (final a in sortedArrows) {
-      final open =
-          activeGateIndicesFor(level.gates, idFilled, level.dualGateMode);
-      int? match;
-      for (final gi in open) {
-        if (level.gates[gi].arrowColor == a.arrowColor) {
-          match = gi;
-          break;
-        }
-      }
-      if (match != null) {
-        idFilled[match]++;
-      } else {
-        idBuf.add(a.arrowColor);
-        bestParks++;
-      }
-      _drainBufferIntoOpenGates(idBuf, level.gates, idFilled, level.dualGateMode);
-    }
+    // Upper-bound par from reverse-construction ID order (respects linked pairs & turntables).
+    final idSim = _simulateIdExitOrder(level);
+    var bestParks = idSim.parks;
 
-    // Beam search for classic single-gate boards without dynamic locks/bombs;
+    // Beam search for classic single-gate boards without dynamic locks/bombs/links/turntables;
     // preserves exact historical par estimates on Stage 1-4 while remaining fast
     // for Phase 2 boards.
     if (level.dualGateMode ||
-        level.arrows.any((a) => a.isLocked || a.isBomb)) {
+        level.arrows.any((a) => a.isLocked || a.isBomb || a.isLinked || a.isTurntable)) {
       return ParEstimate(
         parEffort: arrowCount + bestParks,
         parParks: bestParks,
@@ -587,10 +777,12 @@ class LevelSolver {
     );
   }
 
-  static bool _verifyIdExitOrder(ClearLaneLevel level) {
-    if (level.arrows.isEmpty) return level.gates.isEmpty;
+  static ({bool ok, int parks}) _simulateIdExitOrder(ClearLaneLevel level) {
+    if (level.arrows.isEmpty) {
+      return (ok: level.gates.isEmpty, parks: 0);
+    }
 
-    final alive = List<ArrowTile>.from(level.arrows)
+    var alive = List<ArrowTile>.from(level.arrows)
       ..sort((a, b) => a.id.compareTo(b.id));
     final occupied = List.generate(
       level.rows,
@@ -603,60 +795,64 @@ class LevelSolver {
       _markArrow(occupied, a, true);
     }
 
-    final buffer = <ArrowColor>[];
-    final filled = List<int>.filled(level.gates.length, 0);
+    var buffer = <ArrowColor>[];
+    var filled = List<int>.filled(level.gates.length, 0);
+    var totalParks = 0;
 
-    for (var i = 0; i < alive.length; i++) {
-      final pick = alive[i];
-      if (!isArrowUnblocked(
-        pick,
-        level.rows,
-        level.cols,
-        occupied,
-        portals: level.portals,
-      )) {
-        return false;
-      }
-      _markArrow(occupied, pick, false);
+    while (alive.isNotEmpty) {
+      final first = alive.first;
+      final move = first.linkGroupId == null
+          ? [first]
+          : (alive
+              .where((a) => a.linkGroupId == first.linkGroupId)
+              .toList()
+            ..sort((x, y) => x.id.compareTo(y.id)));
 
-      for (var j = i + 1; j < alive.length; j++) {
-        var next = alive[j];
-        if (pick.isKey && next.isLocked) {
-          next = next.copyWith(isLocked: false);
-        }
-        if (next.isBomb) {
-          final remMoves = next.bombMovesRemaining! - 1;
-          if (remMoves <= 0) return false;
-          next = next.copyWith(bombMovesRemaining: remMoves);
-        }
-        alive[j] = next;
+      if (move.any((m) => !isArrowUnblocked(
+            m,
+            level.rows,
+            level.cols,
+            occupied,
+            portals: level.portals,
+          ))) {
+        return (ok: false, parks: totalParks);
       }
 
-      final open =
-          activeGateIndicesFor(level.gates, filled, level.dualGateMode);
-      int? match;
-      for (final gi in open) {
-        if (level.gates[gi].arrowColor == pick.arrowColor) {
-          match = gi;
-          break;
-        }
-      }
-      if (match != null) {
-        filled[match]++;
-      } else {
-        buffer.add(pick.arrowColor);
+      for (final m in move) {
+        _markArrow(occupied, m, false);
       }
 
-      _drainBufferIntoOpenGates(buffer, level.gates, filled, level.dualGateMode);
+      final res = _applyMove(
+        rem: alive,
+        move: move,
+        buf: buffer,
+        filled: filled,
+        gates: level.gates,
+        dualGateMode: level.dualGateMode,
+      );
+      if (res.exploded) return (ok: false, parks: totalParks);
+      alive = res.nextRem;
+      buffer = res.nextBuf;
+      filled = res.nextFilled;
+      totalParks += res.parksAdded;
 
-      if (buffer.length >= level.bufferCapacity) {
-        return false;
+      if (buffer.length >= level.bufferCapacity &&
+          !(alive.isEmpty && buffer.isEmpty)) {
+        return (ok: false, parks: totalParks);
       }
     }
 
-    return buffer.isEmpty &&
+    final ok = buffer.isEmpty &&
         activeGateIndicesFor(level.gates, filled, level.dualGateMode).isEmpty;
+    return (ok: ok, parks: totalParks);
   }
+
+  static bool _verifyIdExitOrder(ClearLaneLevel level) =>
+      _simulateIdExitOrder(level).ok;
+
+  /// Exposed for generator self-verification so Stage 11–12 boards prove exact solvability.
+  static bool verifyIdExitOrder(ClearLaneLevel level) =>
+      _verifyIdExitOrder(level);
 
   /// Buffer- and solvability-aware hint lookup so paid hints never suggest
   /// a locked arrow, immediate bomb detonation, buffer-jamming loss, or dead-end.
@@ -686,10 +882,8 @@ class LevelSolver {
       _markArrow(occupied, a, true);
     }
 
-    final unblocked = remaining
-        .where((a) => isArrowUnblocked(a, rows, cols, occupied, portals: portals))
-        .toList();
-    if (unblocked.isEmpty) return null;
+    final moves = _legalMoves(remaining, rows, cols, occupied, portals);
+    if (moves.isEmpty) return null;
 
     final baseFilled = [
       for (var i = 0; i < gates.length; i++)
@@ -706,92 +900,65 @@ class LevelSolver {
         ? gates[open.last + 1].arrowColor
         : null;
 
-    unblocked.sort((a, b) {
-      int rank(ArrowTile t) {
-        if (t.isBomb && t.bombMovesRemaining! <= 2) return 0;
-        if (locksPresent && t.isKey) return 1;
-        if (openColors.contains(t.arrowColor)) return 2;
-        if (t.arrowColor == nextColor) return 3;
-        return 4;
+    moves.sort((ma, mb) {
+      int rank(List<ArrowTile> m) {
+        if (m.any((t) => t.isBomb && t.bombMovesRemaining! <= 2)) return 0;
+        if (locksPresent && m.any((t) => t.isKey)) return 1;
+        if (m.every((t) => openColors.contains(t.arrowColor))) return 2;
+        if (m.any((t) => openColors.contains(t.arrowColor))) return 3;
+        if (m.any((t) => t.arrowColor == nextColor)) return 4;
+        return 5;
       }
 
-      final rCmp = rank(a).compareTo(rank(b));
+      final rCmp = rank(ma).compareTo(rank(mb));
       if (rCmp != 0) return rCmp;
-      return a.id.compareTo(b.id);
+      return ma.first.id.compareTo(mb.first.id);
     });
 
-    HintReason reasonFor(ArrowTile pick) {
-      if (pick.isBomb && (pick.bombMovesRemaining ?? 99) <= 2) {
+    HintReason reasonFor(List<ArrowTile> move) {
+      if (move.any((p) => p.isBomb && (p.bombMovesRemaining ?? 99) <= 2)) {
         return HintReason.defuseBomb;
       }
-      if (locksPresent && pick.isKey) {
+      if (locksPresent && move.any((p) => p.isKey)) {
         return HintReason.unlockKey;
       }
-      if (pick.isFrozen) {
+      if (move.any((p) => p.isFrozen)) {
         return HintReason.crackIce;
       }
-      if (openColors.contains(pick.arrowColor)) {
+      if (move.any((p) => openColors.contains(p.arrowColor))) {
         return HintReason.clearGate;
       }
-      if (pick.arrowColor == nextColor) {
+      if (move.any((p) => p.arrowColor == nextColor)) {
         return HintReason.stageNextGate;
       }
       return HintReason.safeOpener;
     }
 
-    ArrowTile? nonFatalFallback;
-    ArrowTile? unknownCapFallback;
+    List<ArrowTile>? nonFatalFallback;
+    List<ArrowTile>? unknownCapFallback;
 
-    for (final pick in unblocked) {
-      var bombExploded = false;
-      final nextRem = <ArrowTile>[];
-      for (final e in remaining) {
-        if (e.id == pick.id) continue;
-        var updated = e;
-        if (pick.isKey && e.isLocked) {
-          updated = updated.copyWith(isLocked: false);
-        }
-        if (e.isBomb) {
-          final remMoves = e.bombMovesRemaining! - 1;
-          if (remMoves <= 0) {
-            bombExploded = true;
-            break;
-          }
-          updated = updated.copyWith(bombMovesRemaining: remMoves);
-        }
-        nextRem.add(updated);
-      }
-      if (bombExploded) continue;
+    for (final move in moves) {
+      final res = _applyMove(
+        rem: remaining,
+        move: move,
+        buf: buffer,
+        filled: baseFilled,
+        gates: gates,
+        dualGateMode: dualGateMode,
+      );
+      if (res.exploded) continue;
 
-      final nextBuf = List<ArrowColor>.from(buffer);
-      final nextFilled = List<int>.from(baseFilled);
-      final curOpen = activeGateIndicesFor(gates, nextFilled, dualGateMode);
-      int? match;
-      for (final gi in curOpen) {
-        if (gates[gi].arrowColor == pick.arrowColor) {
-          match = gi;
-          break;
-        }
-      }
-      if (match != null) {
-        nextFilled[match]++;
-      } else {
-        nextBuf.add(pick.arrowColor);
-      }
-
-      _drainBufferIntoOpenGates(nextBuf, gates, nextFilled, dualGateMode);
-
-      if (nextBuf.length >= bufferCapacity &&
-          !(nextRem.isEmpty && nextBuf.isEmpty)) {
+      if (res.nextBuf.length >= bufferCapacity &&
+          !(res.nextRem.isEmpty && res.nextBuf.isEmpty)) {
         continue;
       }
-      nonFatalFallback ??= pick;
+      nonFatalFallback ??= move;
 
       final status = _solveFromState(
-        remaining: nextRem,
-        buffer: nextBuf,
+        remaining: res.nextRem,
+        buffer: res.nextBuf,
         gates: gates,
-        gateFilledCounts: nextFilled,
+        gateFilledCounts: res.nextFilled,
         bufferCapacity: bufferCapacity,
         rows: rows,
         cols: cols,
@@ -802,21 +969,21 @@ class LevelSolver {
       );
       if (status == SolveStatus.solvable) {
         return HintSuggestion(
-          arrowId: pick.id,
-          requiresIceCrack: pick.isFrozen,
+          arrowId: move.first.id,
+          requiresIceCrack: move.any((m) => m.isFrozen),
           verifiedSafe: true,
-          reason: reasonFor(pick),
+          reason: reasonFor(move),
         );
       }
       if (status == SolveStatus.unknownNodeCap) {
-        unknownCapFallback ??= pick;
+        unknownCapFallback ??= move;
       }
     }
 
-    final best = unknownCapFallback ?? nonFatalFallback ?? unblocked.first;
+    final best = unknownCapFallback ?? nonFatalFallback ?? moves.first;
     return HintSuggestion(
-      arrowId: best.id,
-      requiresIceCrack: best.isFrozen,
+      arrowId: best.first.id,
+      requiresIceCrack: best.any((m) => m.isFrozen),
       verifiedSafe: false,
       reason: reasonFor(best),
     );

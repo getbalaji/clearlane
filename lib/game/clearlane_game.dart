@@ -12,6 +12,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   ClearLaneLevel level;
   ClearLaneTheme theme;
   final void Function(ArrowTile arrow) onArrowCleared;
+  final void Function(ArrowTile arrowA, ArrowTile arrowB)? onLinkedPairCleared;
   final void Function() onArrowBlocked;
   final void Function()? onStoneBump;
   final void Function(ArrowTile beforeCrackArrow)? onIceCracked;
@@ -66,6 +67,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     required this.level,
     required this.theme,
     required this.onArrowCleared,
+    this.onLinkedPairCleared,
     required this.onArrowBlocked,
     this.onStoneBump,
     this.onIceCracked,
@@ -787,8 +789,249 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     }
   }
 
+  ArrowTile? _findLinkedPartner(ArrowTile arrow) {
+    final gid = arrow.linkGroupId;
+    if (gid == null) return null;
+    for (final a in activeArrows) {
+      if (a.id != arrow.id && a.linkGroupId == gid) return a;
+    }
+    return null;
+  }
+
+  bool _isTargetOrLinkedPartner(ArrowTile arrow, int? targetId) {
+    if (targetId == null) return false;
+    if (arrow.id == targetId) return true;
+    final gid = arrow.linkGroupId;
+    if (gid == null) return false;
+    for (final a in activeArrows) {
+      if (a.id == targetId && a.linkGroupId == gid) return true;
+    }
+    return false;
+  }
+
+  /// Rotates all remaining Stage 12 Turntable arrows clockwise by `times * 90°`.
+  /// Returns the count of arrows rotated so `main.dart` can play the dial click cue.
+  int rotateTurntables(int times) {
+    final steps = times % 4;
+    if (steps == 0) return 0;
+    var rotatedCount = 0;
+    for (var i = 0; i < activeArrows.length; i++) {
+      final a = activeArrows[i];
+      if (!a.isTurntable) continue;
+      var newDir = a.direction;
+      for (var k = 0; k < steps; k++) {
+        newDir = newDir.rotatedClockwise;
+      }
+      final updated = a.copyWith(direction: newDir);
+      activeArrows[i] = updated;
+      rotatedCount++;
+
+      final vis = _visuals[a.id];
+      if (vis != null) {
+        final curRemainingAngle = vis.spinProgress >= 1.0
+            ? 0.0
+            : vis.spinStartAngle * (1.0 - _easeOutBack(vis.spinProgress));
+        vis.tile = updated;
+        if (reducedAnimations) {
+          vis.spinStartAngle = 0;
+          vis.spinProgress = 1.0;
+        } else {
+          vis.spinStartAngle = curRemainingAngle - steps * (pi / 2);
+          vis.spinProgress = 0.0;
+        }
+        vis.flashTimer = 0.34;
+        if (hasLayout) {
+          _rings.add(_ShockwaveRing(
+            center: vis.pos,
+            color: const Color(0xFF06B6D4),
+            maxRadius: _cellSize * 0.86,
+            life: 0.30,
+          ));
+          _spawnParticles(
+            vis.pos,
+            const Color(0xFF22D3EE),
+            count: 5,
+            speedScale: 0.62,
+            shape: _ParticleShape.shard,
+          );
+        }
+      }
+    }
+    return rotatedCount;
+  }
+
+  void _spawnLockedFeedback(
+    ArrowTile lockedArrow,
+    _ArrowVisual vis, {
+    _ArrowVisual? partnerVis,
+  }) {
+    vis.wobbleTimer = 0.30;
+    vis.flashTimer = 0.32;
+    if (partnerVis != null) {
+      partnerVis.wobbleTimer = 0.30;
+      partnerVis.flashTimer = 0.32;
+    }
+    _rings.add(_ShockwaveRing(
+      center: vis.pos,
+      color: const Color(0xFFFFD02C),
+      maxRadius: _cellSize * 0.72,
+      life: 0.24,
+    ));
+    ArrowTile? keyArrow;
+    for (final a in activeArrows) {
+      if (a.isKey) {
+        keyArrow = a;
+        break;
+      }
+    }
+    if (keyArrow != null) {
+      final keyVis = _visuals[keyArrow.id];
+      if (keyVis != null) {
+        keyVis.flashTimer = 0.55;
+        keyVis.wobbleTimer = 0.36;
+        _blockedRays.add(_BlockedRay(
+          start: vis.pos,
+          end: keyVis.pos,
+          color: const Color(0xFFFFD02C),
+          targetRingCenter: keyVis.pos,
+        ));
+      }
+    }
+    _spawnParticles(vis.pos, const Color(0xFFFFD02C), count: 6, speedScale: 0.58, shape: _ParticleShape.shard);
+    onLockedBump?.call(lockedArrow);
+  }
+
+  void _crackIceOnArrow(ArrowTile arrow, _ArrowVisual vis) {
+    final preCrack = arrow;
+    final cracked = arrow.copyWith(
+      iceHitsRemaining: max(0, arrow.iceHitsRemaining - 1),
+    );
+    final idx = activeArrows.indexWhere((e) => e.id == arrow.id);
+    if (idx != -1) {
+      activeArrows[idx] = cracked;
+    }
+    vis.tile = cracked;
+    vis.wobbleTimer = 0.24;
+    vis.flashTimer = 0.34;
+    _rings.add(_ShockwaveRing(
+      center: vis.pos,
+      color: const Color(0xFF7CE8FF),
+      maxRadius: _cellSize * 1.02,
+      life: 0.34,
+    ));
+    if (!reducedAnimations) {
+      _rings.add(_ShockwaveRing(
+        center: vis.pos,
+        color: Colors.white,
+        maxRadius: _cellSize * 0.64,
+        life: 0.24,
+      ));
+    }
+    _spawnParticles(
+      vis.pos,
+      const Color(0xFFB5F5FF),
+      count: 11,
+      speedScale: 0.92,
+      shape: _ParticleShape.shard,
+    );
+    _spawnParticles(
+      vis.pos,
+      Colors.white,
+      count: 7,
+      speedScale: 0.78,
+      shape: _ParticleShape.shard,
+    );
+    onIceCracked?.call(preCrack);
+  }
+
+  void _emitLaunchVfx(
+    ArrowTile arrow,
+    _ArrowVisual vis,
+    List<({PortalPair portal, bool enteredA})> warps,
+  ) {
+    vis.isExiting = true;
+    vis.exitElapsed = 0;
+    vis.originPos = vis.pos;
+    vis.trail.clear();
+    if (warps.isNotEmpty) {
+      _spawnWarpBeams(vis.pos, arrow.direction, arrow.arrowColor.color, warps);
+      onPortalUsed?.call(warps.first.portal);
+    } else {
+      _beams.add(_LaneBeam(
+        start: vis.pos,
+        end: _edgeExitPoint(vis.pos, arrow.direction),
+        color: arrow.arrowColor.color,
+      ));
+    }
+    _rings.add(_ShockwaveRing(
+      center: vis.pos,
+      color: arrow.arrowColor.color,
+      maxRadius: _cellSize * 0.96,
+      life: 0.30,
+    ));
+    _spawnLaneCellFlashes(arrow);
+    _spawnParticles(vis.pos, arrow.arrowColor.color, count: 14);
+    _spawnParticles(
+      vis.pos,
+      _lighten(arrow.arrowColor.color, 0.28),
+      count: 5,
+      speedScale: 1.15,
+      shape: _ParticleShape.shard,
+    );
+  }
+
+  void _emitBlockedRay(
+    ArrowTile arrow,
+    _ArrowVisual vis,
+    ({ArrowTile? arrow, StoneBlocker? stone}) blocker,
+  ) {
+    vis.bumpTimer = 0.26;
+    final unit = _directionUnit(arrow.direction);
+    if (blocker.arrow != null) {
+      final blockerVis = _visuals[blocker.arrow!.id];
+      if (blockerVis != null) {
+        blockerVis.flashTimer = 0.48;
+        blockerVis.wobbleTimer = 0.32;
+        _blockedRays.add(_BlockedRay(
+          start: vis.pos + unit * (_cellSize * 0.34),
+          end: blockerVis.pos - unit * (_cellSize * 0.34),
+          targetRingCenter: blockerVis.pos,
+        ));
+      }
+    } else if (blocker.stone != null) {
+      final sv = _stoneVisuals[_stoneKey(blocker.stone!.row, blocker.stone!.col)];
+      if (sv != null) {
+        sv.flashTimer = 0.48;
+        sv.wobbleTimer = 0.30;
+        _blockedRays.add(_BlockedRay(
+          start: vis.pos + unit * (_cellSize * 0.34),
+          end: sv.pos - unit * (_cellSize * 0.34),
+          color: const Color(0xFFE2E8F0),
+          targetRingCenter: sv.pos,
+        ));
+      }
+    }
+    final sparkPos = vis.pos + unit * (_cellSize * 0.42);
+    final sparkColor =
+        blocker.stone != null ? const Color(0xFFCBD5E1) : const Color(0xFFFF4F64);
+    _rings.add(_ShockwaveRing(
+      center: sparkPos,
+      color: sparkColor,
+      maxRadius: _cellSize * 0.56,
+      life: 0.22,
+    ));
+    _spawnParticles(
+      sparkPos,
+      sparkColor,
+      count: 6,
+      speedScale: 0.72,
+      shape: _ParticleShape.shard,
+    );
+    _spawnParticles(sparkPos, Colors.white, count: 5, speedScale: 0.58);
+  }
+
   void _handleArrowTap(ArrowTile arrow, _ArrowVisual vis) {
-    if (guidedArrowId != null && arrow.id != guidedArrowId) {
+    if (guidedArrowId != null && !_isTargetOrLinkedPartner(arrow, guidedArrowId)) {
       final targetVis = _visuals[guidedArrowId!];
       if (targetVis != null) {
         targetVis.flashTimer = 0.35;
@@ -797,38 +1040,89 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       return;
     }
 
+    // Stage 11 Linked Pair: validate & launch BOTH orthogonally coupled arrows atomically!
+    if (arrow.isLinked) {
+      final partner = _findLinkedPartner(arrow);
+      if (partner != null) {
+        final partnerVis = _visuals[partner.id];
+        if (arrow.isLocked || partner.isLocked) {
+          final lockedTile = arrow.isLocked ? arrow : partner;
+          final lockedVis = arrow.isLocked ? vis : (partnerVis ?? vis);
+          final otherVis = arrow.isLocked ? partnerVis : vis;
+          _spawnLockedFeedback(lockedTile, lockedVis, partnerVis: otherVis);
+          return;
+        }
+        if (arrow.isFrozen) {
+          _crackIceOnArrow(arrow, vis);
+          return;
+        }
+
+        final traceA = _traceBlockerAndWarps(arrow);
+        final traceB = _traceBlockerAndWarps(partner);
+        final blockerA = (traceA.arrow == null && traceA.stone == null)
+            ? null
+            : (arrow: traceA.arrow, stone: traceA.stone);
+        final blockerB = (traceB.arrow == null && traceB.stone == null)
+            ? null
+            : (arrow: traceB.arrow, stone: traceB.stone);
+
+        if (blockerA != null || blockerB != null) {
+          lastBlockedByStone =
+              (blockerA?.stone != null) || (blockerB?.stone != null);
+          vis.wobbleTimer = 0.28;
+          if (partnerVis != null) partnerVis.wobbleTimer = 0.28;
+          if (blockerA != null) {
+            _emitBlockedRay(arrow, vis, blockerA);
+          }
+          if (blockerB != null && partnerVis != null) {
+            _emitBlockedRay(partner, partnerVis, blockerB);
+          }
+          final axisUnit = _directionUnit(
+            blockerA != null ? arrow.direction : partner.direction,
+          );
+          _shakeTime = 0.17;
+          _shakeAxis = Offset(
+            axisUnit.dx != 0 ? 1.0 : 0.25,
+            axisUnit.dy != 0 ? 1.0 : 0.25,
+          );
+          onArrowBlocked();
+          return;
+        }
+
+        if (partner.isFrozen && partnerVis != null) {
+          _crackIceOnArrow(partner, partnerVis);
+          return;
+        }
+
+        hintedArrowId = null;
+        lastBlockedByStone = false;
+        activeArrows.removeWhere((e) => e.id == arrow.id || e.id == partner.id);
+        _emitLaunchVfx(arrow, vis, traceA.warps);
+        if (partnerVis != null) {
+          _emitLaunchVfx(partner, partnerVis, traceB.warps);
+        }
+        if (onLinkedPairCleared != null) {
+          onLinkedPairCleared!(arrow, partner);
+        } else {
+          onArrowCleared(arrow);
+          onArrowCleared(partner);
+        }
+        if (arrow.isKey || partner.isKey) {
+          _unlockAllLockedArrows();
+        }
+        if (!inputLocked) {
+          _tickBombsAfterLaunch();
+        }
+        if (!inputLocked) {
+          _revealNewlyUnblockedMysteries(silent: false);
+        }
+        return;
+      }
+    }
+
     // Locked arrows rattle with brass flash and link visually to the Key arrow!
     if (arrow.isLocked) {
-      vis.wobbleTimer = 0.30;
-      vis.flashTimer = 0.32;
-      _rings.add(_ShockwaveRing(
-        center: vis.pos,
-        color: const Color(0xFFFFD02C),
-        maxRadius: _cellSize * 0.72,
-        life: 0.24,
-      ));
-      ArrowTile? keyArrow;
-      for (final a in activeArrows) {
-        if (a.isKey) {
-          keyArrow = a;
-          break;
-        }
-      }
-      if (keyArrow != null) {
-        final keyVis = _visuals[keyArrow.id];
-        if (keyVis != null) {
-          keyVis.flashTimer = 0.55;
-          keyVis.wobbleTimer = 0.36;
-          _blockedRays.add(_BlockedRay(
-            start: vis.pos,
-            end: keyVis.pos,
-            color: const Color(0xFFFFD02C),
-            targetRingCenter: keyVis.pos,
-          ));
-        }
-      }
-      _spawnParticles(vis.pos, const Color(0xFFFFD02C), count: 6, speedScale: 0.58, shape: _ParticleShape.shard);
-      onLockedBump?.call(arrow);
+      _spawnLockedFeedback(arrow, vis);
       return;
     }
 
@@ -840,81 +1134,14 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     if (blocker == null) {
       // Ice 2-Tap Arrow: first unblocked tap cracks the frost shell; 2nd tap launches!
       if (arrow.isFrozen) {
-        final preCrack = arrow;
-        final cracked = arrow.copyWith(
-          iceHitsRemaining: max(0, arrow.iceHitsRemaining - 1),
-        );
-        final idx = activeArrows.indexWhere((e) => e.id == arrow.id);
-        if (idx != -1) {
-          activeArrows[idx] = cracked;
-        }
-        vis.tile = cracked;
-        vis.wobbleTimer = 0.24;
-        vis.flashTimer = 0.34;
-        _rings.add(_ShockwaveRing(
-          center: vis.pos,
-          color: const Color(0xFF7CE8FF),
-          maxRadius: _cellSize * 1.02,
-          life: 0.34,
-        ));
-        if (!reducedAnimations) {
-          _rings.add(_ShockwaveRing(
-            center: vis.pos,
-            color: Colors.white,
-            maxRadius: _cellSize * 0.64,
-            life: 0.24,
-          ));
-        }
-        _spawnParticles(
-          vis.pos,
-          const Color(0xFFB5F5FF),
-          count: 11,
-          speedScale: 0.92,
-          shape: _ParticleShape.shard,
-        );
-        _spawnParticles(
-          vis.pos,
-          Colors.white,
-          count: 7,
-          speedScale: 0.78,
-          shape: _ParticleShape.shard,
-        );
-        onIceCracked?.call(preCrack);
+        _crackIceOnArrow(arrow, vis);
         return;
       }
 
       hintedArrowId = null;
       lastBlockedByStone = false;
       activeArrows.removeWhere((e) => e.id == arrow.id);
-      vis.isExiting = true;
-      vis.exitElapsed = 0;
-      vis.originPos = vis.pos;
-      vis.trail.clear();
-      if (trace.warps.isNotEmpty) {
-        _spawnWarpBeams(vis.pos, arrow.direction, arrow.arrowColor.color, trace.warps);
-        onPortalUsed?.call(trace.warps.first.portal);
-      } else {
-        _beams.add(_LaneBeam(
-          start: vis.pos,
-          end: _edgeExitPoint(vis.pos, arrow.direction),
-          color: arrow.arrowColor.color,
-        ));
-      }
-      _rings.add(_ShockwaveRing(
-        center: vis.pos,
-        color: arrow.arrowColor.color,
-        maxRadius: _cellSize * 0.96,
-        life: 0.30,
-      ));
-      _spawnLaneCellFlashes(arrow);
-      _spawnParticles(vis.pos, arrow.arrowColor.color, count: 14);
-      _spawnParticles(
-        vis.pos,
-        _lighten(arrow.arrowColor.color, 0.28),
-        count: 5,
-        speedScale: 1.15,
-        shape: _ParticleShape.shard,
-      );
+      _emitLaunchVfx(arrow, vis, trace.warps);
       // Fire onArrowCleared BEFORE key-unlock, bomb-tick & mystery reveal so Undo snapshots preserve exact pre-move state!
       onArrowCleared(arrow);
       if (arrow.isKey) {
@@ -928,52 +1155,9 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       }
     } else {
       // Blocked by Arrow or Stone: tactile bonk + dashed laser ray + micro-shake!
-      vis.bumpTimer = 0.26;
       final unit = _directionUnit(arrow.direction);
       lastBlockedByStone = blocker.stone != null;
-
-      if (blocker.arrow != null) {
-        final blockerVis = _visuals[blocker.arrow!.id];
-        if (blockerVis != null) {
-          blockerVis.flashTimer = 0.48;
-          blockerVis.wobbleTimer = 0.32;
-          _blockedRays.add(_BlockedRay(
-            start: vis.pos + unit * (_cellSize * 0.34),
-            end: blockerVis.pos - unit * (_cellSize * 0.34),
-            targetRingCenter: blockerVis.pos,
-          ));
-        }
-      } else if (blocker.stone != null) {
-        final sv = _stoneVisuals[_stoneKey(blocker.stone!.row, blocker.stone!.col)];
-        if (sv != null) {
-          sv.flashTimer = 0.48;
-          sv.wobbleTimer = 0.30;
-          _blockedRays.add(_BlockedRay(
-            start: vis.pos + unit * (_cellSize * 0.34),
-            end: sv.pos - unit * (_cellSize * 0.34),
-            color: const Color(0xFFE2E8F0),
-            targetRingCenter: sv.pos,
-          ));
-        }
-      }
-
-      final sparkPos = vis.pos + unit * (_cellSize * 0.42);
-      final sparkColor =
-          lastBlockedByStone ? const Color(0xFFCBD5E1) : const Color(0xFFFF4F64);
-      _rings.add(_ShockwaveRing(
-        center: sparkPos,
-        color: sparkColor,
-        maxRadius: _cellSize * 0.56,
-        life: 0.22,
-      ));
-      _spawnParticles(
-        sparkPos,
-        sparkColor,
-        count: 6,
-        speedScale: 0.72,
-        shape: _ParticleShape.shard,
-      );
-      _spawnParticles(sparkPos, Colors.white, count: 5, speedScale: 0.58);
+      _emitBlockedRay(arrow, vis, blocker);
       _shakeTime = 0.17;
       _shakeAxis = Offset(
         unit.dx != 0 ? 1.0 : 0.25,
@@ -1063,6 +1247,10 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         } else {
           vis.spawnProgress = min(1.0, vis.spawnProgress + safeDt * 4.8);
         }
+      }
+
+      if (vis.spinProgress < 1.0) {
+        vis.spinProgress = min(1.0, vis.spinProgress + safeDt / 0.24);
       }
 
       if (vis.flashTimer > 0) {
@@ -1416,12 +1604,23 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       _drawStoneTile(canvas, sv);
     }
 
+    // Turntable Compass Dial plates beneath stationary turntable arrows (Stage 12+)
+    for (final vis in _visuals.values) {
+      if (!vis.isExiting && vis.tile.isTurntable) {
+        _drawTurntableDial(canvas, vis);
+      }
+    }
+
     // Stationary tiles first, then exiting rockets on top
     for (final vis in _visuals.values) {
       if (!vis.isExiting) {
         _drawArrowTile(canvas, vis);
       }
     }
+
+    // Metallic titanium/cyan couplers spanning orthogonally adjacent Linked Pairs (Stage 11+)
+    _drawLinkCouplers(canvas);
+
     for (final vis in _visuals.values) {
       if (vis.isExiting) {
         _drawExitTrail(canvas, vis);
@@ -1945,14 +2144,16 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       );
     }
 
-    if (guidedArrowId != null && guidedArrowId != vis.tile.id && !vis.isExiting) {
+    final matchesGuided = _isTargetOrLinkedPartner(vis.tile, guidedArrowId);
+    final matchesHint = _isTargetOrLinkedPartner(vis.tile, hintedArrowId);
+    if (guidedArrowId != null && !matchesGuided && !vis.isExiting) {
       canvas.drawRRect(
         faceRRect,
         Paint()..color = Colors.black.withAlpha(115),
       );
     }
 
-    if (guidedArrowId == vis.tile.id && !vis.isExiting) {
+    if (matchesGuided && !vis.isExiting) {
       final pulse = 0.5 + 0.5 * sin(_elapsed * 6.5);
       canvas.drawRRect(
         faceRRect.inflate(3.0 + pulse * 4.5),
@@ -1975,7 +2176,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         tileSize * 0.08,
         Paint()..color = Colors.white.withAlpha(235),
       );
-    } else if (hintedArrowId == vis.tile.id && !vis.isExiting) {
+    } else if (matchesHint && !vis.isExiting) {
       final pulse = 0.5 + 0.5 * sin(_elapsed * 7.5);
       canvas.drawRRect(
         faceRRect.inflate(2.5 + pulse * 3.0),
@@ -1992,13 +2193,16 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       isLong2 ? -dirUnit.dx * _cellSize * 0.5 : 0.0,
       (isLong2 ? -dirUnit.dy * _cellSize * 0.5 : 0.0) - depth * 0.35,
     );
-    final angle = switch (vis.tile.direction) {
+    final baseAngle = switch (vis.tile.direction) {
       ArrowDirection.up => -pi / 2,
       ArrowDirection.down => pi / 2,
       ArrowDirection.left => pi,
       ArrowDirection.right => 0.0,
     };
-    canvas.rotate(angle);
+    final spinDelta = vis.spinProgress >= 1.0
+        ? 0.0
+        : vis.spinStartAngle * (1.0 - _easeOutBack(vis.spinProgress));
+    canvas.rotate(baseAngle + spinDelta);
 
     final s = tileSize * 0.26;
     final tailExt = isLong2 ? _cellSize * 0.58 : 0.0;
@@ -2106,7 +2310,194 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       _drawBombBadge(canvas, faceRect, faceRRect, tileSize, vis.tile.bombMovesRemaining!);
     }
 
+    // Rotating Turntable Compass Clockwise Badge (Stage 12+ mechanic)
+    if (vis.tile.isTurntable && !vis.isExiting) {
+      _drawTurntableCornerBadge(canvas, faceRect, faceRRect, tileSize);
+    }
+
     canvas.restore();
+  }
+
+  /// Renders the circular brass & cyan compass dial resting beneath a Stage 12 Turntable tile.
+  void _drawTurntableDial(Canvas canvas, _ArrowVisual vis) {
+    final center = vis.pos;
+    final dialR = _cellSize * 0.47;
+    final pulse = reducedAnimations ? 0.5 : (0.5 + 0.5 * sin(_elapsed * 3.2));
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+
+    // Outer recessed brushed-steel bezel ring
+    canvas.drawCircle(
+      Offset.zero,
+      dialR,
+      Paint()..color = const Color(0xFF0F172A).withAlpha(theme.isDark ? 195 : 155),
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      dialR,
+      Paint()
+        ..color = const Color(0xFF22D3EE).withAlpha((130 + 65 * pulse).round())
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(2.2, _cellSize * 0.048),
+    );
+
+    // 4 cardinal brass compass ticks (N / E / S / W)
+    final tickPaint = Paint()
+      ..color = const Color(0xFFFBBF24)
+      ..strokeWidth = max(2.0, _cellSize * 0.042)
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 4; i++) {
+      final a = i * (pi / 2);
+      final p0 = Offset(cos(a) * (dialR - 3.5), sin(a) * (dialR - 3.5));
+      final p1 = Offset(cos(a) * (dialR + 2.5), sin(a) * (dialR + 2.5));
+      canvas.drawLine(p0, p1, tickPaint);
+    }
+
+    canvas.restore();
+  }
+
+  /// Renders the subtle corner clockwise rotation arc on Stage 12 Turntable tiles.
+  void _drawTurntableCornerBadge(
+    Canvas canvas,
+    Rect faceRect,
+    RRect faceRRect,
+    double tileSize,
+  ) {
+    final pulse = reducedAnimations ? 0.5 : (0.5 + 0.5 * sin(_elapsed * 3.8));
+    canvas.drawRRect(
+      faceRRect.inflate(1.2),
+      Paint()
+        ..color = const Color(0xFF22D3EE).withAlpha((135 + 65 * pulse).round())
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(1.8, tileSize * 0.042),
+    );
+
+    final c = Offset(
+      faceRect.left + tileSize * 0.21,
+      faceRect.bottom - tileSize * 0.21,
+    );
+    final r = tileSize * 0.14;
+    canvas.drawCircle(
+      c,
+      r * 1.15,
+      Paint()..color = const Color(0xFF0F172A).withAlpha(225),
+    );
+    canvas.drawCircle(
+      c,
+      r * 1.15,
+      Paint()
+        ..color = const Color(0xFF22D3EE)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+    // Clockwise curved arc + arrowhead tip
+    final arcRect = Rect.fromCircle(center: c, radius: r * 0.62);
+    final arcPaint = Paint()
+      ..color = const Color(0xFFFDE047)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = max(1.6, tileSize * 0.036)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(arcRect, -pi * 0.8, pi * 1.45, false, arcPaint);
+    final tipAngle = pi * 0.65;
+    final tip = Offset(c.dx + cos(tipAngle) * r * 0.62, c.dy + sin(tipAngle) * r * 0.62);
+    final head = Path()
+      ..moveTo(tip.dx, tip.dy)
+      ..lineTo(tip.dx + r * 0.34, tip.dy - r * 0.04)
+      ..lineTo(tip.dx + r * 0.10, tip.dy - r * 0.34)
+      ..close();
+    canvas.drawPath(head, Paint()..color = const Color(0xFFFDE047));
+  }
+
+  /// Renders titanium/cyan (or warm amber when blocked) coupler bars bridging Stage 11 Linked Pairs.
+  void _drawLinkCouplers(Canvas canvas) {
+    final seenGroups = <int>{};
+    for (final a in activeArrows) {
+      final gid = a.linkGroupId;
+      if (gid == null || !seenGroups.add(gid)) continue;
+      final b = _findLinkedPartner(a);
+      if (b == null) continue;
+      final visA = _visuals[a.id];
+      final visB = _visuals[b.id];
+      if (visA == null || visB == null || visA.isExiting || visB.isExiting) {
+        continue;
+      }
+
+      final bothClear = !a.isLocked &&
+          !b.isLocked &&
+          _findFirstBlocker(a) == null &&
+          _findFirstBlocker(b) == null;
+      final coreColor =
+          bothClear ? const Color(0xFF38BDF8) : const Color(0xFFF59E0B);
+      final pulse = reducedAnimations ? 0.5 : (0.5 + 0.5 * sin(_elapsed * 5.0));
+
+      final mid = (visA.pos + visB.pos) / 2;
+      final diff = visB.pos - visA.pos;
+      final angle = atan2(diff.dy, diff.dx);
+      final barLen = _cellSize * 0.56;
+      final barThick = max(9.0, _cellSize * 0.19);
+
+      canvas.save();
+      canvas.translate(mid.dx, mid.dy);
+      canvas.rotate(angle);
+
+      // Subtle glowing halo behind the metallic coupler bar
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: barLen + 4, height: barThick + 5),
+          Radius.circular(barThick * 0.6),
+        ),
+        Paint()..color = coreColor.withAlpha((72 + 55 * pulse).round()),
+      );
+
+      // Brushed titanium steel housing
+      final barRect = Rect.fromCenter(center: Offset.zero, width: barLen, height: barThick);
+      final barRRect = RRect.fromRectAndRadius(barRect, Radius.circular(barThick * 0.42));
+      canvas.drawRRect(
+        barRRect.shift(const Offset(0, 2.0)),
+        Paint()..color = Colors.black.withAlpha(115),
+      );
+      canvas.drawRRect(
+        barRRect,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFE2E8F0),
+              Color(0xFF94A3B8),
+              Color(0xFF475569),
+            ],
+          ).createShader(barRect),
+      );
+      canvas.drawRRect(
+        barRRect,
+        Paint()
+          ..color = const Color(0xFF0F172A).withAlpha(185)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+
+      // Center energy core LED strip (cyan = tandem ready, amber = partner blocked)
+      final ledRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: barLen * 0.44, height: barThick * 0.42),
+        Radius.circular(barThick * 0.2),
+      );
+      canvas.drawRRect(ledRect, Paint()..color = coreColor);
+      canvas.drawRRect(
+        ledRect.deflate(barThick * 0.10),
+        Paint()..color = Colors.white.withAlpha(190),
+      );
+
+      // Dual steel rivets anchoring into each arrow cap
+      final rivetX = barLen * 0.34;
+      for (final x in [-rivetX, rivetX]) {
+        canvas.drawCircle(Offset(x, 0), max(2.2, barThick * 0.21), Paint()..color = const Color(0xFF1E293B));
+        canvas.drawCircle(Offset(x - 0.5, -0.5), max(1.1, barThick * 0.10), Paint()..color = Colors.white.withAlpha(180));
+      }
+
+      canvas.restore();
+    }
   }
 
   void _drawLockOverlay(
@@ -2434,6 +2825,8 @@ class _ArrowVisual {
   double bumpTimer = 0;
   double flashTimer = 0;
   double wobbleTimer = 0;
+  double spinStartAngle = 0;
+  double spinProgress = 1.0;
   double spawnDelay;
   double spawnProgress;
   double scaleAlong = 1.0;

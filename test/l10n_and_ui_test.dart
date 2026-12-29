@@ -292,29 +292,86 @@ void main() {
           occupied[cell.$1][cell.$2] = true;
         }
       }
+      final filled = List<int>.filled(lvl.gates.length, 0);
+      final buf = <ArrowColor>[];
 
       for (final step in tr.guidedSteps) {
         final arrow = alive[step.arrowId];
         expect(arrow, isNotNull, reason: 'Stage $stage missing guided arrow ${step.arrowId}');
-        expect(
-          LevelSolver.isArrowUnblocked(
-            arrow!,
-            lvl.rows,
-            lvl.cols,
-            occupied,
-            portals: lvl.portals,
-          ),
-          isTrue,
-          reason: 'Stage $stage guided arrow ${step.arrowId} must be unblocked when prompted',
-        );
-        for (final cell in arrow.occupiedCells) {
-          occupied[cell.$1][cell.$2] = false;
+        final move = arrow!.linkGroupId == null
+            ? [arrow]
+            : alive.values.where((a) => a.linkGroupId == arrow.linkGroupId).toList();
+        for (final m in move) {
+          expect(
+            LevelSolver.isArrowUnblocked(
+              m,
+              lvl.rows,
+              lvl.cols,
+              occupied,
+              portals: lvl.portals,
+            ),
+            isTrue,
+            reason: 'Stage $stage guided arrow ${m.id} must be unblocked when prompted',
+          );
         }
-        alive.remove(step.arrowId);
-        if (arrow.isKey) {
+        final unlockedKey = move.any((m) => m.isKey);
+        for (final m in move) {
+          for (final cell in m.occupiedCells) {
+            occupied[cell.$1][cell.$2] = false;
+          }
+          alive.remove(m.id);
+        }
+        if (unlockedKey) {
           for (final id in alive.keys.toList()) {
             if (alive[id]!.isLocked) {
               alive[id] = alive[id]!.copyWith(isLocked: false);
+            }
+          }
+        }
+        final prevDone = [
+          for (var i = 0; i < lvl.gates.length; i++)
+            if (filled[i] >= lvl.gates[i].requiredCount) i,
+        ].length;
+        for (final m in move) {
+          final open = LevelSolver.activeGateIndicesFor(lvl.gates, filled, lvl.dualGateMode);
+          final gi = open.cast<int?>().firstWhere(
+                (idx) => lvl.gates[idx!].arrowColor == m.arrowColor,
+                orElse: () => null,
+              );
+          if (gi != null) {
+            filled[gi]++;
+          } else {
+            buf.add(m.arrowColor);
+          }
+        }
+        var drained = true;
+        while (drained) {
+          drained = false;
+          final open = LevelSolver.activeGateIndicesFor(lvl.gates, filled, lvl.dualGateMode);
+          for (final gi in open) {
+            final pos = buf.indexOf(lvl.gates[gi].arrowColor);
+            if (pos != -1) {
+              buf.removeAt(pos);
+              filled[gi]++;
+              drained = true;
+              break;
+            }
+          }
+        }
+        final afterDone = [
+          for (var i = 0; i < lvl.gates.length; i++)
+            if (filled[i] >= lvl.gates[i].requiredCount) i,
+        ].length;
+        final rotSteps = (afterDone - prevDone) % 4;
+        if (rotSteps > 0) {
+          for (final id in alive.keys.toList()) {
+            final t = alive[id]!;
+            if (t.isTurntable) {
+              var d = t.direction;
+              for (var k = 0; k < rotSteps; k++) {
+                d = d.rotatedClockwise;
+              }
+              alive[id] = t.copyWith(direction: d);
             }
           }
         }
@@ -1904,7 +1961,7 @@ void main() {
     expect(redDelta + blueDelta, greaterThan(0.55));
   });
 
-  testWidgets('SettingsRoadmapSheet shows all 10 stages live with zero Coming Soon badges', (tester) async {
+  testWidgets('SettingsRoadmapSheet shows all 13 stage rows live with zero Coming Soon badges', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final progress = ProgressService();
     await progress.load();
@@ -1921,7 +1978,7 @@ void main() {
         home: Scaffold(
           body: SettingsRoadmapSheet(
             progress: progress,
-            activeStage: 8,
+            activeStage: 12,
             onLanguageChanged: (_) {},
             onStartPractice: () {},
             onStateChanged: () {},
@@ -1931,7 +1988,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Coming Soon'), findsNothing);
-    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(10));
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(13));
   });
 
   test('SoundService music backend serializes cold-launch calls, enforces pauseForLifecycle, and guards dispose', () async {

@@ -2867,7 +2867,10 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
     (7, 61, 70, 'rmDesc7', true, false),
     (8, 71, 80, 'rmDesc8', true, false),
     (9, 81, 90, 'rmDesc9', true, false),
-    (10, 91, 0, 'rmDesc10', true, true),
+    (10, 91, 100, 'rmDesc10', true, false),
+    (11, 101, 110, 'rmDesc11', true, false),
+    (12, 111, 120, 'rmDesc12', true, false),
+    (13, 121, 0, 'rmDesc13', true, true),
   ];
 
   @override
@@ -3463,6 +3466,10 @@ class _ActiveMechanicsStrip extends StatelessWidget {
           items.add((Icons.local_fire_department_rounded, l10n.t('mechBomb'), const Color(0xFFFF4F64)));
         case ClearLaneMechanic.dualGate:
           items.add((Icons.view_column_rounded, l10n.t('mechDualGate'), const Color(0xFF00C996)));
+        case ClearLaneMechanic.linkedPair:
+          items.add((Icons.link_rounded, l10n.t('mechLinkedPair'), const Color(0xFF38BDF8)));
+        case ClearLaneMechanic.turntable:
+          items.add((Icons.rotate_right_rounded, l10n.t('mechTurntable'), const Color(0xFFFBBF24)));
       }
     }
     if (items.isEmpty) return const SizedBox.shrink();

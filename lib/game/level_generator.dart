@@ -58,7 +58,7 @@ class LevelGenerator {
 
   /// Generates an independent, deterministic, solver-verified wave for Endless Mode.
   /// Escalates smoothly from clean Warm-Up (Wave 1) through every mechanic (Waves 2–9)
-  /// into rotating multi-mechanic mastery triads (Wave 10+).
+  /// into rotating multi-mechanic mastery combos including Linked Pairs & Turntables (Wave 10+).
   static ClearLaneLevel generateEndlessWave(
     int wave, {
     int runSeed = 0,
@@ -76,7 +76,7 @@ class LevelGenerator {
       8 => (8, 3, LevelDifficulty.hard, false),
       9 => (9, 3, LevelDifficulty.hard, false),
       _ => (
-          10 + ((safeWave - 10) % 5),
+          10 + ((safeWave - 10) % 8),
           safeWave % 5 == 0 ? 10 : 9,
           LevelDifficulty.hard,
           safeWave % 5 == 0,
@@ -108,7 +108,7 @@ class LevelGenerator {
     return LevelDifficulty.flow;
   }
 
-  /// Exact mirror of `StageBlueprint._mechanicsForStage` across Stages 1–10+.
+  /// Exact mirror of `StageBlueprint._mechanicsForStage` across Stages 1–13+.
   static ({
     bool stone,
     bool mystery,
@@ -118,6 +118,8 @@ class LevelGenerator {
     bool portal,
     bool bomb,
     bool dualGate,
+    bool linkedPair,
+    bool turntable,
   }) _activeMechanics({
     required int stageIndex,
     required int levelInStage,
@@ -135,6 +137,8 @@ class LevelGenerator {
             portal: false,
             bomb: false,
             dualGate: false,
+            linkedPair: true,
+            turntable: false,
           ),
         1 => (
             stone: false,
@@ -145,6 +149,8 @@ class LevelGenerator {
             portal: true,
             bomb: false,
             dualGate: true,
+            linkedPair: false,
+            turntable: true,
           ),
         2 => (
             stone: true,
@@ -155,6 +161,8 @@ class LevelGenerator {
             portal: false,
             bomb: true,
             dualGate: false,
+            linkedPair: true,
+            turntable: false,
           ),
         3 => (
             stone: false,
@@ -165,16 +173,20 @@ class LevelGenerator {
             portal: true,
             bomb: false,
             dualGate: false,
+            linkedPair: false,
+            turntable: true,
           ),
         _ => (
             stone: true,
             mystery: false,
-            ice: true,
-            keyLock: true,
+            ice: false,
+            keyLock: false,
             long2: false,
             portal: false,
             bomb: false,
             dualGate: true,
+            linkedPair: true,
+            turntable: true,
           ),
       };
     }
@@ -189,6 +201,8 @@ class LevelGenerator {
         portal: false,
         bomb: false,
         dualGate: false,
+        linkedPair: false,
+        turntable: false,
       );
     }
     if (stageIndex == 2) {
@@ -201,6 +215,8 @@ class LevelGenerator {
         portal: false,
         bomb: false,
         dualGate: false,
+        linkedPair: false,
+        turntable: false,
       );
     }
     if (stageIndex == 3) {
@@ -213,6 +229,8 @@ class LevelGenerator {
         portal: false,
         bomb: false,
         dualGate: false,
+        linkedPair: false,
+        turntable: false,
       );
     }
     if (stageIndex == 4) {
@@ -225,6 +243,8 @@ class LevelGenerator {
         portal: false,
         bomb: false,
         dualGate: false,
+        linkedPair: false,
+        turntable: false,
       );
     }
     if (stageIndex == 5) {
@@ -237,6 +257,8 @@ class LevelGenerator {
         portal: false,
         bomb: false,
         dualGate: false,
+        linkedPair: false,
+        turntable: false,
       );
     }
     if (stageIndex == 6) {
@@ -249,6 +271,8 @@ class LevelGenerator {
         portal: false,
         bomb: false,
         dualGate: false,
+        linkedPair: false,
+        turntable: false,
       );
     }
     if (stageIndex == 7) {
@@ -261,6 +285,8 @@ class LevelGenerator {
         portal: true,
         bomb: false,
         dualGate: false,
+        linkedPair: false,
+        turntable: false,
       );
     }
     if (stageIndex == 8) {
@@ -273,6 +299,8 @@ class LevelGenerator {
         portal: false,
         bomb: true,
         dualGate: false,
+        linkedPair: false,
+        turntable: false,
       );
     }
     if (stageIndex == 9) {
@@ -285,18 +313,64 @@ class LevelGenerator {
         portal: levelInStage > 2 && levelInStage.isEven,
         bomb: false,
         dualGate: true,
+        linkedPair: false,
+        turntable: false,
       );
     }
-    return switch ((stageIndex - 10) % 5) {
+    if (stageIndex == 10) {
+      return (
+        stone: true,
+        mystery: false,
+        ice: false,
+        keyLock: true,
+        long2: true,
+        portal: false,
+        bomb: false,
+        dualGate: false,
+        linkedPair: false,
+        turntable: false,
+      );
+    }
+    if (stageIndex == 11) {
+      return (
+        stone: levelInStage > 2 && levelInStage.isOdd,
+        mystery: false,
+        ice: false,
+        keyLock: false,
+        long2: false,
+        portal: false,
+        bomb: false,
+        dualGate: levelInStage > 2 && levelInStage.isEven,
+        linkedPair: true,
+        turntable: false,
+      );
+    }
+    if (stageIndex == 12) {
+      return (
+        stone: levelInStage > 2 && levelInStage.isOdd,
+        mystery: false,
+        ice: false,
+        keyLock: false,
+        long2: false,
+        portal: false,
+        bomb: false,
+        dualGate: false,
+        linkedPair: levelInStage > 2 && levelInStage.isEven,
+        turntable: true,
+      );
+    }
+    return switch ((stageIndex - 13) % 5) {
       0 => (
           stone: true,
           mystery: false,
           ice: false,
-          keyLock: true,
+          keyLock: false,
           long2: true,
           portal: false,
           bomb: false,
           dualGate: false,
+          linkedPair: true,
+          turntable: false,
         ),
       1 => (
           stone: false,
@@ -304,12 +378,14 @@ class LevelGenerator {
           ice: false,
           keyLock: false,
           long2: false,
-          portal: true,
+          portal: false,
           bomb: false,
           dualGate: true,
+          linkedPair: false,
+          turntable: true,
         ),
       2 => (
-          stone: true,
+          stone: false,
           mystery: false,
           ice: true,
           keyLock: false,
@@ -317,26 +393,32 @@ class LevelGenerator {
           portal: false,
           bomb: true,
           dualGate: false,
+          linkedPair: true,
+          turntable: false,
         ),
       3 => (
           stone: false,
           mystery: false,
           ice: false,
           keyLock: true,
-          long2: true,
+          long2: false,
           portal: true,
           bomb: false,
           dualGate: false,
+          linkedPair: false,
+          turntable: true,
         ),
       _ => (
-          stone: false,
-          mystery: true,
-          ice: true,
+          stone: true,
+          mystery: false,
+          ice: false,
           keyLock: false,
           long2: false,
           portal: false,
-          bomb: true,
+          bomb: false,
           dualGate: true,
+          linkedPair: true,
+          turntable: true,
         ),
     };
   }
@@ -497,6 +579,11 @@ class LevelGenerator {
     final desiredLong = mech.long2
         ? (rows <= 5 ? 2 : (isBossSlot ? 4 : 3))
         : 0;
+    final desiredLinks = mech.linkedPair
+        ? (rows >= 6 && !isSprintSlot && difficulty != LevelDifficulty.relief
+            ? 2
+            : 1)
+        : 0;
 
     // Reserve cells for stones, portals, extra tail cells of 2-tile arrows,
     // and clean breathing room so reverse construction succeeds reliably.
@@ -594,6 +681,9 @@ class LevelGenerator {
       final attemptLong = attempt < 30
           ? desiredLong
           : (attempt < 46 ? min(1, desiredLong) : 0);
+      final attemptLinks = attempt < 46
+          ? desiredLinks
+          : (attempt < 58 ? min(1, desiredLinks) : 0);
 
       final occupied = List.generate(rows, (_) => List.filled(cols, false));
       final blockedForSpawn =
@@ -671,9 +761,116 @@ class LevelGenerator {
 
       final current = <ArrowTile>[];
       var longPlaced = 0;
+      var linksPlaced = 0;
+      var nextLinkGroupId = 0;
       var failed = false;
 
       for (var idx = exitColors.length - 1; idx >= 0; idx--) {
+        final wantLinkNow = linksPlaced < attemptLinks &&
+            idx >= 1 &&
+            (attemptLong == 0 ||
+                longPlaced >= attemptLong ||
+                idx <= (attemptLinks - linksPlaced) * 2 + 1);
+        if (wantLinkNow) {
+          final colA = exitColors[idx];
+          final colB = exitColors[idx - 1];
+          final adjPairs = <((int, int), (int, int))>[];
+          for (var r = 0; r < rows; r++) {
+            for (var c = 0; c < cols; c++) {
+              if (blockedForSpawn[r][c]) continue;
+              if (c + 1 < cols && !blockedForSpawn[r][c + 1]) {
+                adjPairs.add(((r, c), (r, c + 1)));
+              }
+              if (r + 1 < rows && !blockedForSpawn[r + 1][c]) {
+                adjPairs.add(((r, c), (r + 1, c)));
+              }
+            }
+          }
+          adjPairs.shuffle(rng);
+          (ArrowTile, ArrowTile)? pickedPair;
+          for (final pair in adjPairs.take(40)) {
+            final pA = pair.$1;
+            final pB = pair.$2;
+            occupied[pA.$1][pA.$2] = true;
+            occupied[pB.$1][pB.$2] = true;
+            final validDirsA = <ArrowDirection>[];
+            final validDirsB = <ArrowDirection>[];
+            for (final d in dirs) {
+              final probeA = ArrowTile(
+                id: idx + 1,
+                row: pA.$1,
+                col: pA.$2,
+                direction: d,
+                arrowColor: colA,
+              );
+              if (LevelSolver.isArrowUnblocked(
+                probeA,
+                rows,
+                cols,
+                occupied,
+                portals: portals,
+              )) {
+                validDirsA.add(d);
+              }
+              final probeB = ArrowTile(
+                id: idx,
+                row: pB.$1,
+                col: pB.$2,
+                direction: d,
+                arrowColor: colB,
+              );
+              if (LevelSolver.isArrowUnblocked(
+                probeB,
+                rows,
+                cols,
+                occupied,
+                portals: portals,
+              )) {
+                validDirsB.add(d);
+              }
+            }
+            occupied[pA.$1][pA.$2] = false;
+            occupied[pB.$1][pB.$2] = false;
+            if (validDirsA.isNotEmpty && validDirsB.isNotEmpty) {
+              validDirsA.shuffle(rng);
+              validDirsB.shuffle(rng);
+              pickedPair = (
+                ArrowTile(
+                  id: idx + 1,
+                  row: pA.$1,
+                  col: pA.$2,
+                  direction: validDirsA.first,
+                  arrowColor: colA,
+                  linkGroupId: nextLinkGroupId,
+                ),
+                ArrowTile(
+                  id: idx,
+                  row: pB.$1,
+                  col: pB.$2,
+                  direction: validDirsB.first,
+                  arrowColor: colB,
+                  linkGroupId: nextLinkGroupId,
+                ),
+              );
+              break;
+            }
+          }
+          if (pickedPair != null) {
+            final tA = pickedPair.$1;
+            final tB = pickedPair.$2;
+            occupied[tA.row][tA.col] = true;
+            blockedForSpawn[tA.row][tA.col] = true;
+            occupied[tB.row][tB.col] = true;
+            blockedForSpawn[tB.row][tB.col] = true;
+            current.add(tA);
+            current.add(tB);
+            linksPlaced++;
+            nextLinkGroupId++;
+            idx--; // Consumed both idx and idx - 1 atomically!
+            continue;
+          }
+        }
+
         final col = exitColors[idx];
         final candidates = <(int, int, ArrowDirection, int)>[];
         final wantLong = longPlaced < attemptLong;
@@ -773,6 +970,9 @@ class LevelGenerator {
       }
 
       if (!failed && current.length == exitColors.length) {
+        if (attemptLinks > 0 && linksPlaced == 0 && attempt < 46) {
+          continue;
+        }
         placed = current;
         placedStones = stones;
         placedPortals = portals;
@@ -840,6 +1040,63 @@ class LevelGenerator {
     // Apply per-tile modifiers deterministically while preserving exact
     // reverse-order ID solvability (1 -> 2 -> ... -> N)!
     if (placed.isNotEmpty) {
+      // 0. Rotating Turntables (Stage 12+): back-rotate initial direction CCW
+      // by exact gate completions occurring strictly before each arrow's move!
+      // Applied BEFORE Mystery tagging so initial blockage rays are exact.
+      if (mech.turntable) {
+        final probeLevel = ClearLaneLevel(
+          seed: seed,
+          stageNumber: stageNumber,
+          isDaily: isDaily,
+          rows: rows,
+          cols: cols,
+          bufferCapacity: bufferCapacity,
+          difficulty: difficulty,
+          arrows: placed,
+          gates: gates,
+          stones: placedStones,
+          portals: placedPortals,
+          dualGateMode: mech.dualGate && gates.length >= 2,
+        );
+        final completedBefore =
+            LevelSolver.gatesCompletedBeforeIdOrder(probeLevel);
+        final rotatingPool = <ArrowTile>[
+          for (final a in placed)
+            if (a.length == 1 &&
+                !a.isLinked &&
+                ((completedBefore[a.id] ?? 0) % 4) != 0)
+              a,
+        ]..shuffle(rng);
+        final fallbackPool = <ArrowTile>[
+          for (final a in placed)
+            if (a.length == 1 && !a.isLinked) a,
+        ]..shuffle(rng);
+        final desiredTurntables = isBossSlot
+            ? 4
+            : (difficulty == LevelDifficulty.hard || isDaily ? 3 : 2);
+        final pool = rotatingPool.isNotEmpty ? rotatingPool : fallbackPool;
+        final turntableDirs = <int, ArrowDirection>{};
+        for (final a in pool.take(desiredTurntables)) {
+          final rotBack = (completedBefore[a.id] ?? 0) % 4;
+          var dir = a.direction;
+          for (var k = 0; k < rotBack; k++) {
+            dir = dir.rotatedCounterClockwise;
+          }
+          turntableDirs[a.id] = dir;
+        }
+        if (turntableDirs.isNotEmpty) {
+          placed = [
+            for (final a in placed)
+              turntableDirs.containsKey(a.id)
+                  ? a.copyWith(
+                      direction: turntableDirs[a.id],
+                      isTurntable: true,
+                    )
+                  : a,
+          ];
+        }
+      }
+
       final fullOccupied = List.generate(rows, (_) => List.filled(cols, false));
       for (final s in placedStones) {
         fullOccupied[s.row][s.col] = true;
@@ -857,13 +1114,13 @@ class LevelGenerator {
         final half = max(2, placed.length ~/ 2);
         final keyPool = [
           for (final a in placed)
-            if (a.id <= half) a.id,
+            if (a.id <= half && !a.isLinked && !a.isTurntable) a.id,
         ]..shuffle(rng);
         if (keyPool.isNotEmpty) {
           keyArrowId = keyPool.first;
           final lockPool = [
             for (final a in placed)
-              if (a.id > keyArrowId) a.id,
+              if (a.id > keyArrowId && !a.isLinked && !a.isTurntable) a.id,
           ]..shuffle(rng);
           final desiredLocks = isBossSlot
               ? 3
@@ -874,13 +1131,15 @@ class LevelGenerator {
         }
       }
 
-      // 2. Mystery `?` (Stage 3+): only initially blocked arrows (never key/locked)
+      // 2. Mystery `?` (Stage 3+): only initially blocked arrows (never key/locked/linked/turntable)
       final mysteryIds = <int>{};
       if (mech.mystery) {
         final blockedIds = <int>[
           for (final a in placed)
             if (a.id != keyArrowId &&
                 !lockedIds.contains(a.id) &&
+                !a.isLinked &&
+                !a.isTurntable &&
                 !LevelSolver.isArrowUnblocked(
                   a,
                   rows,
@@ -900,12 +1159,15 @@ class LevelGenerator {
         }
       }
 
-      // 3. Ice 2-Tap (Stage 4+): avoid mystery/locked for clean visual silhouettes
+      // 3. Ice 2-Tap (Stage 4+): avoid mystery/locked/linked for clean visual silhouettes
       final iceIds = <int>{};
       if (mech.ice) {
         final iceCandidates = <int>[
           for (final a in placed)
-            if (!mysteryIds.contains(a.id) && !lockedIds.contains(a.id)) a.id,
+            if (!mysteryIds.contains(a.id) &&
+                !lockedIds.contains(a.id) &&
+                !a.isLinked)
+              a.id,
         ]..shuffle(rng);
         final desiredIce = isBossSlot
             ? 5
@@ -928,7 +1190,9 @@ class LevelGenerator {
             if (a.id >= minId &&
                 a.id != keyArrowId &&
                 !mysteryIds.contains(a.id) &&
-                !lockedIds.contains(a.id))
+                !lockedIds.contains(a.id) &&
+                !a.isLinked &&
+                !a.isTurntable)
               a.id,
         ];
         bombPool.shuffle(rng);
@@ -941,7 +1205,7 @@ class LevelGenerator {
                 ? 3
                 : 4;
         for (final id in bombPool.take(desiredBombs)) {
-          // Arrow at 1-indexed position `id` has (id - 1) earlier clears in ID order.
+          // Arrow at 1-indexed position `id` has at most (id - 1) earlier clears.
           bombCounts[id] = (id - 1) + cushion;
         }
       }
@@ -1068,19 +1332,48 @@ class LevelGenerator {
       var won = true;
 
       while (alive.isNotEmpty) {
-        final free = <ArrowTile>[];
+        final byLink = <int, List<ArrowTile>>{};
         for (final a in alive) {
-          if (LevelSolver.isArrowUnblocked(
-            a,
-            level.rows,
-            level.cols,
-            occupied,
-            portals: level.portals,
-          )) {
-            free.add(a);
+          if (a.linkGroupId != null) {
+            byLink.putIfAbsent(a.linkGroupId!, () => []).add(a);
           }
         }
-        if (free.isEmpty) {
+        final seenLinks = <int>{};
+        final freeMoves = <List<ArrowTile>>[];
+        for (final a in alive) {
+          final gid = a.linkGroupId;
+          if (gid == null) {
+            if (LevelSolver.isArrowUnblocked(
+              a,
+              level.rows,
+              level.cols,
+              occupied,
+              portals: level.portals,
+            )) {
+              freeMoves.add([a]);
+            }
+          } else if (seenLinks.add(gid)) {
+            final pair = byLink[gid]!;
+            if (pair.length == 2 &&
+                LevelSolver.isArrowUnblocked(
+                  pair[0],
+                  level.rows,
+                  level.cols,
+                  occupied,
+                  portals: level.portals,
+                ) &&
+                LevelSolver.isArrowUnblocked(
+                  pair[1],
+                  level.rows,
+                  level.cols,
+                  occupied,
+                  portals: level.portals,
+                )) {
+              freeMoves.add(pair);
+            }
+          }
+        }
+        if (freeMoves.isEmpty) {
           won = false;
           break;
         }
@@ -1095,21 +1388,26 @@ class LevelGenerator {
           break;
         }
         final openColors = open.map((i) => level.gates[i].arrowColor).toSet();
-        final matches =
-            free.where((a) => openColors.contains(a.arrowColor)).toList();
-        final pick = matches.isNotEmpty
+        final matches = freeMoves
+            .where((m) => m.any((a) => openColors.contains(a.arrowColor)))
+            .toList();
+        final pickMove = matches.isNotEmpty
             ? matches[rng.nextInt(matches.length)]
-            : free[rng.nextInt(free.length)];
+            : freeMoves[rng.nextInt(freeMoves.length)];
+        final pickIds = pickMove.map((a) => a.id).toSet();
+        final unlockedKey = pickMove.any((a) => a.isKey);
 
-        alive.remove(pick);
-        for (final cell in pick.occupiedCells) {
-          occupied[cell.$1][cell.$2] = false;
+        alive.removeWhere((a) => pickIds.contains(a.id));
+        for (final m in pickMove) {
+          for (final cell in m.occupiedCells) {
+            occupied[cell.$1][cell.$2] = false;
+          }
         }
 
         var detonated = false;
         for (var j = 0; j < alive.length; j++) {
           var next = alive[j];
-          if (pick.isKey && next.isLocked) {
+          if (unlockedKey && next.isLocked) {
             next = next.copyWith(isLocked: false);
           }
           if (next.isBomb) {
@@ -1127,17 +1425,28 @@ class LevelGenerator {
           break;
         }
 
-        int? matchedIdx;
-        for (final gi in open) {
-          if (level.gates[gi].arrowColor == pick.arrowColor) {
-            matchedIdx = gi;
-            break;
+        final prevCompleted = [
+          for (var gi = 0; gi < level.gates.length; gi++)
+            if (filled[gi] >= level.gates[gi].requiredCount) gi,
+        ].length;
+        for (final m in pickMove) {
+          final curOpen = LevelSolver.activeGateIndicesFor(
+            level.gates,
+            filled,
+            level.dualGateMode,
+          );
+          int? matchedIdx;
+          for (final gi in curOpen) {
+            if (level.gates[gi].arrowColor == m.arrowColor) {
+              matchedIdx = gi;
+              break;
+            }
           }
-        }
-        if (matchedIdx != null) {
-          filled[matchedIdx]++;
-        } else {
-          buf.add(pick.arrowColor);
+          if (matchedIdx != null) {
+            filled[matchedIdx]++;
+          } else {
+            buf.add(m.arrowColor);
+          }
         }
 
         var drained = true;
@@ -1155,6 +1464,24 @@ class LevelGenerator {
               filled[gi]++;
               drained = true;
               break;
+            }
+          }
+        }
+
+        final afterCompleted = [
+          for (var gi = 0; gi < level.gates.length; gi++)
+            if (filled[gi] >= level.gates[gi].requiredCount) gi,
+        ].length;
+        final rotSteps = (afterCompleted - prevCompleted) % 4;
+        if (rotSteps > 0) {
+          for (var j = 0; j < alive.length; j++) {
+            final a = alive[j];
+            if (a.isTurntable) {
+              var d = a.direction;
+              for (var k = 0; k < rotSteps; k++) {
+                d = d.rotatedClockwise;
+              }
+              alive[j] = a.copyWith(direction: d);
             }
           }
         }

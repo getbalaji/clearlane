@@ -599,6 +599,19 @@ class SoundService {
     if (hapticsEnabled) HapticFeedback.mediumImpact();
   }
 
+  /// Dual-speaker metallic tandem launch cue for Stage 11 Linked Pair arrows.
+  void playLinkedLaunch({required double panA, required double panB}) {
+    _playAsset('tap_launch.wav', volume: 0.74, pan: panA);
+    _playAsset('key_unlock.wav', volume: 0.48, pan: panB);
+    if (hapticsEnabled) HapticFeedback.mediumImpact();
+  }
+
+  /// Crisp mechanical compass-dial ratchet click for Stage 12 Turntable spins.
+  void playTurntableSpin({double pan = 0.0}) {
+    _playAsset('bomb_tick.wav', volume: 0.64, pan: pan);
+    if (hapticsEnabled) HapticFeedback.selectionClick();
+  }
+
   void playCoinFly() {
     _playAsset('coin_fly.wav', volume: 0.72);
     if (hapticsEnabled) HapticFeedback.selectionClick();

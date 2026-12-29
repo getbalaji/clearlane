@@ -68,11 +68,15 @@ class DifficultyAssessor {
     final hasKeyLock = level.arrows.any((a) => a.isKey || a.isLocked);
     final hasLong2 = level.arrows.any((a) => a.length >= 2);
     final hasBomb = level.arrows.any((a) => a.isBomb);
+    final hasLinkedPair = level.arrows.any((a) => a.isLinked);
+    final hasTurntable = level.arrows.any((a) => a.isTurntable);
     if (hasMystery) mechCount++;
     if (hasIce) mechCount++;
     if (hasKeyLock) mechCount++;
     if (hasLong2) mechCount++;
     if (hasBomb) mechCount++;
+    if (hasLinkedPair) mechCount++;
+    if (hasTurntable) mechCount++;
 
     // 2. Build occupancy grid and measure opening viable moves + peeling layers.
     var remaining = List<ArrowTile>.from(level.arrows);
@@ -96,15 +100,33 @@ class DifficultyAssessor {
         }
       }
 
-      final clear = remaining
-          .where((a) => LevelSolver.isArrowUnblocked(
-                a,
-                rows,
-                cols,
-                occ,
-                portals: level.portals,
-              ))
-          .toList();
+      final clearById = <int, ArrowTile>{
+        for (final a in remaining)
+          if (LevelSolver.isArrowUnblocked(
+            a,
+            rows,
+            cols,
+            occ,
+            portals: level.portals,
+          ))
+            a.id: a,
+      };
+      final byLink = <int, List<ArrowTile>>{};
+      for (final a in remaining) {
+        if (a.linkGroupId != null) {
+          byLink.putIfAbsent(a.linkGroupId!, () => []).add(a);
+        }
+      }
+      final clear = <ArrowTile>[
+        for (final a in remaining)
+          if (clearById.containsKey(a.id) &&
+              (a.linkGroupId == null ||
+                  (byLink[a.linkGroupId!]?.every(
+                        (p) => clearById.containsKey(p.id),
+                      ) ??
+                      false)))
+            a,
+      ];
 
       if (layers == 0) {
         openMovesAtStart = clear.length;
@@ -143,8 +165,11 @@ class DifficultyAssessor {
             ? 12.0
             : (openMovesAtStart == 3 ? 6.0 : 0.0));
     final bottleneckFactor = (narrowLayers * 3.5).clamp(0.0, 12.0);
-    final mechFactor = (mechCount * 5.2).clamp(0.0, 18.0);
-    final urgencyFactor = (hasBomb ? 9.0 : 0.0) + (hasMystery ? 3.5 : 0.0);
+    final mechFactor = (mechCount * 5.2).clamp(0.0, 22.0);
+    final urgencyFactor = (hasBomb ? 9.0 : 0.0) +
+        (hasMystery ? 3.5 : 0.0) +
+        (hasTurntable ? 4.5 : 0.0) +
+        (hasLinkedPair ? 2.5 : 0.0);
     final bufferTightness = (level.arrows.length /
             max(1, level.bufferCapacity * 5.0))
         .clamp(0.0, 1.5);

@@ -299,16 +299,99 @@ class TrainingLevels {
       );
     }
 
-    // Stages 3, 4, and 10+: 4x4, 8-arrow chain-drain warm-up, deterministically
+    if (safeStage == 11) {
+      // Stage 11: Linked / Coupled Pair — tapping #1 or #2 launches BOTH atomically!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 1, direction: ArrowDirection.up, arrowColor: ArrowColor.ocean, linkGroupId: 0),
+        ArrowTile(id: 2, row: 0, col: 2, direction: ArrowDirection.up, arrowColor: ArrowColor.coral, linkGroupId: 0),
+        ArrowTile(id: 3, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 4, row: 2, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean),
+        ArrowTile(id: 5, row: 3, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 6, row: 3, col: 3, direction: ArrowDirection.down, arrowColor: ArrowColor.emerald),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 11,
+        introKey: 'trainIntroLinkedPair',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainIntroLinkedPair'),
+          TrainingStep(arrowId: 3, tipKey: 'trainStepMatch'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1011,
+          stageNumber: 101,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+        ),
+      );
+    }
+
+    if (safeStage == 12) {
+      // Stage 12: Rotating Turntable — completing coral gate spins #3 clockwise UP -> RIGHT past stone!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 2, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 3, row: 2, col: 2, direction: ArrowDirection.up, arrowColor: ArrowColor.ocean, isTurntable: true),
+        ArrowTile(id: 4, row: 3, col: 1, direction: ArrowDirection.down, arrowColor: ArrowColor.ocean),
+        ArrowTile(id: 5, row: 0, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 6, row: 3, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.emerald),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 12,
+        introKey: 'trainIntroTurntable',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainStepMatch'),
+          TrainingStep(arrowId: 2, tipKey: 'trainIntroTurntable'),
+          TrainingStep(arrowId: 3, tipKey: 'trainStepMatch'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1012,
+          stageNumber: 111,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+          stones: const [
+            StoneBlocker(row: 1, col: 2),
+          ],
+        ),
+      );
+    }
+
+    // Stages 3, 4, 10, and 13+: 4x4, 8-arrow chain-drain warm-up, deterministically
     // rotated & recolored per stage, featuring real mechanics introduced on that stage.
     final rot = (safeStage - 3) % 4;
     final shift = (safeStage - 3) % ArrowColor.values.length;
     ArrowColor c(int idx) =>
         ArrowColor.values[(idx + shift) % ArrowColor.values.length];
 
-    final hasStone = safeStage >= 10 && ((safeStage - 10) % 5 == 0 || (safeStage - 10) % 5 == 2);
-    final hasMystery = safeStage == 3 || (safeStage >= 10 && ((safeStage - 10) % 5 == 1 || (safeStage - 10) % 5 == 4));
-    final hasIce = safeStage == 4 || (safeStage >= 10 && ((safeStage - 10) % 5 == 2 || (safeStage - 10) % 5 == 4));
+    final hasStone = safeStage == 10 ||
+        (safeStage >= 13 && ((safeStage - 13) % 5 == 0 || (safeStage - 13) % 5 == 4));
+    final hasMystery =
+        safeStage == 3 || (safeStage >= 13 && (safeStage - 13) % 5 == 1);
+    final hasIce =
+        safeStage == 4 || (safeStage >= 13 && (safeStage - 13) % 5 == 2);
+    final hasKeyLock =
+        safeStage == 10 || (safeStage >= 13 && (safeStage - 13) % 5 == 3);
+    final hasDualGate = safeStage >= 13 &&
+        ((safeStage - 13) % 5 == 1 || (safeStage - 13) % 5 == 4);
 
     final baseArrows = [
       (1, 0, 2, ArrowDirection.up, c(4)),
@@ -350,8 +433,8 @@ class TrainingLevels {
         isMystery: isMysteryTile,
         isRevealed: false,
         iceHitsRemaining: iceHits,
-        isKey: safeStage >= 10 && e.$1 == 1,
-        isLocked: safeStage >= 10 && e.$1 == 5,
+        isKey: hasKeyLock && e.$1 == 1,
+        isLocked: hasKeyLock && e.$1 == 5,
       );
     }).toList();
 
@@ -387,7 +470,7 @@ class TrainingLevels {
         arrows: rotatedArrows,
         gates: gates,
         stones: stones,
-        dualGateMode: safeStage >= 10 && ((safeStage - 10) % 5 == 1 || (safeStage - 10) % 5 == 4),
+        dualGateMode: hasDualGate,
       ),
     );
   }

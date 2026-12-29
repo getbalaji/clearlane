@@ -553,6 +553,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       level: _level,
       theme: _theme,
       onArrowCleared: _onArrowCleared,
+      onLinkedPairCleared: _onLinkedPairCleared,
       onArrowBlocked: _onArrowBlocked,
       onStoneBump: _onStoneBump,
       onIceCracked: _onIceCracked,
@@ -1372,11 +1373,19 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     });
   }
 
-  void _onArrowCleared(ArrowTile arrow) {
-    if (_levelEnded) return;
+  void _onArrowCleared(ArrowTile arrow) => _processClearedBatch([arrow]);
+
+  void _onLinkedPairCleared(ArrowTile arrowA, ArrowTile arrowB) {
+    final ordered = [arrowA, arrowB]..sort((a, b) => a.id.compareTo(b.id));
+    _processClearedBatch(ordered);
+  }
+
+  void _processClearedBatch(List<ArrowTile> batch) {
+    if (_levelEnded || batch.isEmpty) return;
     _ensureTimerStarted();
 
-    final prevArrows = [arrow, ..._game.activeArrows];
+    // Capture full pre-move state (both linked arrows + pre-rotation turntable directions) in ONE snapshot!
+    final prevArrows = [...batch, ..._game.activeArrows];
     _undoStack.add(
       _MoveSnapshot(
         arrows: prevArrows,
@@ -1389,66 +1398,99 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       ),
     );
 
-    var matchedGateDirect = false;
-    var matchedSecondaryGate = false;
-    var gateCompletedThisMove = false;
-    var parkedSlotIdx = 0;
+    final matchedDirect = List<bool>.filled(batch.length, false);
+    final parkedSlots = List<int>.filled(batch.length, 0);
+    var anyDirectMatch = false;
+    var anySecondaryGate = false;
+    var completedGatesDelta = 0;
     var drainedColors = <ArrowColor>[];
     final prevCompletedCount = _gates.where((g) => g.isComplete).length;
 
     setState(() {
-      final open = _openGateIndices;
-      int? matchedIdx;
-      for (final gi in open) {
-        if (_gates[gi].arrowColor == arrow.arrowColor) {
-          matchedIdx = gi;
-          break;
+      for (var i = 0; i < batch.length; i++) {
+        final arrow = batch[i];
+        final open = _openGateIndices;
+        int? matchedIdx;
+        for (final gi in open) {
+          if (_gates[gi].arrowColor == arrow.arrowColor) {
+            matchedIdx = gi;
+            break;
+          }
         }
-      }
-      if (matchedIdx != null) {
-        matchedGateDirect = true;
-        matchedSecondaryGate = open.length > 1 && matchedIdx != open.first;
-        _gates[matchedIdx].filledCount++;
-        _combo++;
-        _advanceCompletedGates();
-      } else {
-        parkedSlotIdx = _buffer.length;
-        _buffer.add(arrow.arrowColor);
-        _bufferParks++;
-        _combo = 0;
+        if (matchedIdx != null) {
+          matchedDirect[i] = true;
+          anyDirectMatch = true;
+          if (open.length > 1 && matchedIdx != open.first) {
+            anySecondaryGate = true;
+          }
+          _gates[matchedIdx].filledCount++;
+          _combo++;
+          _advanceCompletedGates();
+        } else {
+          parkedSlots[i] = _buffer.length;
+          _buffer.add(arrow.arrowColor);
+          _bufferParks++;
+          _combo = 0;
+        }
       }
       _peakBufferCount = max(_peakBufferCount, _buffer.length);
       drainedColors = _drainMatchingBufferColors();
-      gateCompletedThisMove =
-          _gates.where((g) => g.isComplete).length > prevCompletedCount;
+      completedGatesDelta =
+          _gates.where((g) => g.isComplete).length - prevCompletedCount;
       _maxDrainChain = max(_maxDrainChain, drainedColors.length);
       _maxCombo = max(_maxCombo, _combo);
     });
     _syncBoardGateRim();
 
-    final pan = _panForCol(arrow.col);
-    // Studio SFX + spatial stereo panning + synchronized haptics!
-    if (matchedGateDirect) {
-      if (matchedSecondaryGate) {
-        SoundService.instance.playDualGate(pan: pan);
-      } else {
-        SoundService.instance.playComboChime(_combo, pan: pan);
+    // Stage 12+: deterministically spin all remaining Turntable arrows 90° CW per completed gate!
+    if (completedGatesDelta > 0) {
+      final spunCount = _game.rotateTurntables(completedGatesDelta);
+      if (spunCount > 0) {
+        SoundService.instance.playTurntableSpin();
       }
-      if (gateCompletedThisMove) {
-        SoundService.instance.playGateComplete(pan: pan);
-        _game.triggerBoardPulse(strength: 0.024);
-      }
-    } else {
-      SoundService.instance.playTapLaunch(pan: pan);
-      SoundService.instance.playDockPark(pan: pan);
     }
 
-    _game.triggerFlightComet(
-      arrow,
-      toGate: matchedGateDirect,
-      dockSlotIndex: parkedSlotIdx,
-      dockCapacity: _bufferCapacity,
-    );
+    // Studio SFX + spatial stereo panning + synchronized haptics!
+    if (batch.length == 2) {
+      final panA = _panForCol(batch[0].col);
+      final panB = _panForCol(batch[1].col);
+      SoundService.instance.playLinkedLaunch(panA: panA, panB: panB);
+      if (anySecondaryGate) {
+        SoundService.instance.playDualGate(pan: panB);
+      } else if (anyDirectMatch) {
+        SoundService.instance.playComboChime(_combo, pan: (panA + panB) / 2);
+      }
+      if (completedGatesDelta > 0) {
+        SoundService.instance.playGateComplete(pan: (panA + panB) / 2);
+        _game.triggerBoardPulse(strength: 0.028);
+      }
+    } else {
+      final arrow = batch.first;
+      final pan = _panForCol(arrow.col);
+      if (matchedDirect.first) {
+        if (anySecondaryGate) {
+          SoundService.instance.playDualGate(pan: pan);
+        } else {
+          SoundService.instance.playComboChime(_combo, pan: pan);
+        }
+        if (completedGatesDelta > 0) {
+          SoundService.instance.playGateComplete(pan: pan);
+          _game.triggerBoardPulse(strength: 0.024);
+        }
+      } else {
+        SoundService.instance.playTapLaunch(pan: pan);
+        SoundService.instance.playDockPark(pan: pan);
+      }
+    }
+
+    for (var i = 0; i < batch.length; i++) {
+      _game.triggerFlightComet(
+        batch[i],
+        toGate: matchedDirect[i],
+        dockSlotIndex: parkedSlots[i],
+        dockCapacity: _bufferCapacity,
+      );
+    }
     if (drainedColors.isNotEmpty) {
       _game.triggerDockAutoDrain(drainedColors);
       final gen = _runGeneration;
@@ -1472,13 +1514,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         5 => l10n.t('comboBlaze'),
         _ => l10n.t('comboFire', {'combo': _combo}),
       };
-      _game.triggerComboPopup(_combo, arrow, customLabel: comboText);
+      _game.triggerComboPopup(_combo, batch.last, customLabel: comboText);
     }
 
     if (_isTrainingMode && _activeTraining != null) {
       final steps = _activeTraining!.guidedSteps;
       if (_trainingStepIndex < steps.length &&
-          arrow.id == steps[_trainingStepIndex].arrowId) {
+          batch.any((a) => a.id == steps[_trainingStepIndex].arrowId)) {
         setState(() => _trainingStepIndex++);
         _game.setGuidedArrow(
           _trainingStepIndex < steps.length

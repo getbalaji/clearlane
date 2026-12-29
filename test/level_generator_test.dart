@@ -16,6 +16,8 @@ void main() {
     var portalStages = 0;
     var bombStages = 0;
     var dualGateStages = 0;
+    var linkedPairStages = 0;
+    var turntableStages = 0;
 
     for (var stage = 1; stage <= 1000; stage++) {
       final level = LevelGenerator.generateStage(stage);
@@ -60,6 +62,8 @@ void main() {
       if (level.portals.isNotEmpty) portalStages++;
       if (level.arrows.any((a) => a.isBomb)) bombStages++;
       if (level.dualGateMode) dualGateStages++;
+      if (level.arrows.any((a) => a.isLinked)) linkedPairStages++;
+      if (level.arrows.any((a) => a.isTurntable)) turntableStages++;
 
       // Ensure no arrow head or 2-tile tail shares a cell with any Stone Blocker
       final stoneCoords = {for (final s in level.stones) '${s.row}:${s.col}'};
@@ -71,14 +75,18 @@ void main() {
       }
     }
 
-    expect(stoneStages, greaterThan(350));
-    expect(mysteryStages, greaterThan(350));
-    expect(iceStages, greaterThan(350));
-    expect(keyLockStages, greaterThan(350));
-    expect(long2Stages, greaterThan(350));
-    expect(portalStages, greaterThan(350));
-    expect(bombStages, greaterThan(350));
-    expect(dualGateStages, greaterThan(350));
+    // With 10 mechanics rotating across 5 uncrowded Stage 13+ combo slots,
+    // every mechanic appears in >15% of the 1,000-level campaign.
+    expect(stoneStages, greaterThan(150));
+    expect(mysteryStages, greaterThan(150));
+    expect(iceStages, greaterThan(150));
+    expect(keyLockStages, greaterThan(150));
+    expect(long2Stages, greaterThan(150));
+    expect(portalStages, greaterThan(150));
+    expect(bombStages, greaterThan(150));
+    expect(dualGateStages, greaterThan(150));
+    expect(linkedPairStages, greaterThan(350));
+    expect(turntableStages, greaterThan(350));
   });
 
   test('30 consecutive Global Daily Challenge seeds are 100% solvable', () {
@@ -345,8 +353,8 @@ void main() {
     expect(s1l4.arrows.length, lessThan(s1l3.arrows.length));
     expect(s1l4.arrows.length, lessThan(s1l5.arrows.length));
 
-    // Verify Stage 5..14 blueprint mechanics match actual generated boards across all 8 mechanics!
-    for (var stage = 5; stage <= 14; stage++) {
+    // Verify Stage 5..17 blueprint mechanics match actual generated boards across all 10 mechanics!
+    for (var stage = 5; stage <= 17; stage++) {
       final globalLv = (stage - 1) * 10 + 5;
       final level = LevelGenerator.generateStage(globalLv);
       final bp = StageBlueprint.forGlobalLevel(globalLv, arrowCount: level.arrows.length);
@@ -374,6 +382,12 @@ void main() {
       expect(bp.activeMechanics.contains(ClearLaneMechanic.dualGate),
           equals(level.dualGateMode),
           reason: 'Stage $stage dualGate parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.linkedPair),
+          equals(level.arrows.any((a) => a.isLinked)),
+          reason: 'Stage $stage linkedPair parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.turntable),
+          equals(level.arrows.any((a) => a.isTurntable)),
+          reason: 'Stage $stage turntable parity mismatch');
     }
   });
 

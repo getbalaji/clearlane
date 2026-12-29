@@ -2,6 +2,22 @@ import 'package:flutter/material.dart';
 
 enum ArrowDirection { up, down, left, right }
 
+extension ArrowDirectionX on ArrowDirection {
+  ArrowDirection get rotatedClockwise => switch (this) {
+        ArrowDirection.up => ArrowDirection.right,
+        ArrowDirection.right => ArrowDirection.down,
+        ArrowDirection.down => ArrowDirection.left,
+        ArrowDirection.left => ArrowDirection.up,
+      };
+
+  ArrowDirection get rotatedCounterClockwise => switch (this) {
+        ArrowDirection.up => ArrowDirection.left,
+        ArrowDirection.left => ArrowDirection.down,
+        ArrowDirection.down => ArrowDirection.right,
+        ArrowDirection.right => ArrowDirection.up,
+      };
+}
+
 enum ArrowShape { circle, triangle, square, star, diamond, hexagon }
 
 enum ArrowColor {
@@ -82,6 +98,15 @@ class ArrowTile {
   /// of another arrow; launching the bomb arrow defuses it, hitting 0 detonates.
   final int? bombMovesRemaining;
 
+  /// Linked / Coupled Pair Arrow (Stage 11+): two orthogonally adjacent
+  /// length-1 arrows sharing the same non-null `linkGroupId` launch atomically
+  /// in 1 tap only when BOTH exit rays are clear and unlocked.
+  final int? linkGroupId;
+
+  /// Rotating Turntable Arrow (Stage 12+): length-1 arrow on a compass dial
+  /// that rotates 90° clockwise deterministically each time a Color Gate completes.
+  final bool isTurntable;
+
   const ArrowTile({
     required this.id,
     required this.row,
@@ -95,11 +120,15 @@ class ArrowTile {
     this.isLocked = false,
     this.length = 1,
     this.bombMovesRemaining,
+    this.linkGroupId,
+    this.isTurntable = false,
   });
 
   bool get isHiddenMystery => isMystery && !isRevealed;
   bool get isFrozen => iceHitsRemaining > 0;
   bool get isBomb => bombMovesRemaining != null;
+  bool get isLinked => linkGroupId != null;
+  ArrowDirection get rotatedClockwise => direction.rotatedClockwise;
 
   int get tailRow => switch (direction) {
         ArrowDirection.up => row + (length - 1),
@@ -119,6 +148,7 @@ class ArrowTile {
   ArrowTile copyWith({
     int? row,
     int? col,
+    ArrowDirection? direction,
     bool? isMystery,
     bool? isRevealed,
     int? iceHitsRemaining,
@@ -127,12 +157,15 @@ class ArrowTile {
     int? length,
     int? bombMovesRemaining,
     bool clearBomb = false,
+    int? linkGroupId,
+    bool clearLinkGroup = false,
+    bool? isTurntable,
   }) {
     return ArrowTile(
       id: id,
       row: row ?? this.row,
       col: col ?? this.col,
-      direction: direction,
+      direction: direction ?? this.direction,
       arrowColor: arrowColor,
       isMystery: isMystery ?? this.isMystery,
       isRevealed: isRevealed ?? this.isRevealed,
@@ -142,6 +175,8 @@ class ArrowTile {
       length: length ?? this.length,
       bombMovesRemaining:
           clearBomb ? null : (bombMovesRemaining ?? this.bombMovesRemaining),
+      linkGroupId: clearLinkGroup ? null : (linkGroupId ?? this.linkGroupId),
+      isTurntable: isTurntable ?? this.isTurntable,
     );
   }
 }
