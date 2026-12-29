@@ -3,37 +3,27 @@ name: ClearLane Android CI Build
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: clearlane-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Extract update bundle if present
-        run: |
-          shopt -s nullglob
-          for bundle in clearlane_milestone1.zip clearlane_milestone3_update*.zip; do
-            if [ -f "$bundle" ]; then
-              unzip -o "$bundle" -x ".github/*"
-              rm -f "$bundle"
-              git config user.name "github-actions[bot]"
-              git config user.email "github-actions[bot]@users.noreply.github.com"
-              git add -A
-              if ! git diff --cached --quiet; then
-                git commit -m "Apply $bundle"
-                git push
-              fi
-            fi
-          done
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up Java 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -74,201 +64,119 @@ jobs:
           }
           EOF
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Set up Flutter 3.50.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
+          flutter-version: '3.50.0'
           channel: 'stable'
           cache: true
 
-      - name: Generate native Android project, API 36, Dark Sapphire Splash & Permanent Signing
+      - name: Install locked dependencies, analyze & run tests
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Configure permanent Play Store upload keystore (if all 4 secrets set)
+        id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          if [ ! -d "android" ]; then
-            flutter create --org com.balaji --project-name clearlane --platforms=android .
-            rm -f test/widget_test.dart
-          fi
-          if [ -d "android_icons_res" ]; then
-            cp -rf android_icons_res/* android/app/src/main/res/
-          fi
-          sed -i 's/android:label="clearlane"/android:label="ClearLane"/g' android/app/src/main/AndroidManifest.xml
-
           python3 - <<'PYEOF'
-          import base64, os, re
+          import base64, os, re, sys
 
-          # 1. Dark Sapphire (#13265C) native splash — zero white flash before Liquid Lanes
-          launch_bg = """<?xml version="1.0" encoding="utf-8"?>
-          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-              <item>
-                  <color android:color="#13265C" />
-              </item>
-          </layer-list>
-          """
-          styles_base = """<?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
-                  <item name="android:windowBackground">@drawable/launch_background</item>
-              </style>
-              <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-                  <item name="android:windowBackground">@drawable/launch_background</item>
-              </style>
-          </resources>
-          """
-          styles_v31 = """<?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
-                  <item name="android:windowSplashScreenBackground">#13265C</item>
-                  <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
-                  <item name="android:windowBackground">@drawable/launch_background</item>
-              </style>
-              <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-                  <item name="android:windowBackground">@drawable/launch_background</item>
-              </style>
-          </resources>
-          """
-          res = "android/app/src/main/res"
-          for rel, content in [
-              ("drawable/launch_background.xml", launch_bg),
-              ("drawable-v21/launch_background.xml", launch_bg),
-              ("values/styles.xml", styles_base),
-              ("values-night/styles.xml", styles_base),
-              ("values-v31/styles.xml", styles_v31),
-              ("values-night-v31/styles.xml", styles_v31),
-          ]:
-              full = os.path.join(res, rel)
-              os.makedirs(os.path.dirname(full), exist_ok=True)
-              with open(full, "w", encoding="utf-8") as f:
-                  f.write(content)
-          print("Applied #13265C dark sapphire native splash across Android 6-16.")
-
-          # 2. Decode permanent Play Store upload keystore from GitHub Secrets (if configured)
           ks_b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").strip()
           ks_pass = os.environ.get("ANDROID_KEYSTORE_PASSWORD", "")
           key_pass = os.environ.get("ANDROID_KEY_PASSWORD", "")
           key_alias = os.environ.get("ANDROID_KEY_ALIAS", "").strip()
-          has_signing = bool(ks_b64 and ks_pass and key_pass and key_alias)
 
-          if has_signing:
-              raw_bytes = base64.b64decode(re.sub(r"\s+", "", ks_b64))
+          fields = {
+              "ANDROID_KEYSTORE_BASE64": bool(ks_b64),
+              "ANDROID_KEYSTORE_PASSWORD": bool(ks_pass),
+              "ANDROID_KEY_PASSWORD": bool(key_pass),
+              "ANDROID_KEY_ALIAS": bool(key_alias),
+          }
+
+          def escape_prop(val: str) -> str:
+              out = val.replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n")
+              out = out.replace("=", "\\=").replace(":", "\\:")
+              if out.startswith(" "):
+                  out = "\\" + out
+              return out
+
+          out_file = os.environ["GITHUB_OUTPUT"]
+          if all(fields.values()):
+              raw_bytes = base64.b64decode(re.sub(r"\s+", "", ks_b64), validate=True)
               with open("android/app/upload-keystore.jks", "wb") as f:
                   f.write(raw_bytes)
               with open("android/key.properties", "w", encoding="utf-8") as f:
-                  f.write(f"storePassword={ks_pass}\n")
-                  f.write(f"keyPassword={key_pass}\n")
-                  f.write(f"keyAlias={key_alias}\n")
+                  f.write(f"storePassword={escape_prop(ks_pass)}\n")
+                  f.write(f"keyPassword={escape_prop(key_pass)}\n")
+                  f.write(f"keyAlias={escape_prop(key_alias)}\n")
                   f.write("storeFile=upload-keystore.jks\n")
-              print(f"Configured permanent upload keystore (alias='{key_alias}', {len(raw_bytes)} bytes).")
+              with open(out_file, "a", encoding="utf-8") as f:
+                  f.write("signed=true\n")
+              print(f"Configured permanent upload keystore ({len(raw_bytes)} bytes).")
+          elif not any(fields.values()):
+              with open(out_file, "a", encoding="utf-8") as f:
+                  f.write("signed=false\n")
+              print("WARNING: No signing secrets set — building debug-signed test artifacts.")
           else:
-              print("WARNING: Signing secrets not set yet — building debug-signed test output.")
-
-          # 3. Configure Android 16 (API 36) + release signing in build.gradle.kts or build.gradle
-          kts_path = "android/app/build.gradle.kts"
-          groovy_path = "android/app/build.gradle"
-          if os.path.exists(kts_path):
-              txt = open(kts_path, encoding="utf-8").read()
-              txt = re.sub(r"compileSdk\s*=\s*[^\n]+", "compileSdk = 36", txt)
-              txt = re.sub(r"targetSdk\s*=\s*[^\n]+", "targetSdk = 36", txt)
-              txt = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = maxOf(flutter.minSdkVersion, 23)", txt)
-              if has_signing:
-                  if "import java.util.Properties" not in txt:
-                      txt = "import java.util.Properties\nimport java.io.FileInputStream\n\n" + txt
-                  props_block = (
-                      "val keystoreProperties = Properties()\n"
-                      "val keystorePropertiesFile = rootProject.file(\"key.properties\")\n"
-                      "if (keystorePropertiesFile.exists()) {\n"
-                      "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
-                      "}\n\n"
-                      "android {"
-                  )
-                  if "keystorePropertiesFile" not in txt:
-                      txt = txt.replace("android {", props_block, 1)
-                  signing_block = (
-                      "    signingConfigs {\n"
-                      "        create(\"release\") {\n"
-                      "            keyAlias = keystoreProperties.getProperty(\"keyAlias\")\n"
-                      "            keyPassword = keystoreProperties.getProperty(\"keyPassword\")\n"
-                      "            storeFile = keystoreProperties.getProperty(\"storeFile\")?.let { file(it) }\n"
-                      "            storePassword = keystoreProperties.getProperty(\"storePassword\")\n"
-                      "        }\n"
-                      "    }\n\n"
-                      "    buildTypes {"
-                  )
-                  if 'create("release")' not in txt:
-                      txt = txt.replace("    buildTypes {", signing_block, 1)
-                  txt = txt.replace(
-                      'signingConfig = signingConfigs.getByName("debug")',
-                      'signingConfig = signingConfigs.getByName("release")',
-                  )
-              with open(kts_path, "w", encoding="utf-8") as f:
-                  f.write(txt)
-              print("Patched android/app/build.gradle.kts for API 36" + (" + release signing." if has_signing else "."))
-          elif os.path.exists(groovy_path):
-              txt = open(groovy_path, encoding="utf-8").read()
-              txt = re.sub(r"compileSdk\s*=?\s*[^\n]+", "compileSdk = 36", txt)
-              txt = re.sub(r"targetSdk\s*=?\s*[^\n]+", "targetSdk = 36", txt)
-              txt = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = Math.max(flutter.minSdkVersion, 23)", txt)
-              if has_signing:
-                  props_block = (
-                      "def keystoreProperties = new Properties()\n"
-                      "def keystorePropertiesFile = rootProject.file(\"key.properties\")\n"
-                      "if (keystorePropertiesFile.exists()) {\n"
-                      "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n"
-                      "}\n\n"
-                      "android {"
-                  )
-                  if "keystorePropertiesFile" not in txt:
-                      txt = txt.replace("android {", props_block, 1)
-                  signing_block = (
-                      "    signingConfigs {\n"
-                      "        release {\n"
-                      "            keyAlias keystoreProperties[\"keyAlias\"]\n"
-                      "            keyPassword keystoreProperties[\"keyPassword\"]\n"
-                      "            storeFile keystoreProperties[\"storeFile\"] ? file(keystoreProperties[\"storeFile\"]) : null\n"
-                      "            storePassword keystoreProperties[\"storePassword\"]\n"
-                      "        }\n"
-                      "    }\n\n"
-                      "    buildTypes {"
-                  )
-                  if "signingConfigs {" not in txt:
-                      txt = txt.replace("    buildTypes {", signing_block, 1)
-                  txt = re.sub(r"signingConfig\s*=?\s*signingConfigs\.debug", "signingConfig = signingConfigs.release", txt)
-              with open(groovy_path, "w", encoding="utf-8") as f:
-                  f.write(txt)
-              print("Patched android/app/build.gradle for API 36" + (" + release signing." if has_signing else "."))
+              missing = [k for k, present in fields.items() if not present]
+              print(f"ERROR: Incomplete signing secrets; missing: {', '.join(missing)}", file=sys.stderr)
+              sys.exit(1)
           PYEOF
 
-      - name: Install dependencies & run all tests (1,000 seeds + 24 locales + RTL + overflow + legal/tiers)
+      - name: Verify committed Android config
         run: |
-          flutter pub get
-          flutter test
+          test -f android/app/build.gradle.kts
+          grep -q 'compileSdk = 36' android/app/build.gradle.kts
+          grep -q 'targetSdk = 36' android/app/build.gradle.kts
+          grep -q 'android:allowBackup="false"' android/app/src/main/AndroidManifest.xml
 
-      - name: Build Release APK & Play Store App Bundle (AAB)
+      - name: Build Android APK & App Bundle (AAB)
         run: |
           flutter build apk --release
           flutter build appbundle --release
 
       - name: Verify Permanent Play Store Signature
-        env:
-          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: steps.signing.outputs.signed == 'true'
         run: |
-          if [ "$HAS_KEYSTORE" = "true" ]; then
-            jarsigner -verify build/app/outputs/bundle/release/app-release.aab
-            echo "VERIFIED: app-release.aab is signed with your permanent ClearLane upload key!"
-          else
-            echo "NOTE: Add the 4 GitHub Secrets to sign app-release.aab for Google Play Console."
-          fi
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab
+          jarsigner -verify build/app/outputs/flutter-apk/app-release.apk
+          echo "VERIFIED: Release APK and AAB are signed with the permanent ClearLane upload key."
 
-      - name: Upload Playable Release APK
-        uses: actions/upload-artifact@v4
+      - name: Upload Playable APK (signed release)
+        if: steps.signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ClearLane-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
 
-      - name: Upload Google Play App Bundle (AAB)
-        uses: actions/upload-artifact@v4
+      - name: Upload Google Play App Bundle (signed release)
+        if: steps.signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ClearLane-release-aab
           path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+      - name: Upload Debug-Signed Test APK (no secrets configured)
+        if: steps.signing.outputs.signed != 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ClearLane-debug-signed-test-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
+
+      - name: Upload Debug-Signed Test AAB (no secrets configured)
+        if: steps.signing.outputs.signed != 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ClearLane-debug-signed-test-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 14

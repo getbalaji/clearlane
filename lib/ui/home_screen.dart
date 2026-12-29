@@ -1623,7 +1623,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                         ),
                       ),
                       value: widget.progress.sfxEnabled,
-                      activeColor: t.accent,
+                      activeThumbColor: t.accent,
                       onChanged: (val) {
                         setState(() {
                           widget.progress.sfxEnabled = val;
@@ -1649,7 +1649,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     ),
                   ),
                   value: widget.progress.hapticsEnabled,
-                  activeColor: t.accent,
+                  activeThumbColor: t.accent,
                   onChanged: (val) {
                     setState(() {
                       widget.progress.hapticsEnabled = val;
@@ -1675,7 +1675,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                         ),
                       ),
                       value: widget.progress.showLiveMovesHud,
-                      activeColor: t.accent,
+                      activeThumbColor: t.accent,
                       onChanged: (val) {
                         setState(() {
                           widget.progress.showLiveMovesHud = val;
@@ -1701,7 +1701,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 isExpanded: true,
-                value: widget.progress.languageCode,
+                initialValue: widget.progress.languageCode,
                 dropdownColor: t.cardBg,
                 decoration: InputDecoration(
                   filled: true,

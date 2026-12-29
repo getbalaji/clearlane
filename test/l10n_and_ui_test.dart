@@ -20,7 +20,6 @@ import 'package:clearlane/ui/free_coins_sheet.dart';
 import 'package:clearlane/ui/home_screen.dart';
 import 'package:clearlane/ui/liquid_lanes_opening.dart';
 import 'package:clearlane/ui/live_move_strip.dart';
-import 'package:clearlane/ui/prestige_watermarks.dart';
 import 'package:clearlane/ui/lucky_arrow_lanes.dart';
 import 'package:clearlane/ui/modals.dart';
 import 'package:clearlane/ui/win_modal.dart';

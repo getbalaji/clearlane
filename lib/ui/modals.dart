@@ -853,7 +853,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 isExpanded: true,
-                value: widget.progress.languageCode,
+                initialValue: widget.progress.languageCode,
                 dropdownColor: t.cardBg,
                 decoration: InputDecoration(
                   filled: true,

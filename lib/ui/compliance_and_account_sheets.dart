@@ -519,7 +519,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                     const SizedBox(width: 8),
                     Switch(
                       value: p.personalizedAdsConsent,
-                      activeColor: t.accent,
+                      activeThumbColor: t.accent,
                       onChanged: p.isMinorUser
                           ? null
                           : (val) {
