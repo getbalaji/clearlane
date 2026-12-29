@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/theme_catalog.dart';
 import 'game/clearlane_game.dart';
+import 'game/difficulty_assessor.dart';
 import 'game/level_generator.dart';
 import 'game/models.dart';
 import 'game/solver.dart';
@@ -18,6 +19,7 @@ import 'services/progress_service.dart';
 import 'services/share_card_service.dart';
 import 'services/sound_service.dart';
 import 'ui/compliance_and_account_sheets.dart';
+import 'ui/endless_modal.dart';
 import 'ui/home_screen.dart';
 import 'ui/liquid_lanes_opening.dart';
 import 'ui/live_move_strip.dart';
@@ -63,6 +65,7 @@ class _ClearLaneAppState extends State<ClearLaneApp>
 
   int _launchGlobalLevel = 1;
   bool _launchDaily = false;
+  bool _launchEndless = false;
   bool _launchPractice = false;
   int _launchPracticeStage = 1;
   PausedRunSnapshot? _pausedRun;
@@ -176,6 +179,7 @@ class _ClearLaneAppState extends State<ClearLaneApp>
   void _openGame({
     required int globalLevel,
     bool daily = false,
+    bool endless = false,
     bool practice = false,
     int practiceStage = 1,
     bool resumePaused = false,
@@ -183,6 +187,7 @@ class _ClearLaneAppState extends State<ClearLaneApp>
     setState(() {
       _launchGlobalLevel = max(1, globalLevel);
       _launchDaily = daily;
+      _launchEndless = endless;
       _launchPractice = practice;
       _launchPracticeStage = practiceStage;
       _resumeFromPaused = resumePaused;
@@ -332,6 +337,10 @@ class _ClearLaneAppState extends State<ClearLaneApp>
                       globalLevel: _progress.currentGlobalLevel,
                       daily: true,
                     ),
+                    onPlayEndless: () => _openGame(
+                      globalLevel: _progress.currentGlobalLevel,
+                      endless: true,
+                    ),
                     onStartPractice: (stage) => _openGame(
                       globalLevel: (stage - 1) * 10 + 1,
                       practice: true,
@@ -383,6 +392,7 @@ class _ClearLaneAppState extends State<ClearLaneApp>
                 isProgressLoaded: _loaded,
                 initialGlobalLevel: _launchGlobalLevel,
                 initialDaily: _launchDaily,
+                initialEndless: _launchEndless,
                 initialPractice: _launchPractice,
                 initialPracticeStage: _launchPracticeStage,
                 resumeSnapshot: _resumeFromPaused ? _pausedRun : null,
@@ -422,6 +432,7 @@ class ClearLaneScreen extends StatefulWidget {
   final bool isProgressLoaded;
   final int initialGlobalLevel;
   final bool initialDaily;
+  final bool initialEndless;
   final bool initialPractice;
   final int initialPracticeStage;
   final PausedRunSnapshot? resumeSnapshot;
@@ -435,6 +446,7 @@ class ClearLaneScreen extends StatefulWidget {
     required this.isProgressLoaded,
     required this.initialGlobalLevel,
     required this.initialDaily,
+    this.initialEndless = false,
     required this.initialPractice,
     required this.initialPracticeStage,
     required this.resumeSnapshot,
@@ -452,6 +464,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   int _runGeneration = 0;
   Timer? _endDelayTimer;
   Timer? _chestPopTimer;
+  Timer? _hintToastTimer;
   final List<Timer> _drainChimeTimers = [];
   bool _boosterBusy = false;
 
@@ -461,6 +474,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _endDelayTimer = null;
     _chestPopTimer?.cancel();
     _chestPopTimer = null;
+    _hintToastTimer?.cancel();
+    _hintToastTimer = null;
     for (final t in _drainChimeTimers) {
       t.cancel();
     }
@@ -468,7 +483,14 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   }
 
   bool _isDailyMode = false;
+  bool _isEndlessMode = false;
   bool _isTrainingMode = false;
+  int _endlessWave = 1;
+  int _endlessRunSeed = 0;
+  int _endlessRunScore = 0;
+  int _endlessStreak = 0;
+  HintReason? _activeHintReason;
+  late DifficultyAssessment _difficulty;
   StageTrainingLevel? _activeTraining;
   int _trainingStepIndex = 0;
   int _playingGlobalLevel = 1;
@@ -517,6 +539,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       lifetimeStars: widget.progress.lifetimeStars,
     );
     _par = LevelSolver.calculateParEffort(_level);
+    _difficulty = DifficultyAssessor.assess(_level);
     _timeLimitSeconds = _address.recommendedTimeSeconds;
     _gates = _level.gates.map((g) => g.clone()).toList();
     _blindStartActive = LiveMoveTrackerLogic.shouldUseBlindStart(
@@ -553,6 +576,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _restoreFromPausedSnapshot(snap, notify: notify);
       return;
     }
+    if (widget.initialEndless) {
+      _startEndlessRun(notify: notify);
+      return;
+    }
     if (widget.initialPractice) {
       _startTrainingForStage(widget.initialPracticeStage, notify: notify);
       return;
@@ -562,6 +589,68 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       daily: widget.initialDaily,
       notify: notify,
     );
+  }
+
+  void _startEndlessRun({bool notify = true}) {
+    _endlessRunSeed = DateTime.now().millisecondsSinceEpoch % 99991;
+    _endlessWave = 1;
+    _endlessRunScore = 0;
+    _endlessStreak = 0;
+    _startEndlessWave(_endlessWave, notify: notify);
+  }
+
+  void _startEndlessWave(int wave, {bool notify = true}) {
+    _cancelPendingTimers();
+    _clockTimer?.cancel();
+    final nextLevel = LevelGenerator.generateEndlessWave(
+      wave,
+      runSeed: _endlessRunSeed,
+    );
+    final nextAddress = StageBlueprint.forGlobalLevel(
+      1,
+      arrowCount: nextLevel.arrows.length,
+      lifetimeStars: widget.progress.lifetimeStars,
+    );
+    _isDailyMode = false;
+    _isEndlessMode = true;
+    _isTrainingMode = false;
+    _endlessWave = max(1, wave);
+    _activeTraining = null;
+    _trainingStepIndex = 0;
+    _activeHintReason = null;
+    _bufferCapacity = nextLevel.bufferCapacity;
+    _level = nextLevel;
+    _address = nextAddress;
+    _par = LevelSolver.calculateParEffort(nextLevel);
+    _difficulty = DifficultyAssessor.assess(nextLevel);
+    _gates = nextLevel.gates.map((g) => g.clone()).toList();
+    _activeGateIndex = 0;
+    _buffer = [];
+    _combo = 0;
+    _maxCombo = 0;
+    _bufferParks = 0;
+    _blockedTaps = 0;
+    _undosUsed = 0;
+    _maxDrainChain = 0;
+    _peakBufferCount = 0;
+    _elapsedSeconds = 0;
+    _timerStarted = false;
+    _timerPaused = false;
+    _timeLimitSeconds = null;
+    _levelEnded = false;
+    _blindStartActive = false;
+    _blindStartRevealed = false;
+    _undoStack.clear();
+
+    _game.setAccessibility(
+      colorBlindSymbols: widget.progress.colorBlindSymbols,
+      reduceMotion: widget.progress.reducedAnimations,
+    );
+    _game.loadLevel(nextLevel, newTheme: _theme);
+    _syncBoardGateRim();
+    _game.setInputLocked(false);
+    _game.setGuidedArrow(null);
+    if (notify && mounted) setState(() {});
   }
 
   void _restoreFromPausedSnapshot(
@@ -578,14 +667,17 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     final par = LevelSolver.calculateParEffort(snap.level);
 
     _isDailyMode = snap.isDaily;
+    _isEndlessMode = false;
     _isTrainingMode = false;
     _activeTraining = null;
     _trainingStepIndex = 0;
+    _activeHintReason = null;
     _playingGlobalLevel = snap.globalLevel;
     _bufferCapacity = snap.bufferCapacity;
     _level = snap.level;
     _address = addr;
     _par = par;
+    _difficulty = DifficultyAssessor.assess(snap.level);
     _gates = snap.gates.map((g) => g.clone()).toList();
     _activeGateIndex = snap.activeGateIndex;
     _buffer = List<ArrowColor>.from(snap.buffer);
@@ -725,14 +817,17 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       lifetimeStars: widget.progress.lifetimeStars,
     );
     _isDailyMode = false;
+    _isEndlessMode = false;
     _isTrainingMode = true;
     _activeTraining = training;
     _trainingStepIndex = 0;
+    _activeHintReason = null;
     _playingGlobalLevel = (stage - 1) * 10 + 1;
     _bufferCapacity = training.level.bufferCapacity;
     _level = training.level;
     _address = addr;
     _par = ParEstimate(parEffort: training.level.arrows.length, parParks: 0);
+    _difficulty = DifficultyAssessor.assess(training.level);
     _gates = training.level.gates.map((g) => g.clone()).toList();
     _activeGateIndex = 0;
     _buffer = [];
@@ -805,14 +900,17 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     final nextPar = LevelSolver.calculateParEffort(nextLevel);
 
     _isDailyMode = daily;
+    _isEndlessMode = false;
     _isTrainingMode = false;
     _activeTraining = null;
     _trainingStepIndex = 0;
+    _activeHintReason = null;
     _playingGlobalLevel = daily ? _playingGlobalLevel : globalLevel;
     _bufferCapacity = nextLevel.bufferCapacity;
     _level = nextLevel;
     _address = nextAddress;
     _par = nextPar;
+    _difficulty = DifficultyAssessor.assess(nextLevel);
     _gates = nextLevel.gates.map((g) => g.clone()).toList();
     _activeGateIndex = 0;
     _buffer = [];
@@ -1055,7 +1153,9 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                   _clockTimer?.cancel();
                   final hasProgress = _game.activeArrows.length < _level.arrows.length ||
                       _elapsedSeconds > 0;
-                  widget.onReturnHome(hasProgress ? _buildPausedSnapshot() : null);
+                  widget.onReturnHome(
+                    (_isEndlessMode || !hasProgress) ? null : _buildPausedSnapshot(),
+                  );
                 },
                 icon: const Icon(Icons.home_rounded, size: 18),
                 label: FittedBox(
@@ -1629,6 +1729,14 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
       if (widget.progress.hapticsEnabled) HapticFeedback.selectionClick();
       _game.setHint(hint.arrowId);
+      _hintToastTimer?.cancel();
+      _activeHintReason = hint.reason;
+      final gen = _runGeneration;
+      _hintToastTimer = Timer(const Duration(milliseconds: 3500), () {
+        if (mounted && gen == _runGeneration) {
+          setState(() => _activeHintReason = null);
+        }
+      });
       setState(() {});
     } finally {
       _boosterBusy = false;
@@ -1750,6 +1858,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _startTrainingForStage(_activeTraining?.stage ?? _address.stage);
       return true;
     }
+    if (_isEndlessMode) {
+      _startEndlessWave(_endlessWave);
+      return true;
+    }
     if (_isDailyMode) {
       _startLevel(globalLevel: _playingGlobalLevel, daily: true);
       return true;
@@ -1840,6 +1952,55 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       maxCombo: _maxCombo,
       stars: stars,
     );
+
+    if (_isEndlessMode) {
+      final waveCleared = _endlessWave;
+      _endlessStreak++;
+      _endlessRunScore += score;
+      final coinsEarned = widget.progress.recordEndlessWaveClear(
+        wave: waveCleared,
+        runScore: _endlessRunScore,
+        streak: _endlessStreak,
+      );
+      setState(() {});
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogCtx) => PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            Navigator.of(dialogCtx).pop();
+            widget.onReturnHome(null);
+          },
+          child: EndlessWaveModal(
+            theme: _theme,
+            wave: waveCleared,
+            streak: _endlessStreak,
+            waveScore: score,
+            runScore: _endlessRunScore,
+            bestWave: widget.progress.endlessBestWave,
+            coinsEarned: coinsEarned,
+            isGameOver: false,
+            difficulty: _difficulty,
+            onHome: () {
+              Navigator.of(dialogCtx).pop();
+              widget.onReturnHome(null);
+            },
+            onNewRun: () {
+              Navigator.of(dialogCtx).pop();
+              _startEndlessRun();
+            },
+            onNextWave: () {
+              Navigator.of(dialogCtx).pop();
+              _startEndlessWave(waveCleared + 1);
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
     final skillHighlight = StageBlueprint.evaluateSkillHighlight(
       role: _isDailyMode ? LevelRole.hard : _address.role,
       telemetry: telemetry,
@@ -1955,6 +2116,40 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   }
 
   void _handleSoftFail() {
+    if (_isEndlessMode) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogCtx) => PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            Navigator.of(dialogCtx).pop();
+            widget.onReturnHome(null);
+          },
+          child: EndlessWaveModal(
+            theme: _theme,
+            wave: _endlessWave,
+            streak: _endlessStreak,
+            waveScore: 0,
+            runScore: _endlessRunScore,
+            bestWave: widget.progress.endlessBestWave,
+            coinsEarned: 0,
+            isGameOver: true,
+            difficulty: _difficulty,
+            onHome: () {
+              Navigator.of(dialogCtx).pop();
+              widget.onReturnHome(null);
+            },
+            onNewRun: () {
+              Navigator.of(dialogCtx).pop();
+              _startEndlessRun();
+            },
+          ),
+        ),
+      );
+      return;
+    }
     final l10n = AppStrings.of(context);
     showDialog(
       context: context,
@@ -2381,14 +2576,18 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                 fit: BoxFit.scaleDown,
                                 alignment: AlignmentDirectional.centerStart,
                                 child: Text(
-                                  _isDailyMode
-                                      ? l10n.t('dailyTitle', {
-                                          'date': _level.dailyLabel ?? '',
+                                  _isEndlessMode
+                                      ? l10n.t('endlessWaveHud', {
+                                          'wave': _endlessWave,
                                         })
-                                      : l10n.t('stageHud', {
-                                          'stage': _address.stage,
-                                          'level': _address.levelInStage,
-                                        }),
+                                      : (_isDailyMode
+                                          ? l10n.t('dailyTitle', {
+                                              'date': _level.dailyLabel ?? '',
+                                            })
+                                          : l10n.t('stageHud', {
+                                              'stage': _address.stage,
+                                              'level': _address.levelInStage,
+                                            })),
                                   style: TextStyle(
                                     fontSize: 17.5,
                                     fontWeight: FontWeight.w900,
@@ -2444,8 +2643,16 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                         ],
                                       ),
                                     ),
-                                    if (!_isDailyMode && roleTag != null) ...[
-                                      const SizedBox(width: 6),
+                                    if (!_isTrainingMode) ...[
+                                      const SizedBox(width: 5),
+                                      DifficultyTierPill(
+                                        key: const ValueKey('hud_difficulty_pill'),
+                                        assessment: _difficulty,
+                                        theme: t,
+                                      ),
+                                    ],
+                                    if (!_isDailyMode && !_isEndlessMode && roleTag != null) ...[
+                                      const SizedBox(width: 5),
                                       Text(
                                         roleTag.$1,
                                         style: TextStyle(
@@ -2476,6 +2683,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                         RollingCoinPill(
                           coins: widget.progress.coins,
                           theme: t,
+                          reducedAnimations: widget.progress.reducedAnimations,
                           onTap: _openThemeShop,
                         ),
                         IconButton(
@@ -2554,10 +2762,76 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
                 // Interactive Flame Board — strictly LTR even in Arabic RTL locale
                 Expanded(
-                  child: Directionality(
-                    key: const ValueKey('clearlane_board_ltr'),
-                    textDirection: TextDirection.ltr,
-                    child: GameWidget(game: _game),
+                  child: Stack(
+                    children: [
+                      Directionality(
+                        key: const ValueKey('clearlane_board_ltr'),
+                        textDirection: TextDirection.ltr,
+                        child: GameWidget(game: _game),
+                      ),
+                      if (_activeHintReason != null)
+                        Positioned(
+                          top: 8,
+                          left: 16,
+                          right: 16,
+                          child: IgnorePointer(
+                            child: Center(
+                              child: Container(
+                                key: const ValueKey('hint_reason_pill'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: t.cardBg.withAlpha(235),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: t.goldText.withAlpha(185),
+                                    width: 1.2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withAlpha(95),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.lightbulb_rounded,
+                                        size: 15,
+                                        color: t.goldText,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        l10n.t(switch (_activeHintReason!) {
+                                          HintReason.defuseBomb => 'hintDefuseBomb',
+                                          HintReason.unlockKey => 'hintUnlockKey',
+                                          HintReason.crackIce => 'hintCrackIce',
+                                          HintReason.clearGate => 'hintClearGate',
+                                          HintReason.stageNextGate => 'hintStageNext',
+                                          HintReason.safeOpener => 'hintSafeOpener',
+                                        }),
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: t.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
 

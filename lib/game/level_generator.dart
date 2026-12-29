@@ -56,6 +56,47 @@ class LevelGenerator {
     );
   }
 
+  /// Generates an independent, deterministic, solver-verified wave for Endless Mode.
+  /// Escalates smoothly from clean Warm-Up (Wave 1) through every mechanic (Waves 2–9)
+  /// into rotating multi-mechanic mastery triads (Wave 10+).
+  static ClearLaneLevel generateEndlessWave(
+    int wave, {
+    int runSeed = 0,
+    int bufferCapacity = 5,
+  }) {
+    final safeWave = max(1, wave);
+    final (stageIndex, levelInStage, difficulty, isBoss) = switch (safeWave) {
+      1 => (1, 2, LevelDifficulty.flow, false),
+      2 => (2, 2, LevelDifficulty.flow, false),
+      3 => (3, 3, LevelDifficulty.flow, false),
+      4 => (4, 3, LevelDifficulty.flow, false),
+      5 => (5, 3, LevelDifficulty.flow, false),
+      6 => (6, 3, LevelDifficulty.flow, false),
+      7 => (7, 3, LevelDifficulty.flow, false),
+      8 => (8, 3, LevelDifficulty.hard, false),
+      9 => (9, 3, LevelDifficulty.hard, false),
+      _ => (
+          10 + ((safeWave - 10) % 5),
+          safeWave % 5 == 0 ? 10 : 9,
+          LevelDifficulty.hard,
+          safeWave % 5 == 0,
+        ),
+    };
+    final baseSeed = 900001 + (runSeed.abs() % 100000) * 131 + safeWave * 7919;
+
+    return _generateWithFilter(
+      baseSeed: baseSeed,
+      stageNumber: safeWave,
+      stageIndex: stageIndex,
+      levelInStage: levelInStage,
+      isDaily: false,
+      isSprintSlot: false,
+      isBossSlot: isBoss,
+      difficulty: difficulty,
+      bufferCapacity: bufferCapacity,
+    );
+  }
+
   /// 10-Level Sawtooth Beat Sheet inside every Stage:
   /// L1–3: Flow | L4: Relief | L5: Sprint (Flow in S1)
   /// L6: Relief | L7–8: Tight Flow | L9: Hard | L10: Boss (Hard)

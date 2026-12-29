@@ -797,7 +797,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       return;
     }
 
-    // Locked arrows rattle with brass flash and refuse to launch until unlocked!
+    // Locked arrows rattle with brass flash and link visually to the Key arrow!
     if (arrow.isLocked) {
       vis.wobbleTimer = 0.30;
       vis.flashTimer = 0.32;
@@ -807,6 +807,26 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         maxRadius: _cellSize * 0.72,
         life: 0.24,
       ));
+      ArrowTile? keyArrow;
+      for (final a in activeArrows) {
+        if (a.isKey) {
+          keyArrow = a;
+          break;
+        }
+      }
+      if (keyArrow != null) {
+        final keyVis = _visuals[keyArrow.id];
+        if (keyVis != null) {
+          keyVis.flashTimer = 0.55;
+          keyVis.wobbleTimer = 0.36;
+          _blockedRays.add(_BlockedRay(
+            start: vis.pos,
+            end: keyVis.pos,
+            color: const Color(0xFFFFD02C),
+            targetRingCenter: keyVis.pos,
+          ));
+        }
+      }
       _spawnParticles(vis.pos, const Color(0xFFFFD02C), count: 6, speedScale: 0.58, shape: _ParticleShape.shard);
       onLockedBump?.call(arrow);
       return;
@@ -915,21 +935,24 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       if (blocker.arrow != null) {
         final blockerVis = _visuals[blocker.arrow!.id];
         if (blockerVis != null) {
-          blockerVis.flashTimer = 0.36;
-          blockerVis.wobbleTimer = 0.30;
+          blockerVis.flashTimer = 0.48;
+          blockerVis.wobbleTimer = 0.32;
           _blockedRays.add(_BlockedRay(
             start: vis.pos + unit * (_cellSize * 0.34),
             end: blockerVis.pos - unit * (_cellSize * 0.34),
+            targetRingCenter: blockerVis.pos,
           ));
         }
       } else if (blocker.stone != null) {
         final sv = _stoneVisuals[_stoneKey(blocker.stone!.row, blocker.stone!.col)];
         if (sv != null) {
-          sv.flashTimer = 0.36;
-          sv.wobbleTimer = 0.28;
+          sv.flashTimer = 0.48;
+          sv.wobbleTimer = 0.30;
           _blockedRays.add(_BlockedRay(
             start: vis.pos + unit * (_cellSize * 0.34),
             end: sv.pos - unit * (_cellSize * 0.34),
+            color: const Color(0xFFE2E8F0),
+            targetRingCenter: sv.pos,
           ));
         }
       }
@@ -1406,7 +1429,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       }
     }
 
-    // Dashed warning laser rays for blocked taps
+    // Dashed warning laser rays & pulsing blocker/key highlight rings
     for (final ray in _blockedRays) {
       final t = (ray.life / ray.maxLife).clamp(0.0, 1.0);
       _drawDashedLine(
@@ -1414,10 +1437,21 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         ray.start,
         ray.end,
         Paint()
-          ..color = const Color(0xFFFF595E).withAlpha((235 * t).round())
+          ..color = ray.color.withAlpha((235 * t).round())
           ..strokeWidth = 3.5
           ..strokeCap = StrokeCap.round,
       );
+      if (ray.targetRingCenter != null) {
+        final ringRadius = _cellSize * (0.50 + 0.16 * (1.0 - t));
+        canvas.drawCircle(
+          ray.targetRingCenter!,
+          ringRadius,
+          Paint()
+            ..color = ray.color.withAlpha((210 * t).round())
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3.2,
+        );
+      }
     }
 
     // Magnetic arc flight comets (into Exit Gates & Waiting Dock)
@@ -2473,10 +2507,17 @@ class _LaneCellFlash {
 class _BlockedRay {
   final Offset start;
   final Offset end;
-  double life = 0.30;
-  final double maxLife = 0.30;
+  final Color color;
+  final Offset? targetRingCenter;
+  double life = 0.55;
+  final double maxLife = 0.55;
 
-  _BlockedRay({required this.start, required this.end});
+  _BlockedRay({
+    required this.start,
+    required this.end,
+    this.color = const Color(0xFFFF595E),
+    this.targetRingCenter,
+  });
 }
 
 class _FlightComet {

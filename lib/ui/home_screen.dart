@@ -65,6 +65,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
   final ValueChanged<int> onPlaySpecificLevel;
   final VoidCallback onRetryPaused;
   final VoidCallback onPlayDaily;
+  final VoidCallback? onPlayEndless;
   final ValueChanged<int> onStartPractice;
   final ValueChanged<String> onLanguageChanged;
   final VoidCallback onStateChanged;
@@ -81,6 +82,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     required this.onPlaySpecificLevel,
     required this.onRetryPaused,
     required this.onPlayDaily,
+    this.onPlayEndless,
     required this.onStartPractice,
     required this.onLanguageChanged,
     required this.onStateChanged,
@@ -617,7 +619,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
                   onTap: () => _openFreeCoins(context),
                 ),
 
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
 
                 // Vibrant Coral/Sunset Daily Challenge Banner
                 _DailyChallengeBanner(
@@ -632,7 +634,25 @@ class ClearLaneHomeScreen extends StatelessWidget {
                   onTap: onPlayDaily,
                 ),
 
-                const SizedBox(height: 12),
+                if (onPlayEndless != null) ...[
+                  const SizedBox(height: 10),
+                  _EndlessModeBanner(
+                    key: const ValueKey('home_endless_tile'),
+                    title: l10n.t('endlessMode'),
+                    subtitle: progress.endlessBestWave > 0
+                        ? l10n.t('endlessBestFmt', {
+                            'wave': progress.endlessBestWave,
+                            'score': progress.endlessBestScore,
+                          })
+                        : l10n.t('endlessSub'),
+                    playLabel: l10n.t('play'),
+                    theme: t,
+                    reducedAnimations: progress.reducedAnimations,
+                    onTap: onPlayEndless!,
+                  ),
+                ],
+
+                const SizedBox(height: 10),
 
                 // Color-Coded Responsive 4-Tile Hub Navigation Grid with oversized icons & idle motion
                 LayoutBuilder(
@@ -1519,6 +1539,250 @@ class _DailyChallengeBannerState extends State<_DailyChallengeBanner>
                                 ),
                               );
                             },
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                widget.playLabel,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900,
+                                  color: pillColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EndlessModeBanner extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final String playLabel;
+  final ClearLaneTheme theme;
+  final bool reducedAnimations;
+  final VoidCallback onTap;
+
+  const _EndlessModeBanner({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.playLabel,
+    required this.theme,
+    required this.reducedAnimations,
+    required this.onTap,
+  });
+
+  @override
+  State<_EndlessModeBanner> createState() => _EndlessModeBannerState();
+}
+
+class _EndlessModeBannerState extends State<_EndlessModeBanner>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4100),
+    );
+  }
+
+  void _syncMotion() {
+    final reduce = widget.reducedAnimations ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    if (reduce) {
+      _ctrl.stop();
+      _ctrl.value = 0.0;
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMotion();
+  }
+
+  @override
+  void didUpdateWidget(covariant _EndlessModeBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncMotion();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.theme;
+    const accent = Color(0xFF38BDF8);
+    final pillColor = t.isDark ? const Color(0xFF4CF4E0) : const Color(0xFF0369A1);
+
+    return RepaintBoundary(
+      child: _TactilePressCard(
+        reducedAnimations: widget.reducedAnimations,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withAlpha(t.isDark ? 38 : 22),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: Ink(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: t.isDark
+                      ? const [Color(0xFF103457), Color(0xFF12264A)]
+                      : const [Color(0xFFE0F2FE), Color(0xFFE0F7FA)],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: accent.withAlpha(145),
+                  width: 1.4,
+                ),
+              ),
+              child: InkWell(
+                onTap: widget.onTap,
+                borderRadius: BorderRadius.circular(18),
+                splashColor: accent.withAlpha(48),
+                highlightColor: accent.withAlpha(22),
+                child: Stack(
+                  children: [
+                    PositionedDirectional(
+                      end: -10,
+                      bottom: -14,
+                      child: IgnorePointer(
+                        child: Transform.rotate(
+                          angle: -0.14,
+                          child: Icon(
+                            Icons.all_inclusive_rounded,
+                            size: 74,
+                            color: accent.withAlpha(t.isDark ? 26 : 22),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 2.5,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.transparent,
+                                Colors.white.withAlpha(t.isDark ? 95 : 190),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: [
+                          AnimatedBuilder(
+                            animation: _ctrl,
+                            builder: (_, child) => Transform.rotate(
+                              angle: 0.08 * sin(_ctrl.value * 2 * pi),
+                              child: child,
+                            ),
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: accent.withAlpha(44),
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(
+                                  color: accent.withAlpha(115),
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.all_inclusive_rounded,
+                                color: pillColor,
+                                size: 24,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Text(
+                                    widget.title,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: t.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  widget.subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: t.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pillColor.withAlpha(t.isDark ? 36 : 24),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: pillColor.withAlpha(90),
+                              ),
+                            ),
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(

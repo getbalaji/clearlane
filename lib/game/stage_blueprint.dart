@@ -99,8 +99,10 @@ class StageAddress {
 class EconomyConfig {
   static const int undoCost = 45;
   static const int hintCost = 60;
+  /// Reserved for Phase 3 Time Attack booster (not yet surfaced in UI).
   static const int timeFreeze15sCost = 90;
   static const int extraSlotCost = 100;
+  /// Reserved for Phase 3 precision-remove booster (not yet surfaced in UI).
   static const int hammerCost = 120;
 
   static const int retrySingleCoinCost = 50;

@@ -3,15 +3,26 @@ import 'models.dart';
 
 enum SolveStatus { solvable, unsolvable, unknownNodeCap }
 
+enum HintReason {
+  defuseBomb,
+  unlockKey,
+  crackIce,
+  clearGate,
+  stageNextGate,
+  safeOpener,
+}
+
 class HintSuggestion {
   final int arrowId;
   final bool requiresIceCrack;
   final bool verifiedSafe;
+  final HintReason reason;
 
   const HintSuggestion({
     required this.arrowId,
     required this.requiresIceCrack,
     required this.verifiedSafe,
+    this.reason = HintReason.safeOpener,
   });
 }
 
@@ -709,6 +720,25 @@ class LevelSolver {
       return a.id.compareTo(b.id);
     });
 
+    HintReason reasonFor(ArrowTile pick) {
+      if (pick.isBomb && (pick.bombMovesRemaining ?? 99) <= 2) {
+        return HintReason.defuseBomb;
+      }
+      if (locksPresent && pick.isKey) {
+        return HintReason.unlockKey;
+      }
+      if (pick.isFrozen) {
+        return HintReason.crackIce;
+      }
+      if (openColors.contains(pick.arrowColor)) {
+        return HintReason.clearGate;
+      }
+      if (pick.arrowColor == nextColor) {
+        return HintReason.stageNextGate;
+      }
+      return HintReason.safeOpener;
+    }
+
     ArrowTile? nonFatalFallback;
     ArrowTile? unknownCapFallback;
 
@@ -775,6 +805,7 @@ class LevelSolver {
           arrowId: pick.id,
           requiresIceCrack: pick.isFrozen,
           verifiedSafe: true,
+          reason: reasonFor(pick),
         );
       }
       if (status == SolveStatus.unknownNodeCap) {
@@ -787,6 +818,7 @@ class LevelSolver {
       arrowId: best.id,
       requiresIceCrack: best.isFrozen,
       verifiedSafe: false,
+      reason: reasonFor(best),
     );
   }
 
