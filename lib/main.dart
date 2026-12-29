@@ -73,6 +73,7 @@ class _ClearLaneAppState extends State<ClearLaneApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    SoundService.instance.initPlatformBridge();
     _showHome = !widget.startOnBoard;
     _launchGlobalLevel = max(1, widget.initialGlobalLevel ?? 1);
     _init();
@@ -102,9 +103,7 @@ class _ClearLaneAppState extends State<ClearLaneApp>
     await _progress.load();
     await _account.load();
     final lifeState = WidgetsBinding.instance.lifecycleState;
-    final isForeground =
-        lifeState == null || lifeState == AppLifecycleState.resumed;
-    if (!isForeground) {
+    if (lifeState != null && lifeState != AppLifecycleState.resumed) {
       SoundService.instance.pauseForLifecycle();
     }
     SoundService.instance.syncPreferences(
@@ -115,9 +114,6 @@ class _ClearLaneAppState extends State<ClearLaneApp>
       newMusicVolume: _progress.musicVolume,
     );
     unawaited(SoundService.instance.preload());
-    if (isForeground) {
-      SoundService.instance.ensureMusicPlaying();
-    }
     final playOpening = !widget.startOnBoard && !widget.skipOpening;
     final fullDaily = playOpening ? _progress.consumeFullOpeningForToday() : false;
 
@@ -538,6 +534,11 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       onStoneBump: _onStoneBump,
       onIceCracked: _onIceCracked,
       onMysteryRevealed: _onMysteryRevealed,
+      onKeyUnlocked: _onKeyUnlocked,
+      onLockedBump: _onLockedBump,
+      onPortalUsed: _onPortalUsed,
+      onBombTick: _onBombTick,
+      onBombExploded: _onBombExploded,
     );
 
     if (widget.isProgressLoaded) {
@@ -617,6 +618,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     );
     _game.loadLevel(snap.level, newTheme: _theme);
     _game.restoreArrows(snap.activeArrows);
+    _syncBoardGateRim();
     _game.setInputLocked(false);
 
     if (_elapsedSeconds > 0) {
@@ -676,6 +678,12 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       _timerPaused = true;
+      _chestPopTimer?.cancel();
+      _chestPopTimer = null;
+      for (final t in _drainChimeTimers) {
+        t.cancel();
+      }
+      _drainChimeTimers.clear();
     } else if (state == AppLifecycleState.resumed) {
       if (!_levelEnded && !_pauseDialogOpen) _timerPaused = false;
     }
@@ -749,6 +757,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       reduceMotion: widget.progress.reducedAnimations,
     );
     _game.loadLevel(training.level, newTheme: _theme);
+    _syncBoardGateRim();
     _game.setInputLocked(false);
     _game.setGuidedArrow(
       training.guidedSteps.isNotEmpty ? training.guidedSteps.first.arrowId : null,
@@ -833,6 +842,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       reduceMotion: widget.progress.reducedAnimations,
     );
     _game.loadLevel(nextLevel, newTheme: _theme);
+    _syncBoardGateRim();
     _game.setInputLocked(false);
     if (notify && mounted) setState(() {});
   }
@@ -1065,20 +1075,141 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     }
   }
 
+  List<int> get _openGateIndices =>
+      LevelSolver.activeGateIndicesFor(
+        _gates,
+        [for (final g in _gates) g.filledCount],
+        _level.dualGateMode,
+      );
+
+  void _syncBoardGateRim() {
+    final open = _openGateIndices;
+    _game.setActiveGateColors([
+      for (final gi in open) _gates[gi].arrowColor.color,
+    ]);
+  }
+
+  double _panForCol(int? col) =>
+      SoundService.panForColumn(col ?? (_level.cols ~/ 2), _level.cols);
+
+  void _onKeyUnlocked(int unlockedCount) {
+    if (_levelEnded) return;
+    SoundService.instance.playKeyUnlock(pan: _panForCol(_game.lastTappedCol));
+    _game.triggerBoardPulse(strength: 0.024);
+  }
+
+  void _onLockedBump(ArrowTile lockedArrow) {
+    if (_levelEnded) return;
+    SoundService.instance.playStoneBump(pan: _panForCol(lockedArrow.col));
+  }
+
+  void _onPortalUsed(PortalPair portal) {
+    if (_levelEnded) return;
+    SoundService.instance.playPortalWarp(pan: _panForCol(portal.colB));
+  }
+
+  void _onBombTick(int minRemaining) {
+    if (_levelEnded) return;
+    if (minRemaining <= 2) {
+      SoundService.instance.playBombTick(pan: _panForCol(_game.lastTappedCol));
+    }
+  }
+
+  void _onBombExploded(ArrowTile bombArrow) {
+    if (_levelEnded) return;
+    _levelEnded = true;
+    _game.setInputLocked(true);
+    _timerPaused = true;
+    _clockTimer?.cancel();
+    SoundService.instance.playBombExplode(pan: _panForCol(bombArrow.col));
+    final gen = _runGeneration;
+    _endDelayTimer?.cancel();
+    _endDelayTimer = Timer(const Duration(milliseconds: 360), () {
+      if (!mounted || gen != _runGeneration || !_levelEnded) return;
+      final l10n = AppStrings.of(context);
+      final t = _theme;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          backgroundColor: t.cardBg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: Row(
+            children: [
+              const Icon(Icons.local_fire_department_rounded, color: Color(0xFFFF4F64)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n.t('bombExplodedTitle'),
+                  style: TextStyle(color: t.textPrimary, fontWeight: FontWeight.w900),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            l10n.t('bombExplodedDesc'),
+            style: TextStyle(color: t.textMuted, fontSize: 13.5),
+          ),
+          actions: [
+            if (_undoStack.isNotEmpty)
+              TextButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  final snap = _undoStack.removeLast();
+                  setState(() {
+                    _levelEnded = false;
+                    _timerPaused = false;
+                    _undosUsed++;
+                    _buffer = snap.buffer;
+                    _gates = snap.gates;
+                    _activeGateIndex = snap.activeGateIndex;
+                    _combo = snap.combo;
+                    _bufferParks = snap.bufferParks;
+                    _trainingStepIndex = snap.trainingStepIndex;
+                  });
+                  _game.restoreArrows(snap.arrows);
+                  _syncBoardGateRim();
+                  _game.setInputLocked(false);
+                },
+                child: Text(l10n.t('undo'), style: TextStyle(color: t.accent, fontWeight: FontWeight.w800)),
+              ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                if (_isTrainingMode) {
+                  _startTrainingForStage(_activeTraining?.stage ?? _address.stage);
+                } else {
+                  _handleSoftFail();
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFFF4F64),
+                foregroundColor: Colors.white,
+              ),
+              child: Text(l10n.t('retry'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
   void _onArrowBlocked() {
     if (_levelEnded) return;
     _ensureTimerStarted();
     setState(() => _blockedTaps++);
+    final pan = _panForCol(_game.lastTappedCol);
     if (_game.lastBlockedByStone) {
-      SoundService.instance.playStoneBump();
+      SoundService.instance.playStoneBump(pan: pan);
     } else {
-      SoundService.instance.playBlockedBonk();
+      SoundService.instance.playBlockedBonk(pan: pan);
     }
   }
 
   void _onStoneBump() {
     if (_levelEnded) return;
-    SoundService.instance.playStoneBump();
+    SoundService.instance.playStoneBump(pan: _panForCol(_game.lastTappedCol));
   }
 
   void _onIceCracked(ArrowTile beforeCrackArrow) {
@@ -1099,13 +1230,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         trainingStepIndex: _trainingStepIndex,
       ),
     );
-    SoundService.instance.playIceCrack();
+    SoundService.instance.playIceCrack(pan: _panForCol(beforeCrackArrow.col));
     if (mounted) setState(() {});
   }
 
   void _onMysteryRevealed(ArrowTile revealedArrow) {
     if (_levelEnded) return;
-    SoundService.instance.playMysteryReveal();
+    SoundService.instance.playMysteryReveal(pan: _panForCol(revealedArrow.col));
   }
 
   void _onLiveMoveStripOpenTap() {
@@ -1159,16 +1290,25 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     );
 
     var matchedGateDirect = false;
+    var matchedSecondaryGate = false;
     var gateCompletedThisMove = false;
     var parkedSlotIdx = 0;
     var drainedColors = <ArrowColor>[];
-    final prevGateIdx = _activeGateIndex;
+    final prevCompletedCount = _gates.where((g) => g.isComplete).length;
 
     setState(() {
-      if (_activeGateIndex < _gates.length &&
-          arrow.arrowColor == _gates[_activeGateIndex].arrowColor) {
+      final open = _openGateIndices;
+      int? matchedIdx;
+      for (final gi in open) {
+        if (_gates[gi].arrowColor == arrow.arrowColor) {
+          matchedIdx = gi;
+          break;
+        }
+      }
+      if (matchedIdx != null) {
         matchedGateDirect = true;
-        _gates[_activeGateIndex].filledCount++;
+        matchedSecondaryGate = open.length > 1 && matchedIdx != open.first;
+        _gates[matchedIdx].filledCount++;
         _combo++;
         _advanceCompletedGates();
       } else {
@@ -1179,20 +1319,28 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       }
       _peakBufferCount = max(_peakBufferCount, _buffer.length);
       drainedColors = _drainMatchingBufferColors();
-      gateCompletedThisMove = _activeGateIndex > prevGateIdx;
+      gateCompletedThisMove =
+          _gates.where((g) => g.isComplete).length > prevCompletedCount;
       _maxDrainChain = max(_maxDrainChain, drainedColors.length);
       _maxCombo = max(_maxCombo, _combo);
     });
+    _syncBoardGateRim();
 
-    // Studio SFX + synchronized haptics!
+    final pan = _panForCol(arrow.col);
+    // Studio SFX + spatial stereo panning + synchronized haptics!
     if (matchedGateDirect) {
-      SoundService.instance.playComboChime(_combo);
+      if (matchedSecondaryGate) {
+        SoundService.instance.playDualGate(pan: pan);
+      } else {
+        SoundService.instance.playComboChime(_combo, pan: pan);
+      }
       if (gateCompletedThisMove) {
-        SoundService.instance.playGateComplete();
+        SoundService.instance.playGateComplete(pan: pan);
+        _game.triggerBoardPulse(strength: 0.024);
       }
     } else {
-      SoundService.instance.playTapLaunch();
-      SoundService.instance.playDockPark();
+      SoundService.instance.playTapLaunch(pan: pan);
+      SoundService.instance.playDockPark(pan: pan);
     }
 
     _game.triggerFlightComet(
@@ -1285,15 +1433,23 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
   List<ArrowColor> _drainMatchingBufferColors() {
     final drained = <ArrowColor>[];
-    while (_activeGateIndex < _gates.length) {
-      final activeColor = _gates[_activeGateIndex].arrowColor;
-      final idx = _buffer.indexOf(activeColor);
-      if (idx == -1) break;
-      _buffer.removeAt(idx);
-      _gates[_activeGateIndex].filledCount++;
-      _combo++;
-      drained.add(activeColor);
-      _advanceCompletedGates();
+    var progressed = true;
+    while (progressed) {
+      progressed = false;
+      final open = _openGateIndices;
+      for (final gi in open) {
+        final targetColor = _gates[gi].arrowColor;
+        final idx = _buffer.indexOf(targetColor);
+        if (idx != -1) {
+          _buffer.removeAt(idx);
+          _gates[gi].filledCount++;
+          _combo++;
+          drained.add(targetColor);
+          _advanceCompletedGates();
+          progressed = true;
+          break;
+        }
+      }
     }
     return drained;
   }
@@ -1429,6 +1585,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         _trainingStepIndex = snap.trainingStepIndex;
       });
       _game.restoreArrows(snap.arrows);
+      _syncBoardGateRim();
       if (_isTrainingMode && _activeTraining != null) {
         final steps = _activeTraining!.guidedSteps;
         _game.setGuidedArrow(
@@ -1456,6 +1613,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         cols: _level.cols,
         bufferCapacity: _bufferCapacity,
         stones: _level.stones,
+        portals: _level.portals,
+        dualGateMode: _level.dualGateMode,
       );
       if (hint == null) return;
 
@@ -2018,7 +2177,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     final l10n = AppStrings.of(context);
     final t = _theme;
     final dangerBuffer = _buffer.length >= _bufferCapacity - 1;
-    final upcomingGates = _gates.skip(_activeGateIndex).take(3).toList();
+    final upcomingGates = _gates.where((g) => !g.isComplete).take(3).toList();
 
     final isCountdown = _timeLimitSeconds != null;
     final displaySeconds = isCountdown
@@ -2383,7 +2542,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                         for (var i = 0; i < upcomingGates.length; i++)
                           _GateBadge(
                             gate: upcomingGates[i],
-                            isActive: i == 0,
+                            isActive: i == 0 || (_level.dualGateMode && i == 1),
                             showShapeGlyph: widget.progress.colorBlindSymbols,
                             reduceMotion: widget.progress.reducedAnimations ||
                                 (MediaQuery.maybeOf(context)?.disableAnimations ?? false),

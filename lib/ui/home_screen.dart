@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../core/theme_catalog.dart';
 import '../game/models.dart';
+import '../game/stage_blueprint.dart';
 import '../l10n/app_strings.dart';
 import '../services/progress_service.dart';
 import '../services/account_service.dart';
@@ -244,6 +245,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     final dailyDate = _utcDateLabel();
     final dailyBest = progress.topRunsForKey('daily_$dailyDate');
     final hasFreeCoinsReady = progress.hasClaimableFreeCoins;
+    final activeMechanics = StageBlueprint.forGlobalLevel(frontier).activeMechanics;
 
     return Scaffold(
       body: ProceduralThemeBackdrop(
@@ -357,117 +359,155 @@ class ClearLaneHomeScreen extends StatelessWidget {
 
                 // Hero Play / Resume Arcade Card
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        t.cardBg.withAlpha(245),
-                        t.slotBg.withAlpha(210),
+                        Color.alphaBlend(
+                          Colors.white.withAlpha(t.isDark ? 20 : 120),
+                          t.cardBg,
+                        ).withAlpha(248),
+                        t.slotBg.withAlpha(222),
                       ],
                     ),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: t.accent.withAlpha(155),
-                      width: 1.6,
+                      color: t.accent.withAlpha(t.isDark ? 175 : 145),
+                      width: 1.7,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: t.accent.withAlpha(t.isDark ? 55 : 30),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
+                        color: Colors.black.withAlpha(t.isDark ? 92 : 24),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
+                      ),
+                      BoxShadow(
+                        color: t.accent.withAlpha(t.isDark ? 68 : 34),
+                        blurRadius: 18,
+                        offset: const Offset(0, 4),
                       ),
                     ],
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child: Stack(
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: t.secondaryAccent.withAlpha(38),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: t.secondaryAccent.withAlpha(120),
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 3.5,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.transparent,
+                                Colors.white.withAlpha(t.isDark ? 130 : 210),
+                                t.secondaryAccent.withAlpha(t.isDark ? 160 : 120),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: t.secondaryAccent.withAlpha(38),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: t.secondaryAccent.withAlpha(135),
+                                      ),
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        l10n.t('stageHud', {
+                                          'stage': frontierStage,
+                                          'level': frontierLevelInStage,
+                                        }),
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: t.secondaryAccent,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  l10n.t('stageHud', {
-                                    'stage': frontierStage,
-                                    'level': frontierLevelInStage,
-                                  }),
-                                  maxLines: 1,
+                                const Spacer(),
+                                Text(
+                                  '$stageStars/50 ★',
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w900,
-                                    color: t.secondaryAccent,
+                                    color: t.textPrimary,
                                   ),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: LinearProgressIndicator(
+                                value: (frontierLevelInStage - 1) / 10.0,
+                                minHeight: 9,
+                                backgroundColor: Colors.black.withAlpha(55),
+                                valueColor: AlwaysStoppedAnimation<Color>(t.accent),
                               ),
                             ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '$stageStars/50 ★',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w900,
-                              color: t.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: (frontierLevelInStage - 1) / 10.0,
-                          minHeight: 9,
-                          backgroundColor: Colors.black.withAlpha(55),
-                          valueColor: AlwaysStoppedAnimation<Color>(t.accent),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.t('freeRetriesShort', {
-                                'left': progress.retryPoolRemaining,
-                              }),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: t.textMuted,
+                            if (activeMechanics.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              _ActiveMechanicsStrip(
+                                mechanics: activeMechanics,
+                                theme: t,
+                                l10n: l10n,
                               ),
+                            ],
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    l10n.t('freeRetriesShort', {
+                                      'left': progress.retryPoolRemaining,
+                                    }),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: t.textMuted,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${frontierLevelInStage - 1}/10 🎁',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: t.textMuted,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          Text(
-                            '${frontierLevelInStage - 1}/10 🎁',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: t.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
+                            const SizedBox(height: 14),
 
-                      // Chunky 3D Hero Play/Resume Button with animated shimmer sweep!
-                      Arcade3DButton(
-                        key: const ValueKey('home_play_btn'),
+                            // Chunky 3D Hero Play/Resume Button with animated shimmer sweep!
+                            Arcade3DButton(
+                              key: const ValueKey('home_play_btn'),
                         height: 54,
                         radius: 17,
                         shimmer: true,
@@ -583,6 +623,9 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             ),
                           ),
                         ],
+                      ),
+                    ],
+                  ),
                       ),
                     ],
                   ),
@@ -1289,12 +1332,13 @@ class ScoreboardSheet extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+              child: Row(
                 children: [
                   Expanded(
                     child: FittedBox(
@@ -1311,11 +1355,20 @@ class ScoreboardSheet extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close_rounded, color: t.textMuted),
                   ),
                 ],
               ),
+            ),
+            Divider(height: 1, color: t.surfaceBorder),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -1533,6 +1586,9 @@ class ScoreboardSheet extends StatelessWidget {
           ),
         ),
       ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1579,12 +1635,12 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
     (2, 11, 20, 'rmDesc2', true, false),
     (3, 21, 30, 'rmDesc3', true, false),
     (4, 31, 40, 'rmDesc4', true, false),
-    (5, 41, 50, 'rmDesc5', false, false),
-    (6, 51, 60, 'rmDesc6', false, false),
-    (7, 61, 70, 'rmDesc7', false, false),
-    (8, 71, 80, 'rmDesc8', false, false),
-    (9, 81, 90, 'rmDesc9', false, false),
-    (10, 91, 0, 'rmDesc10', false, true),
+    (5, 41, 50, 'rmDesc5', true, false),
+    (6, 51, 60, 'rmDesc6', true, false),
+    (7, 61, 70, 'rmDesc7', true, false),
+    (8, 71, 80, 'rmDesc8', true, false),
+    (9, 81, 90, 'rmDesc9', true, false),
+    (10, 91, 0, 'rmDesc10', true, true),
   ];
 
   @override
@@ -1598,12 +1654,13 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
       clipBehavior: Clip.antiAlias,
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+              child: Row(
                 children: [
                   Expanded(
                     child: FittedBox(
@@ -1620,11 +1677,20 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     ),
                   ),
                   IconButton(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close_rounded, color: t.textMuted),
                   ),
                 ],
               ),
+            ),
+            Divider(height: 1, color: t.surfaceBorder),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               Material(
                 color: t.boardBg,
                 borderRadius: BorderRadius.circular(14),
@@ -2074,14 +2140,14 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w800,
-                                  color: t.accent,
+                                  color: r.$5 ? t.accent : t.textMuted,
                                 ),
                               ),
                               TextSpan(
                                 text: '  ${l10n.t(r.$4)}',
                                 style: TextStyle(
                                   fontSize: 12.5,
-                                  color: t.textPrimary,
+                                  color: r.$5 ? t.textPrimary : t.textMuted,
                                 ),
                               ),
                             ],
@@ -2090,6 +2156,33 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      if (!r.$5) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: t.secondaryAccent.withAlpha(32),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: t.secondaryAccent.withAlpha(110),
+                              width: 0.9,
+                            ),
+                          ),
+                          child: Text(
+                            l10n.t('comingSoonTag'),
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.3,
+                              color: t.secondaryAccent,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -2104,6 +2197,81 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
           ),
         ),
       ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveMechanicsStrip extends StatelessWidget {
+  final List<ClearLaneMechanic> mechanics;
+  final ClearLaneTheme theme;
+  final AppStrings l10n;
+
+  const _ActiveMechanicsStrip({
+    required this.mechanics,
+    required this.theme,
+    required this.l10n,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <(IconData, String, Color)>[];
+    for (final m in mechanics) {
+      switch (m) {
+        case ClearLaneMechanic.stone:
+          items.add((Icons.shield_rounded, l10n.t('mechStone'), const Color(0xFF94A3B8)));
+        case ClearLaneMechanic.mystery:
+          items.add((Icons.help_outline_rounded, l10n.t('mechMystery'), const Color(0xFFCC5ED9)));
+        case ClearLaneMechanic.ice:
+          items.add((Icons.ac_unit_rounded, l10n.t('mechIce'), const Color(0xFF38BDF8)));
+        case ClearLaneMechanic.keyLock:
+          items.add((Icons.vpn_key_rounded, l10n.t('mechKeyLock'), const Color(0xFFFFD02C)));
+        case ClearLaneMechanic.long2:
+          items.add((Icons.double_arrow_rounded, l10n.t('mechLong2'), const Color(0xFF1F96F5)));
+        case ClearLaneMechanic.portal:
+          items.add((Icons.sync_alt_rounded, l10n.t('mechPortal'), const Color(0xFF00E5FF)));
+        case ClearLaneMechanic.bomb:
+          items.add((Icons.local_fire_department_rounded, l10n.t('mechBomb'), const Color(0xFFFF4F64)));
+        case ClearLaneMechanic.dualGate:
+          items.add((Icons.view_column_rounded, l10n.t('mechDualGate'), const Color(0xFF00C996)));
+      }
+    }
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final it in items)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+            decoration: BoxDecoration(
+              color: it.$3.withAlpha(theme.isDark ? 38 : 26),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: it.$3.withAlpha(theme.isDark ? 120 : 100),
+                width: 0.9,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(it.$1, size: 12.5, color: it.$3),
+                const SizedBox(width: 4),
+                Text(
+                  it.$2,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: theme.isDark ? Colors.white.withAlpha(230) : theme.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

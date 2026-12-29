@@ -272,12 +272,13 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
       ),
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+              child: Row(
                 children: [
                   Expanded(
                     child: FittedBox(
@@ -301,6 +302,14 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                   ),
                 ],
               ),
+            ),
+            Divider(height: 1, color: t.surfaceBorder),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
 
               if (p.isMinorUser) ...[
                 Container(
@@ -600,6 +609,9 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
               ),
             ],
           ),
+        ),
+      ),
+          ],
         ),
       ),
     );
