@@ -1132,6 +1132,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
+          scrollable: true,
           backgroundColor: t.cardBg,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
           title: Row(

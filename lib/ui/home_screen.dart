@@ -1332,12 +1332,13 @@ class ScoreboardSheet extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+              child: Row(
                 children: [
                   Expanded(
                     child: FittedBox(
@@ -1354,11 +1355,20 @@ class ScoreboardSheet extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close_rounded, color: t.textMuted),
                   ),
                 ],
               ),
+            ),
+            Divider(height: 1, color: t.surfaceBorder),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -1576,6 +1586,9 @@ class ScoreboardSheet extends StatelessWidget {
           ),
         ),
       ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1641,12 +1654,13 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
       clipBehavior: Clip.antiAlias,
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+              child: Row(
                 children: [
                   Expanded(
                     child: FittedBox(
@@ -1663,11 +1677,20 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     ),
                   ),
                   IconButton(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close_rounded, color: t.textMuted),
                   ),
                 ],
               ),
+            ),
+            Divider(height: 1, color: t.surfaceBorder),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               Material(
                 color: t.boardBg,
                 borderRadius: BorderRadius.circular(14),
@@ -2172,6 +2195,9 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
               ),
             ],
           ),
+        ),
+      ),
+          ],
         ),
       ),
     );

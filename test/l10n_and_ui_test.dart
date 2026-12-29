@@ -1972,6 +1972,201 @@ void main() {
     expect(backend.disposed, isTrue);
     expect(backend.isPlaying, isFalse);
   });
+
+  testWidgets('WinAchievementModal fits all actions without scrolling at 360x740 and keeps CTAs pinned at 320x568 1.3x', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    Widget buildWinModal({required double textScale}) {
+      return MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: WinAchievementModal(
+            theme: ThemeCatalog.byId('arcade_cobalt'),
+            address: StageBlueprint.forGlobalLevel(17),
+            isDaily: false,
+            dailyLabel: null,
+            telemetry: const RunTelemetry(
+              arrowCount: 28,
+              bufferParks: 1,
+              blockedTaps: 0,
+              undosUsed: 0,
+              maxCombo: 6,
+              maxDrainChain: 2,
+              peakBufferCount: 1,
+              elapsedSeconds: 42,
+            ),
+            par: const ParEstimate(parEffort: 36, parParks: 4),
+            stars: 5,
+            score: 3702,
+            skillHighlight: SkillHighlightType.spatialPlanning,
+            settlement: const WinSettlement(
+              baseCoinsEarned: 22,
+              starBonusEarned: 30,
+              geniusBonusEarned: 20,
+              stageChestCoinsEarned: 120,
+              stageChestBoostersEarned: 0,
+              previousBestStars: 0,
+              newStars: 5,
+              isNewGenius: true,
+              isFirstClear: true,
+            ),
+            personalTopRuns: const [],
+            benchmarks: StageBlueprint.targetBenchmarks(
+              arrowCount: 28,
+              parEffort: 36,
+              role: LevelRole.boss,
+            ),
+            stageRetriesRemaining: 5,
+            dailyShareText: null,
+            onDoubleBaseAd: () {},
+            onRetry: () {},
+            onNext: () {},
+            onHome: () {},
+          ),
+        ),
+      );
+    }
+
+    // 1. Standard compact phone usable height (360x740): ZERO scroll needed!
+    await tester.binding.setSurfaceSize(const Size(360, 740));
+    await tester.pumpWidget(buildWinModal(textScale: 1.0));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final scrollState = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(WinAchievementModal),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(
+      scrollState.position.maxScrollExtent,
+      equals(0.0),
+      reason: 'Worst-case WinAchievementModal must fit cleanly at 360x740 without scrolling',
+    );
+    for (final finder in [
+      find.byKey(const ValueKey('win_home_btn')),
+      find.byKey(const ValueKey('win_share_poster_btn')),
+      find.byIcon(Icons.refresh_rounded),
+      find.byIcon(Icons.arrow_forward_rounded),
+    ]) {
+      expect(finder.hitTestable(), findsWidgets);
+      expect(tester.getBottomRight(finder.first).dy, lessThanOrEqualTo(740));
+    }
+
+    // 2. Tiny phone at 1.3x scale (320x568): all footer CTAs remain pinned & hittable!
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    await tester.pumpWidget(buildWinModal(textScale: 1.3));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    for (final finder in [
+      find.byKey(const ValueKey('win_home_btn')),
+      find.byKey(const ValueKey('win_share_poster_btn')),
+      find.byIcon(Icons.refresh_rounded),
+      find.byIcon(Icons.arrow_forward_rounded),
+    ]) {
+      expect(finder.hitTestable(), findsWidgets);
+      expect(tester.getBottomRight(finder.first).dy, lessThanOrEqualTo(568));
+    }
+  });
+
+  testWidgets('All scrollable bottom sheets keep close button pinned while scrolling at 320x568', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+    final account = AccountService();
+
+    final sheets = <(String, Widget)>[
+      (
+        'ProfileVaultsSheet',
+        ProfileVaultsSheet(
+          progress: progress,
+          activeStage: 2,
+          onLanguageChanged: (_) {},
+          onChanged: () {},
+        ),
+      ),
+      (
+        'ScoreboardSheet',
+        ScoreboardSheet(progress: progress),
+      ),
+      (
+        'SettingsRoadmapSheet',
+        SettingsRoadmapSheet(
+          progress: progress,
+          activeStage: 2,
+          onLanguageChanged: (_) {},
+          onStartPractice: () {},
+          onStateChanged: () {},
+        ),
+      ),
+      (
+        'AccountAndComplianceSheet',
+        AccountAndComplianceSheet(
+          progress: progress,
+          account: account,
+          onChanged: () {},
+          onAccountDeleted: () async {},
+        ),
+      ),
+    ];
+
+    for (final (name, sheet) in sheets) {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: FractionallySizedBox(
+              heightFactor: 0.85,
+              child: sheet,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Overflow in $name');
+
+      final closeBtn = find.byIcon(Icons.close_rounded);
+      expect(closeBtn, findsOneWidget, reason: 'Close button missing in $name');
+      final beforeDy = tester.getTopLeft(closeBtn).dy;
+
+      final scrollable = find.byType(SingleChildScrollView).first;
+      await tester.drag(scrollable, const Offset(0, -320));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Scroll overflow in $name');
+
+      final afterDy = tester.getTopLeft(closeBtn).dy;
+      expect(
+        afterDy,
+        equals(beforeDy),
+        reason: 'Close button in $name must stay pinned when body scrolls',
+      );
+    }
+  });
 }
 
 class _FakeMusicBackend implements MusicBackend {

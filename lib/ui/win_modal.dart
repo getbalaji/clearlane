@@ -122,7 +122,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: ScaleTransition(
         scale: CurvedAnimation(
           parent: _controller,
@@ -153,611 +153,737 @@ class _WinAchievementModalState extends State<WinAchievementModal>
               borderRadius: BorderRadius.circular(24.4),
               child: Stack(
                 children: [
-                  SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 5-Star Arc Reveal
-                  _buildFiveStarArc(),
-                  const SizedBox(height: 8),
-
-                  // Stage / Daily pill
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: t.secondaryAccent.withAlpha(32),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: t.secondaryAccent.withAlpha(120),
-                      ),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        widget.isDaily
-                            ? l10n.t('dailyTitle', {
-                                'date': widget.dailyLabel ?? '',
-                              })
-                            : l10n.t('stageHud', {
-                                'stage': widget.address.stage,
-                                'level': widget.address.levelInStage,
-                              }),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: t.secondaryAccent,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-
-                  // Display Headline
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      widget.isDaily
-                          ? l10n.t('dailyCleared')
-                          : l10n.t('cleared'),
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.0,
-                        color: t.textPrimary,
-                      ),
-                    ),
-                  ),
-
-                  // Realistic GENIUS Laurel Crest (only when YOU < PAR)
-                  if (isGenius) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF473712), Color(0xFF2E2716)],
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: const Color(0xFFE7C067),
-                          width: 1.2,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.workspace_premium_rounded,
-                            color: Color(0xFFFFD166),
-                            size: 20,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: Text(
-                                    l10n.t('geniusBadge', {'diff': diffText}),
-                                    style: const TextStyle(
-                                      color: Color(0xFFFFE599),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: Text(
-                                    l10n.t('geniusSub'),
-                                    style: const TextStyle(
-                                      color: Color(0xFFD8C9A2),
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 12),
-
-                  // Glassy Stat Strip: PAR | YOU | DIFF | SCORE
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: t.boardBg.withAlpha(210),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: t.textMuted.withAlpha(45),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            _StatCell(
-                              label: l10n.t('par'),
-                              value: '${widget.par.parEffort}',
-                              valueColor: t.textPrimary,
-                              mutedColor: t.textMuted,
-                            ),
-                            _StatCell(
-                              label: l10n.t('you'),
-                              value: '${widget.telemetry.playerEffort}',
-                              valueColor: t.accent,
-                              mutedColor: t.textMuted,
-                            ),
-                            _StatCell(
-                              label: l10n.t('diff'),
-                              value: diffText,
-                              valueColor: diffColor,
-                              mutedColor: t.textMuted,
-                            ),
-                            _StatCell(
-                              label: l10n.t('score'),
-                              value: '${widget.score}',
-                              valueColor: t.secondaryAccent,
-                              mutedColor: t.textMuted,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Divider(height: 1, color: t.textMuted.withAlpha(35)),
-                        const SizedBox(height: 7),
-                        // Transparent Model B micro-breakdown + tappable '?' visual legend
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 9,
-                          runSpacing: 4,
-                          children: [
-                            _MiniIconStat(
-                              icon: Icons.arrow_forward_rounded,
-                              text: '${widget.telemetry.arrowCount}',
-                              color: t.textMuted,
-                            ),
-                            _MiniIconStat(
-                              icon: Icons.dock_rounded,
-                              text: '${widget.telemetry.bufferParks}',
-                              color: t.textMuted,
-                            ),
-                            _MiniIconStat(
-                              icon: Icons.close_rounded,
-                              text: '${widget.telemetry.blockedTaps}',
-                              color: t.textMuted,
-                            ),
-                            _MiniIconStat(
-                              icon: Icons.undo_rounded,
-                              text: '${widget.telemetry.undosUsed}',
-                              color: t.textMuted,
-                            ),
-                            _MiniIconStat(
-                              icon: Icons.timer_outlined,
-                              text: _formatDuration(
-                                widget.telemetry.elapsedSeconds,
-                              ),
-                              color: t.accent,
-                            ),
-                            if (widget.telemetry.maxCombo >= 2)
-                              _MiniIconStat(
-                                icon: Icons.bolt_rounded,
-                                text: 'x${widget.telemetry.maxCombo}',
-                                color: t.secondaryAccent,
-                              ),
-                            InkWell(
-                              key: const ValueKey('move_legend_btn'),
-                              borderRadius: BorderRadius.circular(18),
-                              onTap: () => _showMoveLegend(context, l10n, t),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minWidth: 36,
-                                  minHeight: 36,
-                                ),
-                                child: Icon(
-                                  Icons.help_outline_rounded,
-                                  size: 18,
-                                  color: t.accent,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // 1-Chip Evidence-Tied Cognitive Skill Highlight
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: t.accent.withAlpha(24),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: t.accent.withAlpha(90)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.psychology_alt_rounded,
-                          size: 16,
-                          color: t.accent,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              l10n.skillLabel(widget.skillHighlight),
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: t.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Coins Earned + Stage Chest Progress Bar
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: t.boardBg.withAlpha(165),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Column(
-                      children: [
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const ClearLaneCoinIcon(size: 18, spin: false),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '+$displayedCoins',
-                                  style: TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w900,
-                                    color: t.goldText,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (widget.settlement.starBonusEarned > 0)
-                              Text(
-                                '+${widget.settlement.starBonusEarned} ★',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: t.accent,
-                                ),
-                              ),
-                            if (widget.settlement.geniusBonusEarned > 0)
-                              Text(
-                                '+${widget.settlement.geniusBonusEarned} ${l10n.t('targetGenius')}',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: t.goldText,
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (!widget.isDaily) ...[
-                          const SizedBox(height: 8),
-                          Row(
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: LinearProgressIndicator(
-                                    value: widget.address.levelInStage / 10.0,
-                                    minHeight: 7,
-                                    backgroundColor: t.slotBg,
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      t.accent,
+                              // 5-Star Arc Reveal
+                              _buildFiveStarArc(),
+                              const SizedBox(height: 5),
+
+                              // Stage / Daily pill
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: t.secondaryAccent.withAlpha(32),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: t.secondaryAccent.withAlpha(120),
+                                  ),
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    widget.isDaily
+                                        ? l10n.t('dailyTitle', {
+                                            'date': widget.dailyLabel ?? '',
+                                          })
+                                        : l10n.t('stageHud', {
+                                            'stage': widget.address.stage,
+                                            'level':
+                                                widget.address.levelInStage,
+                                          }),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: t.secondaryAccent,
+                                      letterSpacing: 0.4,
                                     ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${widget.address.levelInStage}/10 🎁',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: t.textMuted,
+                              const SizedBox(height: 4),
+
+                              // Display Headline
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  widget.isDaily
+                                      ? l10n.t('dailyCleared')
+                                      : l10n.t('cleared'),
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.8,
+                                    color: t.textPrimary,
+                                  ),
                                 ),
                               ),
+
+                              // Realistic GENIUS Laurel Crest (only when YOU < PAR)
+                              if (isGenius) ...[
+                                const SizedBox(height: 5),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        Color(0xFF473712),
+                                        Color(0xFF2E2716),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFFE7C067),
+                                      width: 1.2,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.workspace_premium_rounded,
+                                        color: Color(0xFFFFD166),
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: AlignmentDirectional
+                                                  .centerStart,
+                                              child: Text(
+                                                l10n.t('geniusBadge', {
+                                                  'diff': diffText,
+                                                }),
+                                                style: const TextStyle(
+                                                  color: Color(0xFFFFE599),
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w900,
+                                                  letterSpacing: 0.4,
+                                                ),
+                                              ),
+                                            ),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: AlignmentDirectional
+                                                  .centerStart,
+                                              child: Text(
+                                                l10n.t('geniusSub'),
+                                                style: const TextStyle(
+                                                  color: Color(0xFFD8C9A2),
+                                                  fontSize: 10.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+
+                              const SizedBox(height: 7),
+
+                              // Glassy Stat Strip: PAR | YOU | DIFF | SCORE
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: t.boardBg.withAlpha(210),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: t.textMuted.withAlpha(45),
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        _StatCell(
+                                          label: l10n.t('par'),
+                                          value: '${widget.par.parEffort}',
+                                          valueColor: t.textPrimary,
+                                          mutedColor: t.textMuted,
+                                        ),
+                                        _StatCell(
+                                          label: l10n.t('you'),
+                                          value:
+                                              '${widget.telemetry.playerEffort}',
+                                          valueColor: t.accent,
+                                          mutedColor: t.textMuted,
+                                        ),
+                                        _StatCell(
+                                          label: l10n.t('diff'),
+                                          value: diffText,
+                                          valueColor: diffColor,
+                                          mutedColor: t.textMuted,
+                                        ),
+                                        _StatCell(
+                                          label: l10n.t('score'),
+                                          value: '${widget.score}',
+                                          valueColor: t.secondaryAccent,
+                                          mutedColor: t.textMuted,
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Divider(
+                                      height: 1,
+                                      color: t.textMuted.withAlpha(35),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    // Transparent Model B micro-breakdown + tappable '?' visual legend
+                                    Wrap(
+                                      alignment: WrapAlignment.center,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 9,
+                                      runSpacing: 2,
+                                      children: [
+                                        _MiniIconStat(
+                                          icon: Icons.arrow_forward_rounded,
+                                          text:
+                                              '${widget.telemetry.arrowCount}',
+                                          color: t.textMuted,
+                                        ),
+                                        _MiniIconStat(
+                                          icon: Icons.dock_rounded,
+                                          text:
+                                              '${widget.telemetry.bufferParks}',
+                                          color: t.textMuted,
+                                        ),
+                                        _MiniIconStat(
+                                          icon: Icons.close_rounded,
+                                          text:
+                                              '${widget.telemetry.blockedTaps}',
+                                          color: t.textMuted,
+                                        ),
+                                        _MiniIconStat(
+                                          icon: Icons.undo_rounded,
+                                          text: '${widget.telemetry.undosUsed}',
+                                          color: t.textMuted,
+                                        ),
+                                        _MiniIconStat(
+                                          icon: Icons.timer_outlined,
+                                          text: _formatDuration(
+                                            widget.telemetry.elapsedSeconds,
+                                          ),
+                                          color: t.accent,
+                                        ),
+                                        if (widget.telemetry.maxCombo >= 2)
+                                          _MiniIconStat(
+                                            icon: Icons.bolt_rounded,
+                                            text:
+                                                'x${widget.telemetry.maxCombo}',
+                                            color: t.secondaryAccent,
+                                          ),
+                                        InkWell(
+                                          key: const ValueKey(
+                                            'move_legend_btn',
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                          onTap: () => _showMoveLegend(
+                                            context,
+                                            l10n,
+                                            t,
+                                          ),
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 36,
+                                              minHeight: 36,
+                                            ),
+                                            child: Icon(
+                                              Icons.help_outline_rounded,
+                                              size: 18,
+                                              color: t.accent,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              const SizedBox(height: 6),
+
+                              // 1-Chip Evidence-Tied Cognitive Skill Highlight
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 3.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: t.accent.withAlpha(24),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: t.accent.withAlpha(90),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.psychology_alt_rounded,
+                                      size: 15,
+                                      color: t.accent,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          l10n.skillLabel(
+                                            widget.skillHighlight,
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: t.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              const SizedBox(height: 6),
+
+                              // Coins Earned + Stage Chest Progress Bar
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: t.boardBg.withAlpha(165),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Wrap(
+                                      alignment: WrapAlignment.center,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 8,
+                                      runSpacing: 2,
+                                      children: [
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const ClearLaneCoinIcon(
+                                              size: 16,
+                                              spin: false,
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              '+$displayedCoins',
+                                              style: TextStyle(
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.w900,
+                                                color: t.goldText,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (widget
+                                                .settlement.starBonusEarned >
+                                            0)
+                                          Text(
+                                            '+${widget.settlement.starBonusEarned} ★',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: t.accent,
+                                            ),
+                                          ),
+                                        if (widget.settlement
+                                                .geniusBonusEarned >
+                                            0)
+                                          Text(
+                                            '+${widget.settlement.geniusBonusEarned} ${l10n.t('targetGenius')}',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: t.goldText,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    if (!widget.isDaily) ...[
+                                      const SizedBox(height: 5),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              child: LinearProgressIndicator(
+                                                value: widget.address
+                                                        .levelInStage /
+                                                    10.0,
+                                                minHeight: 6,
+                                                backgroundColor: t.slotBg,
+                                                valueColor:
+                                                    AlwaysStoppedAnimation<
+                                                        Color>(t.accent),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            '${widget.address.levelInStage}/10 🎁',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: t.textMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (widget.settlement
+                                              .stageChestCoinsEarned >
+                                          0) ...[
+                                        const SizedBox(height: 4),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                '${l10n.t('stageChestUnlocked', {'stage': widget.address.stage})} (+${widget.settlement.stageChestCoinsEarned} ',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: t.goldText,
+                                                ),
+                                              ),
+                                              const ClearLaneCoinIcon(
+                                                size: 12,
+                                                spin: false,
+                                              ),
+                                              Text(
+                                                ')',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: t.goldText,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ],
+                                ),
+                              ),
+
+                              const SizedBox(height: 6),
+
+                              // Compact Local Personal Top-5 & Target Benchmarks
+                              _buildLeaderboardCard(l10n, t),
                             ],
                           ),
-                          if (widget.settlement.stageChestCoinsEarned > 0) ...[
-                            const SizedBox(height: 6),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '${l10n.t('stageChestUnlocked', {'stage': widget.address.stage})} (+${widget.settlement.stageChestCoinsEarned} ',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                      color: t.goldText,
-                                    ),
-                                  ),
-                                  const ClearLaneCoinIcon(size: 13, spin: false),
-                                  Text(
-                                    ')',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                      color: t.goldText,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Compact Local Personal Top-5 & Target Benchmarks
-                  _buildLeaderboardCard(l10n, t),
-
-                  const SizedBox(height: 12),
-
-                  // Optional 2x Base Coins Rewarded Ad (doubles BASE only!)
-                  if (widget.settlement.baseCoinsEarned > 0) ...[
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _doubledApplied
-                            ? null
-                            : () {
-                                SoundService.instance.playCoinGain();
-                                setState(() => _doubledApplied = true);
-                                widget.onDoubleBaseAd();
-                              },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: t.goldText,
-                          side: BorderSide(
-                            color: t.goldText.withAlpha(150),
-                          ),
-                          minimumSize: const Size(0, 46),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        icon: Icon(
-                          _doubledApplied
-                              ? Icons.check_circle_rounded
-                              : Icons.play_circle_fill_rounded,
-                          size: 18,
-                        ),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            _doubledApplied
-                                ? l10n.t('adApplied')
-                                : (widget.skipAdTicketsLeft > 0
-                                    ? '${l10n.t('skipAdTicket', {'left': widget.skipAdTicketsLeft})} · +${widget.settlement.baseCoinsEarned}'
-                                    : '${l10n.t('watchAd2x', {
-                                        'coins': widget.settlement.baseCoinsEarned,
-                                      })} · ${l10n.t('previewTag')}'),
-                            maxLines: 1,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
 
-                  // Visual PNG Share Card Button (opens WhatsApp, Facebook, Telegram, etc.)
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton.icon(
-                      key: const ValueKey('win_share_poster_btn'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 44),
-                      ),
-                      onPressed: _isSharing
-                          ? null
-                          : () async {
-                              setState(() => _isSharing = true);
-                              try {
-                                final timeStr = _formatDuration(
-                                  widget.telemetry.elapsedSeconds,
-                                );
-                                final caption = widget.dailyShareText ??
-                                    l10n.t('shareCaptionWin', {
-                                      'stage': widget.address.stage,
-                                      'level': widget.address.levelInStage,
-                                      'stars': widget.stars,
-                                      'effort': widget.telemetry.playerEffort,
-                                      'time': timeStr,
-                                      'url': ShareCardService.playStoreUrl,
-                                    });
-                                await ShareCardService.sharePosterCard(
-                                  context: context,
-                                  theme: t,
-                                  headline: widget.isDaily
-                                      ? '${l10n.t('dailyTitle', {'date': widget.dailyLabel ?? ''})} · ${l10n.t('dailyCleared')}'
-                                      : l10n.t('stageHud', {
-                                          'stage': widget.address.stage,
-                                          'level': widget.address.levelInStage,
-                                        }),
-                                  statLine:
-                                      '${l10n.t('you')} ${widget.telemetry.playerEffort} / ${l10n.t('par')} ${widget.par.parEffort}  •  $timeStr',
-                                  subtitle:
-                                      '${l10n.t('score')} ${widget.score}  •  ${l10n.skillLabel(widget.skillHighlight)}',
-                                  badgeLine: l10n.t('posterBeatScore'),
-                                  caption: caption,
-                                  stars: widget.stars,
-                                  isGenius: isGenius,
-                                  shareTitle: l10n.t('shareApp'),
-                                  fileName: 'clearlane_victory.png',
-                                );
-                              } finally {
-                                if (mounted) {
-                                  setState(() => _isSharing = false);
-                                }
-                              }
-                            },
-                      icon: Icon(Icons.share_rounded, size: 17, color: t.accent),
-                      label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          l10n.t('shareWinCard'),
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: t.accent,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-
-                  // Action Row: Home + Retry (with Stage pool left) + Next
-                  Row(
-                    children: [
-                      if (widget.onHome != null) ...[
-                        SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: OutlinedButton(
-                            key: const ValueKey('win_home_btn'),
-                            onPressed: widget.onHome,
-                            style: OutlinedButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              foregroundColor: t.textPrimary,
-                              side: BorderSide(color: t.textMuted.withAlpha(110)),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: const Icon(Icons.home_rounded, size: 22),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: widget.onRetry,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: t.textPrimary,
-                            side: BorderSide(color: t.textMuted.withAlpha(110)),
-                            minimumSize: const Size(0, 48),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 12,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              widget.isDaily
-                                  ? l10n.t('retry')
-                                  : l10n.t('retryLeft', {
-                                      'left': widget.stageRetriesRemaining,
-                                    }),
-                              maxLines: 1,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: (widget.onHome == null && widget.stars >= 5) ? 2 : 1,
-                        child: Arcade3DButton(
-                          height: 48,
-                          radius: 14,
-                          topColor: t.accent,
-                          bottomColor: HSLColor.fromColor(t.accent)
-                              .withLightness(
-                                (HSLColor.fromColor(t.accent).lightness - 0.14)
-                                    .clamp(0.0, 1.0),
-                              )
-                              .toColor(),
-                          textColor: t.onAccent,
-                          onPressed: widget.onNext,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                      // Pinned non-scrolling footer so actions are NEVER cut off
+                      Divider(height: 1, color: t.textMuted.withAlpha(45)),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Side-by-side compact secondary actions (2× Coins | Share Card)
+                            Row(
                               children: [
-                                Text(
-                                  nextLabel,
-                                  maxLines: 1,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
+                                if (widget.settlement.baseCoinsEarned > 0) ...[
+                                  Expanded(
+                                    flex: 5,
+                                    child: OutlinedButton.icon(
+                                      onPressed: _doubledApplied
+                                          ? null
+                                          : () {
+                                              SoundService.instance
+                                                  .playCoinGain();
+                                              setState(
+                                                () => _doubledApplied = true,
+                                              );
+                                              widget.onDoubleBaseAd();
+                                            },
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: t.goldText,
+                                        side: BorderSide(
+                                          color: t.goldText.withAlpha(150),
+                                        ),
+                                        minimumSize: const Size(0, 42),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        _doubledApplied
+                                            ? Icons.check_circle_rounded
+                                            : Icons.play_circle_fill_rounded,
+                                        size: 16,
+                                      ),
+                                      label: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          _doubledApplied
+                                              ? l10n.t('adApplied')
+                                              : (widget.skipAdTicketsLeft > 0
+                                                  ? '${l10n.t('skipAdTicket', {'left': widget.skipAdTicketsLeft})} · +${widget.settlement.baseCoinsEarned}'
+                                                  : '${l10n.t('watchAd2x', {'coins': widget.settlement.baseCoinsEarned})} · ${l10n.t('previewTag')}'),
+                                          maxLines: 1,
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                Expanded(
+                                  flex: widget.settlement.baseCoinsEarned > 0
+                                      ? 4
+                                      : 1,
+                                  child: OutlinedButton.icon(
+                                    key: const ValueKey('win_share_poster_btn'),
+                                    onPressed: _isSharing
+                                        ? null
+                                        : () async {
+                                            setState(() => _isSharing = true);
+                                            try {
+                                              final timeStr = _formatDuration(
+                                                widget.telemetry.elapsedSeconds,
+                                              );
+                                              final caption =
+                                                  widget.dailyShareText ??
+                                                      l10n.t(
+                                                        'shareCaptionWin',
+                                                        {
+                                                          'stage': widget
+                                                              .address.stage,
+                                                          'level': widget
+                                                              .address
+                                                              .levelInStage,
+                                                          'stars': widget.stars,
+                                                          'effort': widget
+                                                              .telemetry
+                                                              .playerEffort,
+                                                          'time': timeStr,
+                                                          'url':
+                                                              ShareCardService
+                                                                  .playStoreUrl,
+                                                        },
+                                                      );
+                                              await ShareCardService
+                                                  .sharePosterCard(
+                                                context: context,
+                                                theme: t,
+                                                headline: widget.isDaily
+                                                    ? '${l10n.t('dailyTitle', {'date': widget.dailyLabel ?? ''})} · ${l10n.t('dailyCleared')}'
+                                                    : l10n.t('stageHud', {
+                                                        'stage': widget
+                                                            .address.stage,
+                                                        'level': widget.address
+                                                            .levelInStage,
+                                                      }),
+                                                statLine:
+                                                    '${l10n.t('you')} ${widget.telemetry.playerEffort} / ${l10n.t('par')} ${widget.par.parEffort}  •  $timeStr',
+                                                subtitle:
+                                                    '${l10n.t('score')} ${widget.score}  •  ${l10n.skillLabel(widget.skillHighlight)}',
+                                                badgeLine:
+                                                    l10n.t('posterBeatScore'),
+                                                caption: caption,
+                                                stars: widget.stars,
+                                                isGenius: isGenius,
+                                                shareTitle: l10n.t('shareApp'),
+                                                fileName:
+                                                    'clearlane_victory.png',
+                                              );
+                                            } finally {
+                                              if (mounted) {
+                                                setState(
+                                                  () => _isSharing = false,
+                                                );
+                                              }
+                                            }
+                                          },
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: t.accent,
+                                      side: BorderSide(
+                                        color: t.accent.withAlpha(110),
+                                      ),
+                                      minimumSize: const Size(0, 42),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 6,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    icon: Icon(
+                                      Icons.share_rounded,
+                                      size: 16,
+                                      color: t.accent,
+                                    ),
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        l10n.t('shareWinCard'),
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: t.accent,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(width: 4),
-                                const Icon(Icons.arrow_forward_rounded, size: 18),
                               ],
                             ),
-                          ),
+                            const SizedBox(height: 8),
+
+                            // Primary Action Row: Home + Retry (with Stage pool left) + Next
+                            Row(
+                              children: [
+                                if (widget.onHome != null) ...[
+                                  SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: OutlinedButton(
+                                      key: const ValueKey('win_home_btn'),
+                                      onPressed: widget.onHome,
+                                      style: OutlinedButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        foregroundColor: t.textPrimary,
+                                        side: BorderSide(
+                                          color: t.textMuted.withAlpha(110),
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                        ),
+                                      ),
+                                      child: const Icon(
+                                        Icons.home_rounded,
+                                        size: 22,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: widget.onRetry,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: t.textPrimary,
+                                      side: BorderSide(
+                                        color: t.textMuted.withAlpha(110),
+                                      ),
+                                      minimumSize: const Size(0, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.refresh_rounded,
+                                      size: 18,
+                                    ),
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        widget.isDaily
+                                            ? l10n.t('retry')
+                                            : l10n.t('retryLeft', {
+                                                'left': widget
+                                                    .stageRetriesRemaining,
+                                              }),
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  flex: (widget.onHome == null &&
+                                          widget.stars >= 5)
+                                      ? 2
+                                      : 1,
+                                  child: Arcade3DButton(
+                                    height: 48,
+                                    radius: 14,
+                                    topColor: t.accent,
+                                    bottomColor: HSLColor.fromColor(t.accent)
+                                        .withLightness(
+                                          (HSLColor.fromColor(t.accent)
+                                                      .lightness -
+                                                  0.14)
+                                              .clamp(0.0, 1.0),
+                                        )
+                                        .toColor(),
+                                    textColor: t.onAccent,
+                                    onPressed: widget.onNext,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            nextLabel,
+                                            maxLines: 1,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 18,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
                   if (isGenius || widget.stars >= 5)
                     Positioned.fill(
                       child: PrestigeWatermarkOverlay(
@@ -794,8 +920,8 @@ class _WinAchievementModalState extends State<WinAchievementModal>
   }
 
   Widget _buildFiveStarArc() {
-    const offsets = [8.0, 3.0, 0.0, 3.0, 8.0];
-    const sizes = [24.0, 29.0, 36.0, 29.0, 24.0];
+    const offsets = [6.0, 2.0, 0.0, 2.0, 6.0];
+    const sizes = [22.0, 26.0, 32.0, 26.0, 22.0];
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -832,7 +958,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: t.boardBg.withAlpha(150),
         borderRadius: BorderRadius.circular(14),
@@ -843,7 +969,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
         children: [
           Row(
             children: [
-              Icon(Icons.leaderboard_rounded, size: 15, color: t.accent),
+              Icon(Icons.leaderboard_rounded, size: 14, color: t.accent),
               const SizedBox(width: 5),
               Expanded(
                 child: FittedBox(
@@ -853,7 +979,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                     l10n.t('personalTop'),
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w800,
                       color: t.textPrimary,
                     ),
@@ -864,18 +990,18 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                 Text(
                   '${l10n.t('bestRun')}: ${bestPersonal.score}',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: t.secondaryAccent,
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           // Show top 2 transparent benchmark targets + player's current run
-          for (final b in widget.benchmarks.take(3))
+          for (final b in widget.benchmarks.take(2))
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 1.5),
+              padding: const EdgeInsets.symmetric(vertical: 1.0),
               child: Row(
                 children: [
                   Expanded(
@@ -883,34 +1009,34 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                       l10n.benchmarkLabel(b.key),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: t.textMuted),
+                      style: TextStyle(fontSize: 11.5, color: t.textMuted),
                     ),
                   ),
                   Text(
                     '→${b.effort} · ${_formatDuration(b.timeSeconds)}',
-                    style: TextStyle(fontSize: 11.5, color: t.textMuted),
+                    style: TextStyle(fontSize: 11, color: t.textMuted),
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
-                    width: 52,
+                    width: 50,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerEnd,
                       child: Text(
-                      '${b.score}',
-                      textAlign: TextAlign.end,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: t.textPrimary.withAlpha(200),
+                        '${b.score}',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: t.textPrimary.withAlpha(200),
+                        ),
                       ),
-                    ),
                     ),
                   ),
                 ],
               ),
             ),
-          Divider(height: 10, color: t.textMuted.withAlpha(35)),
+          Divider(height: 7, color: t.textMuted.withAlpha(35)),
           Row(
             children: [
               Expanded(
@@ -919,7 +1045,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: t.accent,
                   ),
@@ -928,26 +1054,26 @@ class _WinAchievementModalState extends State<WinAchievementModal>
               Text(
                 '→${widget.telemetry.playerEffort} · ${_formatDuration(widget.telemetry.elapsedSeconds)}',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: t.accent,
                 ),
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 52,
+                width: 50,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerEnd,
                   child: Text(
-                  '${widget.score}',
-                  textAlign: TextAlign.end,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w900,
-                    color: t.secondaryAccent,
+                    '${widget.score}',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      color: t.secondaryAccent,
+                    ),
                   ),
-                ),
                 ),
               ),
             ],
