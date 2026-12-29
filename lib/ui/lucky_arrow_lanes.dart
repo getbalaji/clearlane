@@ -176,7 +176,6 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
       isScrollControlled: true,
       constraints: const BoxConstraints(maxWidth: 640),
       builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
@@ -188,18 +187,21 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
         ),
         child: SafeArea(
           top: false,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 8, 6),
+                child: Row(
                   children: [
                     Icon(Icons.verified_user_rounded, color: t.accent, size: 22),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         l10n.t('oddsTitle'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w900,
@@ -214,77 +216,89 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
                     ),
                   ],
                 ),
-                Text(
-                  l10n.t('oddsNote'),
-                  style: TextStyle(fontSize: 12.5, color: t.textMuted),
-                ),
-                const SizedBox(height: 12),
-                ...slices.map((s) {
-                  final isCoin = s.coins > 0;
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: t.slotBg.withAlpha(220),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: t.surfaceBorder),
-                    ),
-                    child: Row(
-                      children: [
-                        if (isCoin)
-                          const ClearLaneCoinIcon(size: 18)
-                        else
-                          Icon(
-                            s.hints > 0
-                                ? Icons.lightbulb_rounded
-                                : (s.undos > 0
-                                    ? Icons.undo_rounded
-                                    : Icons.replay_rounded),
-                            size: 18,
-                            color: t.accent,
+              ),
+              Divider(height: 1, color: t.surfaceBorder),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        l10n.t('oddsNote'),
+                        style: TextStyle(fontSize: 12.5, color: t.textMuted),
+                      ),
+                      const SizedBox(height: 12),
+                      ...slices.map((s) {
+                        final isCoin = s.coins > 0;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: t.slotBg.withAlpha(220),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: t.surfaceBorder),
                           ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            isCoin
-                                ? '${s.label} (2×: +${s.coins * 2})'
-                                : l10n.spinRewardLabel(s),
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: t.textPrimary,
-                            ),
+                          child: Row(
+                            children: [
+                              if (isCoin)
+                                const ClearLaneCoinIcon(size: 18)
+                              else
+                                Icon(
+                                  s.hints > 0
+                                      ? Icons.lightbulb_rounded
+                                      : (s.undos > 0
+                                          ? Icons.undo_rounded
+                                          : Icons.replay_rounded),
+                                  size: 18,
+                                  color: t.accent,
+                                ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  isCoin
+                                      ? '${s.label} (2×: +${s.coins * 2})'
+                                      : l10n.spinRewardLabel(s),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: t.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '12.5% (1/8)',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                  color: t.secondaryAccent,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
                           ),
+                        );
+                      }),
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.t('oddsAdNote'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: t.goldText,
                         ),
-                        Text(
-                          '12.5% (1/8)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                            color: t.secondaryAccent,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.t('oddsAdNote'),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: t.goldText,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.t('oddsCashNote'),
+                        style: TextStyle(fontSize: 11.5, color: t.textMuted),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.t('oddsCashNote'),
-                  style: TextStyle(fontSize: 11.5, color: t.textMuted),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

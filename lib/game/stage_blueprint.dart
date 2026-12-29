@@ -10,6 +10,8 @@ enum ClearLaneMechanic {
   portal,
   bomb,
   dualGate,
+  linkedPair,
+  turntable,
 }
 
 enum LevelRole {
@@ -99,8 +101,10 @@ class StageAddress {
 class EconomyConfig {
   static const int undoCost = 45;
   static const int hintCost = 60;
+  /// Reserved for Phase 3 Time Attack booster (not yet surfaced in UI).
   static const int timeFreeze15sCost = 90;
   static const int extraSlotCost = 100;
+  /// Reserved for Phase 3 precision-remove booster (not yet surfaced in UI).
   static const int hammerCost = 120;
 
   static const int retrySingleCoinCost = 50;
@@ -430,17 +434,84 @@ class StageBlueprint {
                 ? const [ClearLaneMechanic.ice, ClearLaneMechanic.stone]
                 : const [ClearLaneMechanic.ice, ClearLaneMechanic.mystery]);
       case 5:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.keyLock]
+            : const [ClearLaneMechanic.keyLock, ClearLaneMechanic.stone];
+      case 6:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.long2]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.long2, ClearLaneMechanic.ice]
+                : const [ClearLaneMechanic.long2, ClearLaneMechanic.stone]);
+      case 7:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.portal]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.portal, ClearLaneMechanic.mystery]
+                : const [ClearLaneMechanic.portal, ClearLaneMechanic.stone]);
+      case 8:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.bomb]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.bomb, ClearLaneMechanic.keyLock]
+                : const [ClearLaneMechanic.bomb, ClearLaneMechanic.ice]);
+      case 9:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.dualGate]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.dualGate, ClearLaneMechanic.long2]
+                : const [ClearLaneMechanic.dualGate, ClearLaneMechanic.portal]);
+      case 10:
+        return const [
+          ClearLaneMechanic.keyLock,
+          ClearLaneMechanic.long2,
+          ClearLaneMechanic.stone,
+        ];
+      case 11:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.linkedPair]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.linkedPair, ClearLaneMechanic.stone]
+                : const [
+                    ClearLaneMechanic.linkedPair,
+                    ClearLaneMechanic.dualGate,
+                  ]);
+      case 12:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.turntable]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.turntable, ClearLaneMechanic.stone]
+                : const [
+                    ClearLaneMechanic.turntable,
+                    ClearLaneMechanic.linkedPair,
+                  ]);
       default:
-        // Matches LevelGenerator._activeM4Mechanics until Phase 2 mechanics ship
-        // (prevents phantom mechanics from skewing Sprint timers or Boss rules).
-        return switch ((stage - 5) % 4) {
-          0 => const [ClearLaneMechanic.stone, ClearLaneMechanic.ice],
-          1 => const [ClearLaneMechanic.mystery, ClearLaneMechanic.ice],
-          2 => const [ClearLaneMechanic.stone, ClearLaneMechanic.mystery],
-          _ => const [
+        return switch ((stage - 13) % 5) {
+          0 => const [
+              ClearLaneMechanic.linkedPair,
+              ClearLaneMechanic.long2,
               ClearLaneMechanic.stone,
+            ],
+          1 => const [
+              ClearLaneMechanic.turntable,
               ClearLaneMechanic.mystery,
+              ClearLaneMechanic.dualGate,
+            ],
+          2 => const [
+              ClearLaneMechanic.linkedPair,
+              ClearLaneMechanic.bomb,
               ClearLaneMechanic.ice,
+            ],
+          3 => const [
+              ClearLaneMechanic.turntable,
+              ClearLaneMechanic.keyLock,
+              ClearLaneMechanic.portal,
+            ],
+          _ => const [
+              ClearLaneMechanic.linkedPair,
+              ClearLaneMechanic.turntable,
+              ClearLaneMechanic.dualGate,
+              ClearLaneMechanic.stone,
             ],
         };
     }

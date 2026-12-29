@@ -25,7 +25,8 @@ class StageTrainingLevel {
 }
 
 /// Generates a short, friendly, 100% solvable interactive practice board for
-/// every Stage (Stage 1, Stage 2, Stage 3, ...). Always skippable in 1 tap.
+/// every Stage (Stages 1–9 introduce each mechanic cleanly; Stage 10+ rotates
+/// multi-mechanic warm-ups). Always skippable in 1 tap.
 class TrainingLevels {
   static StageTrainingLevel forStage(int stage) {
     final safeStage = stage < 1 ? 1 : stage;
@@ -68,7 +69,7 @@ class TrainingLevels {
     }
 
     if (safeStage == 2) {
-      // 4x4, 7 arrows: Teaches variable gate sizes (2, 3, 2) + planning next color
+      // 4x4, 7 arrows: Teaches variable gate sizes (2, 3, 2) + immovable stones
       const arrows = [
         ArrowTile(id: 1, row: 0, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.amber),
         ArrowTile(id: 2, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean),
@@ -102,7 +103,6 @@ class TrainingLevels {
           arrows: arrows,
           gates: gates,
           stones: const [
-            // Immovable blockers clearly placed without obstructing any exit ray.
             StoneBlocker(row: 0, col: 2),
             StoneBlocker(row: 2, col: 3),
           ],
@@ -110,18 +110,288 @@ class TrainingLevels {
       );
     }
 
-    // Stage 3+: 4x4, 8-arrow chain-drain warm-up, deterministically rotated &
-    // recolored per stage, featuring the actual mechanics introduced on that stage.
+    if (safeStage == 5) {
+      // Stage 5: Key & Lock — launch golden Key #1 to unlock brass-locked #3 & #4!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.amber, isKey: true),
+        ArrowTile(id: 2, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 3, row: 1, col: 1, direction: ArrowDirection.right, arrowColor: ArrowColor.amber, isLocked: true),
+        ArrowTile(id: 4, row: 2, col: 2, direction: ArrowDirection.down, arrowColor: ArrowColor.coral, isLocked: true),
+        ArrowTile(id: 5, row: 3, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.ocean),
+        ArrowTile(id: 6, row: 0, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.ocean),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.amber, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 5,
+        introKey: 'trainIntroKeyLock',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainIntroKeyLock'),
+          TrainingStep(arrowId: 2, tipKey: 'trainStepDock'),
+          TrainingStep(arrowId: 3, tipKey: 'trainStepAutoFill'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1005,
+          stageNumber: 41,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+        ),
+      );
+    }
+
+    if (safeStage == 6) {
+      // Stage 6: 2-Tile Long Arrows — head + tail both occupy cells!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 2, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean, length: 2),
+        ArrowTile(id: 2, row: 1, col: 3, direction: ArrowDirection.down, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 3, row: 2, col: 2, direction: ArrowDirection.up, arrowColor: ArrowColor.ocean, length: 2),
+        ArrowTile(id: 4, row: 3, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 5, row: 1, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 6, row: 2, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.coral),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 6,
+        introKey: 'trainIntroLong2',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainIntroLong2'),
+          TrainingStep(arrowId: 2, tipKey: 'trainStepDock'),
+          TrainingStep(arrowId: 3, tipKey: 'trainStepAutoFill'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1006,
+          stageNumber: 51,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+        ),
+      );
+    }
+
+    if (safeStage == 7) {
+      // Stage 7: Twin Portals — arrow #1 shoots right into Portal A (0,2), warps out B (3,1) right to exit!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 0, direction: ArrowDirection.right, arrowColor: ArrowColor.violet),
+        ArrowTile(id: 2, row: 2, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 3, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.violet),
+        ArrowTile(id: 4, row: 3, col: 0, direction: ArrowDirection.down, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 5, row: 1, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.amber),
+        ArrowTile(id: 6, row: 2, col: 3, direction: ArrowDirection.down, arrowColor: ArrowColor.amber),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.violet, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.amber, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 7,
+        introKey: 'trainIntroPortal',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainIntroPortal'),
+          TrainingStep(arrowId: 3, tipKey: 'trainStepMatch'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1007,
+          stageNumber: 61,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+          stones: const [
+            StoneBlocker(row: 0, col: 3),
+          ],
+          portals: const [
+            PortalPair(id: 0, rowA: 0, colA: 2, rowB: 3, colB: 1),
+          ],
+        ),
+      );
+    }
+
+    if (safeStage == 8) {
+      // Stage 8: Countdown Bomb Arrow — clear bomb #2 before its fuse reaches 0!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 2, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean, bombMovesRemaining: 4),
+        ArrowTile(id: 3, row: 1, col: 1, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 4, row: 2, col: 2, direction: ArrowDirection.down, arrowColor: ArrowColor.ocean),
+        ArrowTile(id: 5, row: 3, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.amber),
+        ArrowTile(id: 6, row: 0, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.amber),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.amber, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 8,
+        introKey: 'trainIntroBomb',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainStepMatch'),
+          TrainingStep(arrowId: 2, tipKey: 'trainIntroBomb'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1008,
+          stageNumber: 71,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+        ),
+      );
+    }
+
+    if (safeStage == 9) {
+      // Stage 9: Dual Exit Gates — match EITHER active gate at the top!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.tangerine),
+        ArrowTile(id: 2, row: 0, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 3, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 4, row: 1, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.tangerine),
+        ArrowTile(id: 5, row: 3, col: 1, direction: ArrowDirection.down, arrowColor: ArrowColor.ocean),
+        ArrowTile(id: 6, row: 3, col: 2, direction: ArrowDirection.down, arrowColor: ArrowColor.ocean),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.tangerine, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 9,
+        introKey: 'trainIntroDualGate',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainIntroDualGate'),
+          TrainingStep(arrowId: 2, tipKey: 'trainStepMatch'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1009,
+          stageNumber: 81,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+          dualGateMode: true,
+        ),
+      );
+    }
+
+    if (safeStage == 11) {
+      // Stage 11: Linked / Coupled Pair — tapping #1 or #2 launches BOTH atomically!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 1, direction: ArrowDirection.up, arrowColor: ArrowColor.ocean, linkGroupId: 0),
+        ArrowTile(id: 2, row: 0, col: 2, direction: ArrowDirection.up, arrowColor: ArrowColor.coral, linkGroupId: 0),
+        ArrowTile(id: 3, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 4, row: 2, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean),
+        ArrowTile(id: 5, row: 3, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 6, row: 3, col: 3, direction: ArrowDirection.down, arrowColor: ArrowColor.emerald),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 11,
+        introKey: 'trainIntroLinkedPair',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainIntroLinkedPair'),
+          TrainingStep(arrowId: 3, tipKey: 'trainStepMatch'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1011,
+          stageNumber: 101,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+        ),
+      );
+    }
+
+    if (safeStage == 12) {
+      // Stage 12: Rotating Turntable — completing coral gate spins #3 clockwise UP -> RIGHT past stone!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 2, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 3, row: 2, col: 2, direction: ArrowDirection.up, arrowColor: ArrowColor.ocean, isTurntable: true),
+        ArrowTile(id: 4, row: 3, col: 1, direction: ArrowDirection.down, arrowColor: ArrowColor.ocean),
+        ArrowTile(id: 5, row: 0, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 6, row: 3, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.emerald),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 12,
+        introKey: 'trainIntroTurntable',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainStepMatch'),
+          TrainingStep(arrowId: 2, tipKey: 'trainIntroTurntable'),
+          TrainingStep(arrowId: 3, tipKey: 'trainStepMatch'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1012,
+          stageNumber: 111,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+          stones: const [
+            StoneBlocker(row: 1, col: 2),
+          ],
+        ),
+      );
+    }
+
+    // Stages 3, 4, 10, and 13+: 4x4, 8-arrow chain-drain warm-up, deterministically
+    // rotated & recolored per stage, featuring real mechanics introduced on that stage.
     final rot = (safeStage - 3) % 4;
     final shift = (safeStage - 3) % ArrowColor.values.length;
     ArrowColor c(int idx) =>
         ArrowColor.values[(idx + shift) % ArrowColor.values.length];
 
-    final hasStone = safeStage >= 5 && ((safeStage - 5) % 4 != 1);
-    final hasMystery = safeStage == 3 ||
-        (safeStage >= 5 && ((safeStage - 5) % 4 != 0));
-    final hasIce = safeStage == 4 ||
-        (safeStage >= 5 && ((safeStage - 5) % 4 != 2));
+    final hasStone = safeStage == 10 ||
+        (safeStage >= 13 && ((safeStage - 13) % 5 == 0 || (safeStage - 13) % 5 == 4));
+    final hasMystery =
+        safeStage == 3 || (safeStage >= 13 && (safeStage - 13) % 5 == 1);
+    final hasIce =
+        safeStage == 4 || (safeStage >= 13 && (safeStage - 13) % 5 == 2);
+    final hasKeyLock =
+        safeStage == 10 || (safeStage >= 13 && (safeStage - 13) % 5 == 3);
+    final hasDualGate = safeStage >= 13 &&
+        ((safeStage - 13) % 5 == 1 || (safeStage - 13) % 5 == 4);
 
     final baseArrows = [
       (1, 0, 2, ArrowDirection.up, c(4)),
@@ -163,10 +433,11 @@ class TrainingLevels {
         isMystery: isMysteryTile,
         isRevealed: false,
         iceHitsRemaining: iceHits,
+        isKey: hasKeyLock && e.$1 == 1,
+        isLocked: hasKeyLock && e.$1 == 5,
       );
     }).toList();
 
-    // (0, 0) sits outside every base arrow ray so rotation keeps it non-blocking.
     final stonePos = rotateCell(0, 0);
     final stones = hasStone
         ? [StoneBlocker(row: stonePos.$1, col: stonePos.$2)]
@@ -181,7 +452,7 @@ class TrainingLevels {
 
     return StageTrainingLevel(
       stage: safeStage,
-      introKey: safeStage == 5 ? 'trainIntroStage5' : 'trainIntroChain',
+      introKey: 'trainIntroChain',
       guidedSteps: const [
         TrainingStep(arrowId: 1, tipKey: 'trainStepMatch'),
         TrainingStep(arrowId: 2, tipKey: 'trainStepDock'),
@@ -199,6 +470,7 @@ class TrainingLevels {
         arrows: rotatedArrows,
         gates: gates,
         stones: stones,
+        dualGateMode: hasDualGate,
       ),
     );
   }

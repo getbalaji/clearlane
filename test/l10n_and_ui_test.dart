@@ -284,20 +284,97 @@ void main() {
         lvl.rows,
         (_) => List<bool>.filled(lvl.cols, false),
       );
-      for (final a in lvl.arrows) {
-        occupied[a.row][a.col] = true;
+      for (final s in lvl.stones) {
+        occupied[s.row][s.col] = true;
       }
+      for (final a in lvl.arrows) {
+        for (final cell in a.occupiedCells) {
+          occupied[cell.$1][cell.$2] = true;
+        }
+      }
+      final filled = List<int>.filled(lvl.gates.length, 0);
+      final buf = <ArrowColor>[];
 
       for (final step in tr.guidedSteps) {
         final arrow = alive[step.arrowId];
         expect(arrow, isNotNull, reason: 'Stage $stage missing guided arrow ${step.arrowId}');
-        expect(
-          LevelSolver.isArrowUnblocked(arrow!, lvl.rows, lvl.cols, occupied),
-          isTrue,
-          reason: 'Stage $stage guided arrow ${step.arrowId} must be unblocked when prompted',
-        );
-        occupied[arrow.row][arrow.col] = false;
-        alive.remove(step.arrowId);
+        final move = arrow!.linkGroupId == null
+            ? [arrow]
+            : alive.values.where((a) => a.linkGroupId == arrow.linkGroupId).toList();
+        for (final m in move) {
+          expect(
+            LevelSolver.isArrowUnblocked(
+              m,
+              lvl.rows,
+              lvl.cols,
+              occupied,
+              portals: lvl.portals,
+            ),
+            isTrue,
+            reason: 'Stage $stage guided arrow ${m.id} must be unblocked when prompted',
+          );
+        }
+        final unlockedKey = move.any((m) => m.isKey);
+        for (final m in move) {
+          for (final cell in m.occupiedCells) {
+            occupied[cell.$1][cell.$2] = false;
+          }
+          alive.remove(m.id);
+        }
+        if (unlockedKey) {
+          for (final id in alive.keys.toList()) {
+            if (alive[id]!.isLocked) {
+              alive[id] = alive[id]!.copyWith(isLocked: false);
+            }
+          }
+        }
+        final prevDone = [
+          for (var i = 0; i < lvl.gates.length; i++)
+            if (filled[i] >= lvl.gates[i].requiredCount) i,
+        ].length;
+        for (final m in move) {
+          final open = LevelSolver.activeGateIndicesFor(lvl.gates, filled, lvl.dualGateMode);
+          final gi = open.cast<int?>().firstWhere(
+                (idx) => lvl.gates[idx!].arrowColor == m.arrowColor,
+                orElse: () => null,
+              );
+          if (gi != null) {
+            filled[gi]++;
+          } else {
+            buf.add(m.arrowColor);
+          }
+        }
+        var drained = true;
+        while (drained) {
+          drained = false;
+          final open = LevelSolver.activeGateIndicesFor(lvl.gates, filled, lvl.dualGateMode);
+          for (final gi in open) {
+            final pos = buf.indexOf(lvl.gates[gi].arrowColor);
+            if (pos != -1) {
+              buf.removeAt(pos);
+              filled[gi]++;
+              drained = true;
+              break;
+            }
+          }
+        }
+        final afterDone = [
+          for (var i = 0; i < lvl.gates.length; i++)
+            if (filled[i] >= lvl.gates[i].requiredCount) i,
+        ].length;
+        final rotSteps = (afterDone - prevDone) % 4;
+        if (rotSteps > 0) {
+          for (final id in alive.keys.toList()) {
+            final t = alive[id]!;
+            if (t.isTurntable) {
+              var d = t.direction;
+              for (var k = 0; k < rotSteps; k++) {
+                d = d.rotatedClockwise;
+              }
+              alive[id] = t.copyWith(direction: d);
+            }
+          }
+        }
       }
     }
   });
@@ -1858,4 +1935,414 @@ void main() {
       );
     }
   });
+
+  test('SoundService.panForColumn maps board columns symmetrically within stereo bounds', () {
+    expect(SoundService.panForColumn(0, 1), equals(0.0));
+    expect(SoundService.panForColumn(0, 0), equals(0.0));
+    final left = SoundService.panForColumn(0, 6);
+    final midLeft = SoundService.panForColumn(2, 6);
+    final midRight = SoundService.panForColumn(3, 6);
+    final right = SoundService.panForColumn(5, 6);
+    expect(left, lessThan(0));
+    expect(right, greaterThan(0));
+    expect(left, closeTo(-right, 0.0001));
+    expect(midLeft, closeTo(-midRight, 0.0001));
+    expect(left.abs(), lessThanOrEqualTo(0.68));
+    expect(right.abs(), lessThanOrEqualTo(0.68));
+  });
+
+  test('ArrowColor palette has 6 unique jewel-cut colors with strong ocean-vs-violet separation', () {
+    final colors = ArrowColor.values.map((c) => c.color.toARGB32()).toSet();
+    expect(colors.length, equals(ArrowColor.values.length));
+    final ocean = ArrowColor.ocean.color;
+    final violet = ArrowColor.violet.color;
+    final redDelta = (ocean.r - violet.r).abs();
+    final blueDelta = (ocean.b - violet.b).abs();
+    expect(redDelta + blueDelta, greaterThan(0.55));
+  });
+
+  testWidgets('SettingsRoadmapSheet shows all 13 stage rows live with zero Coming Soon badges', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: SettingsRoadmapSheet(
+            progress: progress,
+            activeStage: 12,
+            onLanguageChanged: (_) {},
+            onStartPractice: () {},
+            onStateChanged: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Coming Soon'), findsNothing);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(13));
+  });
+
+  test('SoundService music backend serializes cold-launch calls, enforces pauseForLifecycle, and guards dispose', () async {
+    final backend = _FakeMusicBackend();
+    SoundService.instance.resetForTesting(musicBackend: backend);
+    addTearDown(() => SoundService.instance.resetForTesting());
+
+    // Simulate the exact old cold-launch race: syncPreferences() + ensureMusicPlaying() + pause!
+    SoundService.instance.syncPreferences(
+      sfx: true,
+      haptics: true,
+      music: true,
+      newSfxVolume: 1.0,
+      newMusicVolume: 0.42,
+    );
+    SoundService.instance.ensureMusicPlaying();
+    SoundService.instance.pauseForLifecycle();
+    // ensureMusicPlaying MUST NEVER override pauseForLifecycle!
+    SoundService.instance.ensureMusicPlaying();
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+
+    expect(backend.isPlaying, isFalse, reason: 'Music must stay paused after pauseForLifecycle even if ensureMusicPlaying runs');
+    expect(backend.pauseCalls, greaterThanOrEqualTo(1));
+    expect(backend.maxConcurrentSyncs, lessThanOrEqualTo(1), reason: 'Stale paused syncs must never run concurrently');
+
+    // Resume explicitly from foreground -> playback allowed again, serialized to 1.
+    SoundService.instance.resumeFromLifecycle(fromNative: true);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(backend.isPlaying, isTrue);
+    expect(backend.maxConcurrentSyncs, equals(1), reason: 'Music sync calls must be strictly serialized');
+
+    // Rapid background + dispose must stop music permanently and ignore late resumes.
+    SoundService.instance.pauseForLifecycle();
+    await SoundService.instance.dispose();
+    SoundService.instance.resumeFromLifecycle(fromNative: true);
+    SoundService.instance.syncPreferences(sfx: true, haptics: true, music: true, newMusicVolume: 0.8);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(backend.disposed, isTrue);
+    expect(backend.isPlaying, isFalse);
+  });
+
+  testWidgets('WinAchievementModal fits all actions without scrolling at 360x740 and keeps CTAs pinned at 320x568 1.3x', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    Widget buildWinModal({required double textScale}) {
+      return MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: WinAchievementModal(
+            theme: ThemeCatalog.byId('arcade_cobalt'),
+            address: StageBlueprint.forGlobalLevel(17),
+            isDaily: false,
+            dailyLabel: null,
+            telemetry: const RunTelemetry(
+              arrowCount: 28,
+              bufferParks: 1,
+              blockedTaps: 0,
+              undosUsed: 0,
+              maxCombo: 6,
+              maxDrainChain: 2,
+              peakBufferCount: 1,
+              elapsedSeconds: 42,
+            ),
+            par: const ParEstimate(parEffort: 36, parParks: 4),
+            stars: 5,
+            score: 3702,
+            skillHighlight: SkillHighlightType.spatialPlanning,
+            settlement: const WinSettlement(
+              baseCoinsEarned: 22,
+              starBonusEarned: 30,
+              geniusBonusEarned: 20,
+              stageChestCoinsEarned: 120,
+              stageChestBoostersEarned: 0,
+              previousBestStars: 0,
+              newStars: 5,
+              isNewGenius: true,
+              isFirstClear: true,
+            ),
+            personalTopRuns: const [],
+            benchmarks: StageBlueprint.targetBenchmarks(
+              arrowCount: 28,
+              parEffort: 36,
+              role: LevelRole.boss,
+            ),
+            stageRetriesRemaining: 5,
+            dailyShareText: null,
+            onDoubleBaseAd: () {},
+            onRetry: () {},
+            onNext: () {},
+            onHome: () {},
+          ),
+        ),
+      );
+    }
+
+    // 1. Standard compact phone usable height (360x740): ZERO scroll needed!
+    await tester.binding.setSurfaceSize(const Size(360, 740));
+    await tester.pumpWidget(buildWinModal(textScale: 1.0));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final scrollState = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(WinAchievementModal),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(
+      scrollState.position.maxScrollExtent,
+      equals(0.0),
+      reason: 'Worst-case WinAchievementModal must fit cleanly at 360x740 without scrolling',
+    );
+    for (final finder in [
+      find.byKey(const ValueKey('win_home_btn')),
+      find.byKey(const ValueKey('win_share_poster_btn')),
+      find.byIcon(Icons.refresh_rounded),
+      find.byIcon(Icons.arrow_forward_rounded),
+    ]) {
+      expect(finder.hitTestable(), findsWidgets);
+      expect(tester.getBottomRight(finder.first).dy, lessThanOrEqualTo(740));
+    }
+
+    // 2. Tiny phone at 1.3x scale (320x568): all footer CTAs remain pinned & hittable!
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    await tester.pumpWidget(buildWinModal(textScale: 1.3));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    for (final finder in [
+      find.byKey(const ValueKey('win_home_btn')),
+      find.byKey(const ValueKey('win_share_poster_btn')),
+      find.byIcon(Icons.refresh_rounded),
+      find.byIcon(Icons.arrow_forward_rounded),
+    ]) {
+      expect(finder.hitTestable(), findsWidgets);
+      expect(tester.getBottomRight(finder.first).dy, lessThanOrEqualTo(568));
+    }
+  });
+
+  testWidgets('All scrollable bottom sheets keep close button pinned while scrolling at 320x568', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+    final account = AccountService();
+
+    final sheets = <(String, Widget)>[
+      (
+        'ProfileVaultsSheet',
+        ProfileVaultsSheet(
+          progress: progress,
+          activeStage: 2,
+          onLanguageChanged: (_) {},
+          onChanged: () {},
+        ),
+      ),
+      (
+        'ScoreboardSheet',
+        ScoreboardSheet(progress: progress),
+      ),
+      (
+        'SettingsRoadmapSheet',
+        SettingsRoadmapSheet(
+          progress: progress,
+          activeStage: 2,
+          onLanguageChanged: (_) {},
+          onStartPractice: () {},
+          onStateChanged: () {},
+        ),
+      ),
+      (
+        'AccountAndComplianceSheet',
+        AccountAndComplianceSheet(
+          progress: progress,
+          account: account,
+          onChanged: () {},
+          onAccountDeleted: () async {},
+        ),
+      ),
+    ];
+
+    for (final (name, sheet) in sheets) {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: FractionallySizedBox(
+              heightFactor: 0.85,
+              child: sheet,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Overflow in $name');
+
+      final closeBtn = find.byIcon(Icons.close_rounded);
+      expect(closeBtn, findsOneWidget, reason: 'Close button missing in $name');
+      final beforeDy = tester.getTopLeft(closeBtn).dy;
+
+      final scrollable = find.byType(SingleChildScrollView).first;
+      await tester.drag(scrollable, const Offset(0, -320));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Scroll overflow in $name');
+
+      final afterDy = tester.getTopLeft(closeBtn).dy;
+      expect(
+        afterDy,
+        equals(beforeDy),
+        reason: 'Close button in $name must stay pinned when body scrolls',
+      );
+    }
+  });
+
+  testWidgets('Home Hub renders enlarged animated tiles, 46dp Replay Last, and halts all tickers when reducedAnimations is true', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+
+    SharedPreferences.setMockInitialValues({
+      'current_global_level': 8,
+      'coins': 250,
+    });
+    final progress = ProgressService();
+    await progress.load();
+    progress.currentGlobalLevel = 8;
+
+    Widget buildHome() {
+      return MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: ClearLaneHomeScreen(
+          progress: progress,
+          pausedRun: null,
+          onPlayFrontier: () {},
+          onResumePaused: () {},
+          onRetryPaused: () {},
+          onPlaySpecificLevel: (_) {},
+          onPlayDaily: () {},
+          onStartPractice: (_) {},
+          onReplayOpening: () {},
+          onLanguageChanged: (_) {},
+          onStateChanged: () {},
+        ),
+      );
+    }
+
+    // 1. Live motion active when reducedAnimations is false
+    progress.reducedAnimations = false;
+    await tester.pumpWidget(buildHome());
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.takeException(), isNull);
+
+    for (final keyName in [
+      'home_daily_tile',
+      'home_hub_stages',
+      'home_hub_scoreboard',
+      'home_hub_vaults',
+      'home_hub_themes',
+    ]) {
+      expect(find.byKey(ValueKey(keyName)), findsOneWidget);
+    }
+
+    // Replay Last / Retry secondary button enforces 46dp min height matching Practice
+    final replayBtn = find.ancestor(
+      of: find.byIcon(Icons.refresh_rounded),
+      matching: find.bySubtype<ButtonStyleButton>(),
+    );
+    expect(replayBtn, findsOneWidget);
+    expect(tester.getSize(replayBtn).height, greaterThanOrEqualTo(46.0));
+
+    // Verify large 412w tile shows >= 30px icon badge & active idle motion on Stages tile
+    final stagesMapIcon = find.descendant(
+      of: find.byKey(const ValueKey('home_hub_stages')),
+      matching: find.byIcon(Icons.map_rounded),
+    ).last;
+    final mapIconWidget = tester.widget<Icon>(stagesMapIcon);
+    expect(mapIconWidget.size, equals(30.0));
+    final y0 = tester.getTopLeft(stagesMapIcon).dy;
+    await tester.pump(const Duration(milliseconds: 900));
+    final y1 = tester.getTopLeft(stagesMapIcon).dy;
+    expect(
+      (y1 - y0).abs(),
+      greaterThan(0.5),
+      reason: 'Stages tile icon should animate gently when reducedAnimations is false',
+    );
+
+    // 2. ZERO repeating tickers when in-app reducedAnimations is true
+    progress.reducedAnimations = true;
+    await tester.pumpWidget(buildHome());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.binding.hasScheduledFrame,
+      isFalse,
+      reason: 'All Home Hub animations must halt when progress.reducedAnimations is true',
+    );
+  });
+}
+
+class _FakeMusicBackend implements MusicBackend {
+  bool isPlaying = false;
+  bool disposed = false;
+  int pauseCalls = 0;
+  int activeSyncs = 0;
+  int maxConcurrentSyncs = 0;
+
+  @override
+  Future<void> sync({required bool shouldPlay, required double volume}) async {
+    activeSyncs++;
+    if (activeSyncs > maxConcurrentSyncs) maxConcurrentSyncs = activeSyncs;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    if (!disposed) {
+      isPlaying = shouldPlay && volume > 0.01;
+    }
+    activeSyncs--;
+  }
+
+  @override
+  Future<void> pauseForLifecycle() async {
+    pauseCalls++;
+    isPlaying = false;
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+    isPlaying = false;
+  }
 }

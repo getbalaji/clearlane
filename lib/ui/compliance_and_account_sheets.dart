@@ -272,12 +272,13 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
       ),
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+              child: Row(
                 children: [
                   Expanded(
                     child: FittedBox(
@@ -301,6 +302,14 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                   ),
                 ],
               ),
+            ),
+            Divider(height: 1, color: t.surfaceBorder),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
 
               if (p.isMinorUser) ...[
                 Container(
@@ -560,6 +569,109 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
 
               const SizedBox(height: 12),
 
+              // Offline-ready Privacy Policy & Data Deletion Guide (matches docs/*.html)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      key: const ValueKey('privacy_policy_btn'),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          scrollable: true,
+                          backgroundColor: t.cardBg,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          title: Text(
+                            l10n.t('privacyPolicy'),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: t.textPrimary,
+                            ),
+                          ),
+                          content: Text(
+                            l10n.t('privacyPolicySummary'),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.4,
+                              color: t.textMuted,
+                            ),
+                          ),
+                          actions: [
+                            FilledButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              child: Text(l10n.t('close')),
+                            ),
+                          ],
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                      ),
+                      child: _iconLabel(
+                        Icons.privacy_tip_outlined,
+                        l10n.t('privacyPolicy'),
+                        iconSize: 16,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      key: const ValueKey('data_deletion_info_btn'),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          scrollable: true,
+                          backgroundColor: t.cardBg,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          title: Text(
+                            l10n.t('dataDeletionInfo'),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: t.textPrimary,
+                            ),
+                          ),
+                          content: Text(
+                            l10n.t('dataDeletionSummary'),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.4,
+                              color: t.textMuted,
+                            ),
+                          ),
+                          actions: [
+                            FilledButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              child: Text(l10n.t('close')),
+                            ),
+                          ],
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                      ),
+                      child: _iconLabel(
+                        Icons.info_outline_rounded,
+                        l10n.t('dataDeletionInfo'),
+                        iconSize: 16,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 8),
+
               // Open-Source Licenses (Flutter, Flame, Lato SIL-OFL, audioplayers, share_plus)
               OutlinedButton(
                 onPressed: () => showLicensePage(
@@ -600,6 +712,9 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
               ),
             ],
           ),
+        ),
+      ),
+          ],
         ),
       ),
     );
