@@ -174,6 +174,7 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       builder: (ctx) => Container(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
         decoration: BoxDecoration(
@@ -207,6 +208,7 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
                       ),
                     ),
                     IconButton(
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                       onPressed: () => Navigator.of(ctx).pop(),
                       icon: Icon(Icons.close_rounded, color: t.textMuted),
                     ),
@@ -225,7 +227,7 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
                     decoration: BoxDecoration(
                       color: t.slotBg.withAlpha(220),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.white.withAlpha(24)),
+                      border: Border.all(color: t.surfaceBorder),
                     ),
                     child: Row(
                       children: [
@@ -273,7 +275,7 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFFFFE066),
+                    color: t.goldText,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -626,11 +628,11 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
         if (!widget.canFreeLaunch && widget.canAdLaunch && !_adModeArmed)
           Arcade3DButton(
             key: const ValueKey('arm_golden_launch_btn'),
-            height: 46,
+            height: 48,
             topColor: const Color(0xFFFFE45E),
             bottomColor: const Color(0xFFF59E0B),
             textColor: const Color(0xFF2B1700),
-            shimmer: true,
+            shimmer: false,
             onPressed: _armGoldenAdMode,
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -640,7 +642,7 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
                   const Icon(Icons.play_circle_fill_rounded, size: 19),
                   const SizedBox(width: 6),
                   Text(
-                    l10n.t('spinAd'),
+                    '${l10n.t('spinAd')} · ${l10n.t('previewTag')}',
                     maxLines: 1,
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
                   ),
@@ -650,11 +652,11 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
           )
         else if (!widget.canFreeLaunch && !widget.canAdLaunch)
           Container(
-            height: 42,
+            height: 44,
             decoration: BoxDecoration(
               color: t.slotBg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white.withAlpha(22)),
+              border: Border.all(color: t.surfaceBorder),
             ),
             child: Center(
               child: Text(
@@ -676,28 +678,31 @@ class _LuckyArrowLanesState extends State<LuckyArrowLanes>
             key: const ValueKey('lucky_odds_btn'),
             onTap: () => _openOddsSheet(context, l10n, t),
             borderRadius: BorderRadius.circular(14),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.info_outline_rounded, size: 14, color: t.textMuted),
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      l10n.t('oddsLabel'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: t.textMuted,
-                        decoration: TextDecoration.underline,
-                        decorationColor: t.textMuted.withAlpha(140),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 15, color: t.textMuted),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        l10n.t('oddsLabel'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: t.textMuted,
+                          decoration: TextDecoration.underline,
+                          decorationColor: t.textMuted.withAlpha(140),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

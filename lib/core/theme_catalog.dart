@@ -67,6 +67,29 @@ class ClearLaneTheme {
     }
     return coinCost;
   }
+
+  /// Semantic WCAG-safe color tokens that adapt automatically across dark and light themes.
+  Color get goldText =>
+      isDark ? const Color(0xFFFFE066) : const Color(0xFF7A4B00);
+  Color get cyanText =>
+      isDark ? const Color(0xFF6EF7D2) : const Color(0xFF0A665C);
+  Color get warningText =>
+      isDark ? const Color(0xFFFFB347) : const Color(0xFF9A4600);
+  Color get dangerColor =>
+      isDark ? const Color(0xFFFF6B70) : const Color(0xFFB71C22);
+  Color get successColor =>
+      isDark ? const Color(0xFF2EC4B6) : const Color(0xFF0D7A70);
+  Color get onAccent =>
+      accent.computeLuminance() > 0.42 ? const Color(0xFF0A1416) : Colors.white;
+  Color get onSecondaryAccent => secondaryAccent.computeLuminance() > 0.42
+      ? const Color(0xFF1A1405)
+      : Colors.white;
+  Color get surfaceBorder =>
+      isDark ? accent.withAlpha(75) : textMuted.withAlpha(70);
+
+  static const double sheetRadius = 26.0;
+  static const double dialogRadius = 24.0;
+  static const double cardRadius = 18.0;
 }
 
 class ThemeCatalog {
@@ -100,10 +123,10 @@ class ThemeCatalog {
       boardBg: Color(0xFFF3EBDD),
       slotBg: Color(0xFFE1D5C0),
       cardBg: Color(0xFFFFFCF7),
-      accent: Color(0xFF148F84),
-      secondaryAccent: Color(0xFFEA8C24),
+      accent: Color(0xFF0E746C),
+      secondaryAccent: Color(0xFFB35900),
       textPrimary: Color(0xFF1B2430),
-      textMuted: Color(0xFF5A6778),
+      textMuted: Color(0xFF4F5C6E),
       pattern: ThemePattern.linen,
     ),
     ClearLaneTheme(
@@ -152,10 +175,10 @@ class ThemeCatalog {
       boardBg: Color(0xFFF4F0FA),
       slotBg: Color(0xFFE3DCEF),
       cardBg: Color(0xFFFFFCFB),
-      accent: Color(0xFFE06348),
-      secondaryAccent: Color(0xFF2FA393),
+      accent: Color(0xFFC1432A),
+      secondaryAccent: Color(0xFF1D786C),
       textPrimary: Color(0xFF212436),
-      textMuted: Color(0xFF5F667C),
+      textMuted: Color(0xFF535A70),
       pattern: ThemePattern.rings,
     ),
     ClearLaneTheme(
@@ -371,6 +394,17 @@ class _ProceduralThemeBackdropState extends State<ProceduralThemeBackdrop>
   @override
   Widget build(BuildContext context) {
     final t = widget.theme;
+    final osReduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final shouldAnimate = widget.animate && !osReduce;
+    if (shouldAnimate && !_controller.isAnimating) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.animate && !_controller.isAnimating) {
+          _controller.repeat();
+        }
+      });
+    } else if (!shouldAnimate && _controller.isAnimating) {
+      _controller.stop();
+    }
     return Stack(
       children: [
         Positioned.fill(
@@ -386,14 +420,16 @@ class _ProceduralThemeBackdropState extends State<ProceduralThemeBackdrop>
         ),
         Positioned.fill(
           child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (_, __) => CustomPaint(
-                painter: _ThemeBackdropPainter(
-                  theme: t,
-                  phase: _controller.value,
-                  comboLevel: widget.comboLevel,
-                  dangerAlert: widget.dangerAlert,
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (_, __) => CustomPaint(
+                  painter: _ThemeBackdropPainter(
+                    theme: t,
+                    phase: shouldAnimate ? _controller.value : 0.0,
+                    comboLevel: widget.comboLevel,
+                    dangerAlert: widget.dangerAlert,
+                  ),
                 ),
               ),
             ),
@@ -458,7 +494,7 @@ class _ThemeBackdropPainter extends CustomPainter {
       );
     canvas.drawRect(Offset.zero & size, bottomGlow);
 
-    // 2. Subtle Geometric Theme Pattern
+    // 2. Subtle Geometric Theme Pattern (spaced for smooth 60-120 FPS on FHD Android)
     final ink = (theme.isDark ? Colors.white : Colors.black)
         .withAlpha(theme.isDark ? 16 : 12);
     final stroke = Paint()
@@ -470,25 +506,24 @@ class _ThemeBackdropPainter extends CustomPainter {
       case ThemePattern.none:
         break;
       case ThemePattern.arcade:
-        // Crisp diagonal grid dots + floating translucent mini arrows!
         final dot = Paint()..color = theme.accent.withAlpha(24);
-        const step = 30.0;
-        for (double y = 16; y < size.height; y += step) {
-          for (double x = 16; x < size.width; x += step) {
-            canvas.drawCircle(Offset(x, y), 1.2, dot);
+        const step = 46.0;
+        for (double y = 20; y < size.height; y += step) {
+          for (double x = 20; x < size.width; x += step) {
+            canvas.drawCircle(Offset(x, y), 1.3, dot);
           }
         }
         _drawFloatingArrows(canvas, size, phase);
       case ThemePattern.dots:
         final dot = Paint()..color = ink;
-        const step = 28.0;
-        for (double y = 14; y < size.height; y += step) {
-          for (double x = 14; x < size.width; x += step) {
-            canvas.drawCircle(Offset(x, y), 1.1, dot);
+        const step = 44.0;
+        for (double y = 20; y < size.height; y += step) {
+          for (double x = 20; x < size.width; x += step) {
+            canvas.drawCircle(Offset(x, y), 1.2, dot);
           }
         }
       case ThemePattern.linen:
-        const step = 22.0;
+        const step = 28.0;
         for (double y = 0; y < size.height; y += step) {
           canvas.drawLine(Offset(0, y), Offset(size.width, y), stroke);
         }
@@ -501,17 +536,17 @@ class _ThemeBackdropPainter extends CustomPainter {
           canvas.drawCircle(c2, i * 50.0, stroke);
         }
       case ThemePattern.waves:
-        for (var row = 0; row < 7; row++) {
-          final baseY = size.height * (0.14 + row * 0.13);
+        for (var row = 0; row < 5; row++) {
+          final baseY = size.height * (0.16 + row * 0.17);
           final path = Path()..moveTo(0, baseY);
-          for (double x = 0; x <= size.width; x += 18) {
+          for (double x = 0; x <= size.width; x += 28) {
             final y = baseY + sin(x * 0.025 + row + angle) * 8;
             path.lineTo(x, y);
           }
           canvas.drawPath(path, stroke);
         }
       case ThemePattern.diamonds:
-        const step = 48.0;
+        const step = 68.0;
         for (double y = 0; y < size.height + step; y += step) {
           for (double x = 0; x < size.width + step; x += step) {
             final p = Path()
@@ -1204,7 +1239,9 @@ class _RollingCoinPillState extends State<RollingCoinPill>
             const SizedBox(width: 5),
             TweenAnimationBuilder<double>(
               tween: Tween<double>(end: widget.coins.toDouble()),
-              duration: const Duration(milliseconds: 420),
+              duration: (MediaQuery.maybeOf(context)?.disableAnimations ?? false)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 420),
               curve: Curves.easeOutCubic,
               builder: (_, val, __) => Text(
                 '${val.round()}',

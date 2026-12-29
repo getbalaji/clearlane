@@ -96,6 +96,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.transparent,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.84,
@@ -111,6 +112,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.transparent,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.88,
@@ -126,6 +128,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.transparent,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.86,
@@ -143,6 +146,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => FractionallySizedBox(
         heightFactor: 0.84,
@@ -161,6 +165,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.transparent,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.84,
@@ -174,6 +179,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.transparent,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.85,
@@ -199,6 +205,7 @@ class ClearLaneHomeScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => FractionallySizedBox(
         heightFactor: 0.84,
@@ -241,10 +248,14 @@ class ClearLaneHomeScreen extends StatelessWidget {
     return Scaffold(
       body: ProceduralThemeBackdrop(
         theme: t,
+        animate: !progress.reducedAnimations,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
-            child: Column(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Top Brand Bar: Vibrant ClearLane Emblem + Rolling Coins + Settings
@@ -544,10 +555,11 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             child: OutlinedButton.icon(
                               onPressed: () => onStartPractice(frontierStage),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFFFFCF40),
+                                foregroundColor: t.goldText,
                                 side: BorderSide(
-                                  color: const Color(0xFFFFCF40).withAlpha(130),
+                                  color: t.goldText.withAlpha(140),
                                 ),
+                                minimumSize: const Size(0, 46),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
                                   vertical: 10,
@@ -662,11 +674,11 @@ class ClearLaneHomeScreen extends StatelessWidget {
                               vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFF595E),
+                              color: const Color(0xFFC62828),
                               borderRadius: BorderRadius.circular(12),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(0xFFFF595E).withAlpha(120),
+                                  color: const Color(0xFFC62828).withAlpha(110),
                                   blurRadius: 8,
                                 ),
                               ],
@@ -685,9 +697,11 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             ),
                           )
                         else
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            color: Color(0xFFFFDF6B),
+                          Icon(
+                            Directionality.of(context) == TextDirection.rtl
+                                ? Icons.chevron_left_rounded
+                                : Icons.chevron_right_rounded,
+                            color: const Color(0xFFFFDF6B),
                             size: 26,
                           ),
                       ],
@@ -774,7 +788,10 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF924C).withAlpha(45),
+                            color: (t.isDark
+                                    ? const Color(0xFFFF924C)
+                                    : const Color(0xFFA84300))
+                                .withAlpha(t.isDark ? 45 : 28),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: FittedBox(
@@ -782,10 +799,12 @@ class ClearLaneHomeScreen extends StatelessWidget {
                             child: Text(
                               l10n.t('play'),
                               maxLines: 1,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w900,
-                                color: Color(0xFFFF924C),
+                                color: t.isDark
+                                    ? const Color(0xFFFF924C)
+                                    : const Color(0xFFA84300),
                               ),
                             ),
                           ),
@@ -865,6 +884,8 @@ class ClearLaneHomeScreen extends StatelessWidget {
                   ],
                 ),
               ],
+            ),
+              ),
             ),
           ),
         ),
@@ -1191,7 +1212,7 @@ class StageSelectorSheet extends StatelessWidget {
                                                       fontSize: 11.5,
                                                       fontWeight: FontWeight.w800,
                                                       color: stars > 0
-                                                          ? const Color(0xFFFFCA3A)
+                                                          ? t.goldText
                                                           : t.accent,
                                                     ),
                                                   ),
@@ -1301,7 +1322,7 @@ class ScoreboardSheet extends StatelessWidget {
                 children: [
                   _ScorePill(
                     text: l10n.t('starsTotal', {'stars': progress.lifetimeStars}),
-                    color: const Color(0xFFFFCA3A),
+                    color: t.goldText,
                     bg: t.boardBg,
                   ),
                   _ScorePill(
@@ -1613,78 +1634,259 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                   child: Column(
                     children: [
                       SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        l10n.t('soundEffects'),
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w800,
-                          color: t.textPrimary,
+                        key: const ValueKey('settings_music_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          l10n.t('music'),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: t.textPrimary,
+                          ),
                         ),
+                        value: widget.progress.musicEnabled,
+                        activeThumbColor: t.accent,
+                        onChanged: (val) {
+                          setState(() {
+                            widget.progress.musicEnabled = val;
+                          });
+                          SoundService.instance.syncPreferences(
+                            sfx: widget.progress.sfxEnabled,
+                            haptics: widget.progress.hapticsEnabled,
+                            music: val,
+                            newSfxVolume: widget.progress.sfxVolume,
+                            newMusicVolume: widget.progress.musicVolume,
+                          );
+                          SoundService.instance.playUiClick();
+                          widget.progress.save();
+                          widget.onStateChanged();
+                        },
                       ),
-                      value: widget.progress.sfxEnabled,
-                      activeThumbColor: t.accent,
-                      onChanged: (val) {
-                        setState(() {
-                          widget.progress.sfxEnabled = val;
-                        });
-                        SoundService.instance.syncPreferences(
-                          sfx: val,
-                          haptics: widget.progress.hapticsEnabled,
-                        );
-                        if (val) SoundService.instance.playUiClick();
-                        widget.progress.save();
-                        widget.onStateChanged();
-                      },
-                    ),
-                    Divider(height: 1, color: t.textMuted.withAlpha(35)),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        l10n.t('haptics'),
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: t.textPrimary,
-                    ),
-                  ),
-                  value: widget.progress.hapticsEnabled,
-                  activeThumbColor: t.accent,
-                  onChanged: (val) {
-                    setState(() {
-                      widget.progress.hapticsEnabled = val;
-                    });
-                    SoundService.instance.syncPreferences(
-                      sfx: widget.progress.sfxEnabled,
-                      haptics: val,
-                    );
-                    widget.progress.save();
-                    widget.onStateChanged();
-                  },
-                ),
-                    Divider(height: 1, color: t.textMuted.withAlpha(35)),
-                    SwitchListTile(
-                      key: const ValueKey('settings_live_moves_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        l10n.t('liveMovesHud'),
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w800,
-                          color: t.textPrimary,
+                      if (widget.progress.musicEnabled)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            children: [
+                              Icon(Icons.volume_down_rounded,
+                                  size: 18, color: t.textMuted),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  l10n.t('musicVolume'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: t.textMuted,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                flex: 2,
+                                child: Slider(
+                                  key: const ValueKey('settings_music_volume_slider'),
+                                  value: widget.progress.musicVolume,
+                                  min: 0.0,
+                                  max: 1.0,
+                                  activeColor: t.accent,
+                                  onChanged: (val) {
+                                    setState(() {
+                                      widget.progress.musicVolume = val;
+                                    });
+                                    SoundService.instance.syncPreferences(
+                                      sfx: widget.progress.sfxEnabled,
+                                      haptics: widget.progress.hapticsEnabled,
+                                      music: widget.progress.musicEnabled,
+                                      newSfxVolume: widget.progress.sfxVolume,
+                                      newMusicVolume: val,
+                                    );
+                                  },
+                                  onChangeEnd: (_) {
+                                    widget.progress.save();
+                                    widget.onStateChanged();
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                      Divider(height: 1, color: t.textMuted.withAlpha(35)),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          l10n.t('soundEffects'),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: t.textPrimary,
+                          ),
+                        ),
+                        value: widget.progress.sfxEnabled,
+                        activeThumbColor: t.accent,
+                        onChanged: (val) {
+                          setState(() {
+                            widget.progress.sfxEnabled = val;
+                          });
+                          SoundService.instance.syncPreferences(
+                            sfx: val,
+                            haptics: widget.progress.hapticsEnabled,
+                            music: widget.progress.musicEnabled,
+                            newSfxVolume: widget.progress.sfxVolume,
+                            newMusicVolume: widget.progress.musicVolume,
+                          );
+                          if (val) SoundService.instance.playUiClick();
+                          widget.progress.save();
+                          widget.onStateChanged();
+                        },
                       ),
-                      value: widget.progress.showLiveMovesHud,
-                      activeThumbColor: t.accent,
-                      onChanged: (val) {
-                        setState(() {
-                          widget.progress.showLiveMovesHud = val;
-                        });
-                        SoundService.instance.playUiClick();
-                        widget.progress.save();
-                        widget.onStateChanged();
-                      },
-                    ),
+                      if (widget.progress.sfxEnabled)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            children: [
+                              Icon(Icons.graphic_eq_rounded,
+                                  size: 18, color: t.textMuted),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  l10n.t('sfxVolume'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: t.textMuted,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                flex: 2,
+                                child: Slider(
+                                  key: const ValueKey('settings_sfx_volume_slider'),
+                                  value: widget.progress.sfxVolume,
+                                  min: 0.0,
+                                  max: 1.0,
+                                  activeColor: t.accent,
+                                  onChanged: (val) {
+                                    setState(() {
+                                      widget.progress.sfxVolume = val;
+                                    });
+                                    SoundService.instance.syncPreferences(
+                                      sfx: widget.progress.sfxEnabled,
+                                      haptics: widget.progress.hapticsEnabled,
+                                      music: widget.progress.musicEnabled,
+                                      newSfxVolume: val,
+                                      newMusicVolume: widget.progress.musicVolume,
+                                    );
+                                  },
+                                  onChangeEnd: (_) {
+                                    SoundService.instance.playUiClick();
+                                    widget.progress.save();
+                                    widget.onStateChanged();
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      Divider(height: 1, color: t.textMuted.withAlpha(35)),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          l10n.t('haptics'),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: t.textPrimary,
+                          ),
+                        ),
+                        value: widget.progress.hapticsEnabled,
+                        activeThumbColor: t.accent,
+                        onChanged: (val) {
+                          setState(() {
+                            widget.progress.hapticsEnabled = val;
+                          });
+                          SoundService.instance.syncPreferences(
+                            sfx: widget.progress.sfxEnabled,
+                            haptics: val,
+                            music: widget.progress.musicEnabled,
+                            newSfxVolume: widget.progress.sfxVolume,
+                            newMusicVolume: widget.progress.musicVolume,
+                          );
+                          widget.progress.save();
+                          widget.onStateChanged();
+                        },
+                      ),
+                      Divider(height: 1, color: t.textMuted.withAlpha(35)),
+                      SwitchListTile(
+                        key: const ValueKey('settings_live_moves_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          l10n.t('liveMovesHud'),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: t.textPrimary,
+                          ),
+                        ),
+                        value: widget.progress.showLiveMovesHud,
+                        activeThumbColor: t.accent,
+                        onChanged: (val) {
+                          setState(() {
+                            widget.progress.showLiveMovesHud = val;
+                          });
+                          SoundService.instance.playUiClick();
+                          widget.progress.save();
+                          widget.onStateChanged();
+                        },
+                      ),
+                      Divider(height: 1, color: t.textMuted.withAlpha(35)),
+                      SwitchListTile(
+                        key: const ValueKey('settings_reduced_motion_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          l10n.t('reducedMotion'),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: t.textPrimary,
+                          ),
+                        ),
+                        value: widget.progress.reducedAnimations,
+                        activeThumbColor: t.accent,
+                        onChanged: (val) {
+                          setState(() {
+                            widget.progress.reducedAnimations = val;
+                          });
+                          SoundService.instance.playUiClick();
+                          widget.progress.save();
+                          widget.onStateChanged();
+                        },
+                      ),
+                      Divider(height: 1, color: t.textMuted.withAlpha(35)),
+                      SwitchListTile(
+                        key: const ValueKey('settings_color_blind_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          l10n.t('colorBlindSymbols'),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: t.textPrimary,
+                          ),
+                        ),
+                        value: widget.progress.colorBlindSymbols,
+                        activeThumbColor: t.accent,
+                        onChanged: (val) {
+                          setState(() {
+                            widget.progress.colorBlindSymbols = val;
+                          });
+                          SoundService.instance.playUiClick();
+                          widget.progress.save();
+                          widget.onStateChanged();
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -1776,7 +1978,7 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
                     },
                   ),
                   ActionChip(
-                    avatar: const Icon(Icons.school_rounded, size: 17, color: Color(0xFFFFCA3A)),
+                    avatar: Icon(Icons.school_rounded, size: 17, color: t.goldText),
                     label: Text(
                       l10n.t('practiceStage', {'stage': widget.activeStage}),
                       maxLines: 1,
