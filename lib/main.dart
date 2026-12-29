@@ -73,6 +73,7 @@ class _ClearLaneAppState extends State<ClearLaneApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    SoundService.instance.initPlatformBridge();
     _showHome = !widget.startOnBoard;
     _launchGlobalLevel = max(1, widget.initialGlobalLevel ?? 1);
     _init();
@@ -102,9 +103,7 @@ class _ClearLaneAppState extends State<ClearLaneApp>
     await _progress.load();
     await _account.load();
     final lifeState = WidgetsBinding.instance.lifecycleState;
-    final isForeground =
-        lifeState == null || lifeState == AppLifecycleState.resumed;
-    if (!isForeground) {
+    if (lifeState != null && lifeState != AppLifecycleState.resumed) {
       SoundService.instance.pauseForLifecycle();
     }
     SoundService.instance.syncPreferences(
@@ -115,9 +114,6 @@ class _ClearLaneAppState extends State<ClearLaneApp>
       newMusicVolume: _progress.musicVolume,
     );
     unawaited(SoundService.instance.preload());
-    if (isForeground) {
-      SoundService.instance.ensureMusicPlaying();
-    }
     final playOpening = !widget.startOnBoard && !widget.skipOpening;
     final fullDaily = playOpening ? _progress.consumeFullOpeningForToday() : false;
 
@@ -682,6 +678,12 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       _timerPaused = true;
+      _chestPopTimer?.cancel();
+      _chestPopTimer = null;
+      for (final t in _drainChimeTimers) {
+        t.cancel();
+      }
+      _drainChimeTimers.clear();
     } else if (state == AppLifecycleState.resumed) {
       if (!_levelEnded && !_pauseDialogOpen) _timerPaused = false;
     }

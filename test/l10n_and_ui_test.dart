@@ -1933,4 +1933,74 @@ void main() {
     expect(find.text('Coming Soon'), findsNothing);
     expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(10));
   });
+
+  test('SoundService music backend serializes cold-launch calls, enforces pauseForLifecycle, and guards dispose', () async {
+    final backend = _FakeMusicBackend();
+    SoundService.instance.resetForTesting(musicBackend: backend);
+    addTearDown(() => SoundService.instance.resetForTesting());
+
+    // Simulate the exact old cold-launch race: syncPreferences() + ensureMusicPlaying() + pause!
+    SoundService.instance.syncPreferences(
+      sfx: true,
+      haptics: true,
+      music: true,
+      newSfxVolume: 1.0,
+      newMusicVolume: 0.42,
+    );
+    SoundService.instance.ensureMusicPlaying();
+    SoundService.instance.pauseForLifecycle();
+    // ensureMusicPlaying MUST NEVER override pauseForLifecycle!
+    SoundService.instance.ensureMusicPlaying();
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+
+    expect(backend.isPlaying, isFalse, reason: 'Music must stay paused after pauseForLifecycle even if ensureMusicPlaying runs');
+    expect(backend.pauseCalls, greaterThanOrEqualTo(1));
+    expect(backend.maxConcurrentSyncs, lessThanOrEqualTo(1), reason: 'Stale paused syncs must never run concurrently');
+
+    // Resume explicitly from foreground -> playback allowed again, serialized to 1.
+    SoundService.instance.resumeFromLifecycle(fromNative: true);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(backend.isPlaying, isTrue);
+    expect(backend.maxConcurrentSyncs, equals(1), reason: 'Music sync calls must be strictly serialized');
+
+    // Rapid background + dispose must stop music permanently and ignore late resumes.
+    SoundService.instance.pauseForLifecycle();
+    await SoundService.instance.dispose();
+    SoundService.instance.resumeFromLifecycle(fromNative: true);
+    SoundService.instance.syncPreferences(sfx: true, haptics: true, music: true, newMusicVolume: 0.8);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(backend.disposed, isTrue);
+    expect(backend.isPlaying, isFalse);
+  });
+}
+
+class _FakeMusicBackend implements MusicBackend {
+  bool isPlaying = false;
+  bool disposed = false;
+  int pauseCalls = 0;
+  int activeSyncs = 0;
+  int maxConcurrentSyncs = 0;
+
+  @override
+  Future<void> sync({required bool shouldPlay, required double volume}) async {
+    activeSyncs++;
+    if (activeSyncs > maxConcurrentSyncs) maxConcurrentSyncs = activeSyncs;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    if (!disposed) {
+      isPlaying = shouldPlay && volume > 0.01;
+    }
+    activeSyncs--;
+  }
+
+  @override
+  Future<void> pauseForLifecycle() async {
+    pauseCalls++;
+    isPlaying = false;
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+    isPlaying = false;
+  }
 }
