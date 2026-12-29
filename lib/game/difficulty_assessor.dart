@@ -1,0 +1,181 @@
+import 'dart:math';
+import 'models.dart';
+import 'solver.dart';
+
+/// Honest human-oriented difficulty grading beyond raw arrow count or greedy par.
+enum DifficultyTier {
+  beginner,
+  easy,
+  intermediate,
+  advanced,
+  expert,
+}
+
+class DifficultyAssessment {
+  final DifficultyTier tier;
+  final int score0To100;
+  final int openMovesAtStart;
+  final int dependencyLayers;
+  final int activeMechanicCount;
+  final bool hasUrgency;
+  final double bufferTightness;
+
+  const DifficultyAssessment({
+    required this.tier,
+    required this.score0To100,
+    required this.openMovesAtStart,
+    required this.dependencyLayers,
+    required this.activeMechanicCount,
+    required this.hasUrgency,
+    required this.bufferTightness,
+  });
+
+  String get l10nKey => switch (tier) {
+        DifficultyTier.beginner => 'diffBeginner',
+        DifficultyTier.easy => 'diffEasy',
+        DifficultyTier.intermediate => 'diffIntermediate',
+        DifficultyTier.advanced => 'diffAdvanced',
+        DifficultyTier.expert => 'diffExpert',
+      };
+}
+
+class DifficultyAssessor {
+  /// Assesses a ClearLane level using topological dependency layers,
+  /// opening legal-move choke factor, active mechanic diversity,
+  /// bomb/mystery uncertainty pressure, and waiting-dock tightness.
+  static DifficultyAssessment assess(ClearLaneLevel level) {
+    final rows = level.rows;
+    final cols = level.cols;
+    if (rows <= 0 || cols <= 0 || level.arrows.isEmpty) {
+      return const DifficultyAssessment(
+        tier: DifficultyTier.beginner,
+        score0To100: 0,
+        openMovesAtStart: 0,
+        dependencyLayers: 0,
+        activeMechanicCount: 0,
+        hasUrgency: false,
+        bufferTightness: 0.0,
+      );
+    }
+
+    // 1. Measure active mechanics present directly on the board.
+    var mechCount = 0;
+    if (level.stones.isNotEmpty) mechCount++;
+    if (level.portals.isNotEmpty) mechCount++;
+    if (level.dualGateMode) mechCount++;
+    final hasMystery = level.arrows.any((a) => a.isMystery);
+    final hasIce = level.arrows.any((a) => a.isFrozen);
+    final hasKeyLock = level.arrows.any((a) => a.isKey || a.isLocked);
+    final hasLong2 = level.arrows.any((a) => a.length >= 2);
+    final hasBomb = level.arrows.any((a) => a.isBomb);
+    if (hasMystery) mechCount++;
+    if (hasIce) mechCount++;
+    if (hasKeyLock) mechCount++;
+    if (hasLong2) mechCount++;
+    if (hasBomb) mechCount++;
+
+    // 2. Build occupancy grid and measure opening viable moves + peeling layers.
+    var remaining = List<ArrowTile>.from(level.arrows);
+    var openMovesAtStart = 0;
+    var layers = 0;
+    var narrowLayers = 0;
+    var minOpenDuringPeel = 999;
+
+    while (remaining.isNotEmpty && layers < 64) {
+      final occ = List.generate(rows, (_) => List<bool>.filled(cols, false));
+      for (final s in level.stones) {
+        if (s.row >= 0 && s.row < rows && s.col >= 0 && s.col < cols) {
+          occ[s.row][s.col] = true;
+        }
+      }
+      for (final a in remaining) {
+        for (final cell in a.occupiedCells) {
+          if (cell.$1 >= 0 && cell.$1 < rows && cell.$2 >= 0 && cell.$2 < cols) {
+            occ[cell.$1][cell.$2] = true;
+          }
+        }
+      }
+
+      final clear = remaining
+          .where((a) => LevelSolver.isArrowUnblocked(
+                a,
+                rows,
+                cols,
+                occ,
+                portals: level.portals,
+              ))
+          .toList();
+
+      if (layers == 0) {
+        openMovesAtStart = clear.length;
+      }
+      if (clear.isEmpty) {
+        // Fallback: unlock any key-locked arrows in layer estimate so we don't stall.
+        if (remaining.any((a) => a.isLocked)) {
+          remaining = [for (final a in remaining) a.copyWith(isLocked: false)];
+          layers++;
+          continue;
+        }
+        break;
+      }
+      if (clear.length <= 2 && remaining.length > 2) {
+        narrowLayers++;
+      }
+      minOpenDuringPeel = min(minOpenDuringPeel, clear.length);
+
+      // Peel one full dependency wave (unlocking keys if a key leaves this wave).
+      final clearedIds = clear.map((a) => a.id).toSet();
+      final unlockedKey = clear.any((a) => a.isKey);
+      remaining = [
+        for (final a in remaining)
+          if (!clearedIds.contains(a.id))
+            unlockedKey && a.isLocked ? a.copyWith(isLocked: false) : a,
+      ];
+      layers++;
+    }
+
+    // 3. Weighted human-difficulty score (0..100).
+    final arrowFactor = ((level.arrows.length - 8) * 1.45).clamp(0.0, 26.0);
+    final layerFactor = (max(0, layers - 2) * 3.8).clamp(0.0, 22.0);
+    final chokeFactor = openMovesAtStart <= 1
+        ? 18.0
+        : (openMovesAtStart == 2
+            ? 12.0
+            : (openMovesAtStart == 3 ? 6.0 : 0.0));
+    final bottleneckFactor = (narrowLayers * 3.5).clamp(0.0, 12.0);
+    final mechFactor = (mechCount * 5.2).clamp(0.0, 18.0);
+    final urgencyFactor = (hasBomb ? 9.0 : 0.0) + (hasMystery ? 3.5 : 0.0);
+    final bufferTightness = (level.arrows.length /
+            max(1, level.bufferCapacity * 5.0))
+        .clamp(0.0, 1.5);
+    final dockFactor = (max(0, 5 - level.bufferCapacity) * 7.0) +
+        (bufferTightness > 1.0 ? (bufferTightness - 1.0) * 12.0 : 0.0);
+
+    final rawScore = arrowFactor +
+        layerFactor +
+        chokeFactor +
+        bottleneckFactor +
+        mechFactor +
+        urgencyFactor +
+        dockFactor;
+    final score = rawScore.round().clamp(5, 100);
+
+    final tier = switch (score) {
+      <= 22 => DifficultyTier.beginner,
+      <= 40 => DifficultyTier.easy,
+      <= 60 => DifficultyTier.intermediate,
+      <= 78 => DifficultyTier.advanced,
+      _ => DifficultyTier.expert,
+    };
+
+    return DifficultyAssessment(
+      tier: tier,
+      score0To100: score,
+      openMovesAtStart: openMovesAtStart,
+      dependencyLayers: layers,
+      activeMechanicCount: mechCount,
+      hasUrgency: hasBomb,
+      bufferTightness: bufferTightness,
+    );
+  }
+}

@@ -129,6 +129,9 @@ class ProgressService {
   static const _kSfxVolume = 'sfx_volume';
   static const _kReducedAnimations = 'reduced_animations';
   static const _kColorBlindSymbols = 'color_blind_symbols';
+  static const _kEndlessBestWave = 'endless_best_wave';
+  static const _kEndlessBestScore = 'endless_best_score';
+  static const _kEndlessBestStreak = 'endless_best_streak';
   static const int currentSchemaVersion = 1;
 
   // Option A ("Sweet Spot") 7-day check-in: 280 coins/week (avg 40/day) + 2 Hints + 1 Undo
@@ -166,6 +169,9 @@ class ProgressService {
 
   int currentGlobalLevel = 1;
   int coins = EconomyConfig.initialCoins;
+  int endlessBestWave = 0;
+  int endlessBestScore = 0;
+  int endlessBestStreak = 0;
   Map<int, int> bestStars = {};
   Set<int> geniusLevels = {};
   Set<int> claimedStageChests = {};
@@ -209,6 +215,25 @@ class ProgressService {
   List<PlayStyleMetrics> playStyleHistory = [];
   String lastDailyHintDate = '';
   Set<int> completedTrainingStages = {};
+
+  /// Records an Endless Mode wave clear independently of Stage progression,
+  /// five-star ratings, or the Stage retry pool. Returns modest coins earned.
+  int recordEndlessWaveClear({
+    required int wave,
+    required int runScore,
+    required int streak,
+  }) {
+    final safeWave = max(1, wave);
+    final safeStreak = max(1, streak);
+    final int bonusCoins =
+        10 + min<int>(15, (safeWave - 1) * 2) + (safeStreak % 3 == 0 ? 10 : 0);
+    coins += bonusCoins;
+    if (safeWave > endlessBestWave) endlessBestWave = safeWave;
+    if (runScore > endlessBestScore) endlessBestScore = runScore;
+    if (safeStreak > endlessBestStreak) endlessBestStreak = safeStreak;
+    save();
+    return bonusCoins;
+  }
 
   // Free Coins Hub state
   int checkInStreak = 0;
@@ -691,6 +716,9 @@ class ProgressService {
 
     currentGlobalLevel = max(1, _readInt(prefs, _kStageNumber, 1));
     coins = max(0, _readInt(prefs, _kCoins, EconomyConfig.initialCoins));
+    endlessBestWave = max(0, _readInt(prefs, _kEndlessBestWave, 0));
+    endlessBestScore = max(0, _readInt(prefs, _kEndlessBestScore, 0));
+    endlessBestStreak = max(0, _readInt(prefs, _kEndlessBestStreak, 0));
     hapticsEnabled = _readBool(prefs, _kHaptics, true);
     sfxEnabled = _readBool(prefs, _kSfx, true);
     musicEnabled = _readBool(prefs, _kMusicEnabled, true);
@@ -1213,6 +1241,9 @@ class ProgressService {
         await prefs.setInt(_kSchemaVersion, currentSchemaVersion),
         await prefs.setInt(_kStageNumber, max(1, currentGlobalLevel)),
         await prefs.setInt(_kCoins, max(0, coins)),
+        await prefs.setInt(_kEndlessBestWave, max(0, endlessBestWave)),
+        await prefs.setInt(_kEndlessBestScore, max(0, endlessBestScore)),
+        await prefs.setInt(_kEndlessBestStreak, max(0, endlessBestStreak)),
         await prefs.setBool(_kHaptics, hapticsEnabled),
         await prefs.setBool(_kSfx, sfxEnabled),
         await prefs.setBool(_kMusicEnabled, musicEnabled),
@@ -1316,6 +1347,9 @@ class ProgressService {
     schemaVersion = currentSchemaVersion;
     currentGlobalLevel = 1;
     coins = EconomyConfig.initialCoins;
+    endlessBestWave = 0;
+    endlessBestScore = 0;
+    endlessBestStreak = 0;
     bestStars = {};
     geniusLevels = {};
     claimedStageChests = {};
