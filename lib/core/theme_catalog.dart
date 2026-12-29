@@ -723,6 +723,7 @@ class Arcade3DButton extends StatefulWidget {
   final double height;
   final double radius;
   final bool shimmer;
+  final bool reducedAnimations;
 
   const Arcade3DButton({
     super.key,
@@ -734,6 +735,7 @@ class Arcade3DButton extends StatefulWidget {
     this.height = 52,
     this.radius = 16,
     this.shimmer = false,
+    this.reducedAnimations = false,
   });
 
   @override
@@ -744,8 +746,6 @@ class _Arcade3DButtonState extends State<Arcade3DButton>
     with SingleTickerProviderStateMixin {
   bool _pressed = false;
   AnimationController? _shimmerCtrl;
-
-  bool _shimmerChecked = false;
 
   @override
   void initState() {
@@ -758,29 +758,38 @@ class _Arcade3DButtonState extends State<Arcade3DButton>
     }
   }
 
+  void _syncShimmer() {
+    final ctrl = _shimmerCtrl;
+    if (ctrl == null) return;
+    final reduce = widget.reducedAnimations ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    if (reduce || widget.onPressed == null || !widget.shimmer) {
+      ctrl.stop();
+      ctrl.value = 0.0;
+    } else if (!ctrl.isAnimating) {
+      ctrl.repeat();
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_shimmerCtrl != null && !_shimmerChecked) {
-      _shimmerChecked = true;
-      final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-      if (!reduce && widget.onPressed != null) {
-        _shimmerCtrl!.repeat();
-      }
-    }
+    _syncShimmer();
   }
 
   @override
   void didUpdateWidget(covariant Arcade3DButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_shimmerCtrl != null) {
-      final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-      if (reduce || widget.onPressed == null) {
-        _shimmerCtrl!.stop();
-      } else if (!_shimmerCtrl!.isAnimating) {
-        _shimmerCtrl!.repeat();
-      }
+    if (widget.shimmer && _shimmerCtrl == null) {
+      _shimmerCtrl = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 2800),
+      );
+    } else if (!widget.shimmer && _shimmerCtrl != null) {
+      _shimmerCtrl!.dispose();
+      _shimmerCtrl = null;
     }
+    _syncShimmer();
   }
 
   @override
@@ -940,12 +949,14 @@ class ClearLaneCoinIcon extends StatefulWidget {
   final double size;
   final bool spin;
   final Duration spinPeriod;
+  final bool reducedAnimations;
 
   const ClearLaneCoinIcon({
     super.key,
     this.size = 20,
     this.spin = false,
     this.spinPeriod = const Duration(milliseconds: 2400),
+    this.reducedAnimations = false,
   });
 
   @override
@@ -984,7 +995,8 @@ class _ClearLaneCoinIconState extends State<ClearLaneCoinIcon>
 
   void _syncAnimation() {
     if (_ctrl == null) return;
-    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduce = widget.reducedAnimations ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
     if (reduce || !widget.spin) {
       _ctrl!.stop();
       _ctrl!.value = 0.0;
@@ -1149,12 +1161,14 @@ class RollingCoinPill extends StatefulWidget {
   final int coins;
   final ClearLaneTheme theme;
   final VoidCallback onTap;
+  final bool reducedAnimations;
 
   const RollingCoinPill({
     super.key,
     required this.coins,
     required this.theme,
     required this.onTap,
+    this.reducedAnimations = false,
   });
 
   @override
@@ -1192,11 +1206,12 @@ class _RollingCoinPillState extends State<RollingCoinPill>
     ]).animate(_popCtrl);
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (reduce) {
+  bool get _shouldReduce =>
+      widget.reducedAnimations ||
+      (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+
+  void _syncPulse() {
+    if (_shouldReduce) {
       _pulseCtrl.stop();
       _pulseCtrl.value = 0.0;
     } else if (!_pulseCtrl.isAnimating) {
@@ -1205,10 +1220,16 @@ class _RollingCoinPillState extends State<RollingCoinPill>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulse();
+  }
+
+  @override
   void didUpdateWidget(covariant RollingCoinPill oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (!reduce && widget.coins > oldWidget.coins) {
+    _syncPulse();
+    if (!_shouldReduce && widget.coins > oldWidget.coins) {
       _popCtrl.forward(from: 0.0);
     }
   }
@@ -1223,6 +1244,7 @@ class _RollingCoinPillState extends State<RollingCoinPill>
   @override
   Widget build(BuildContext context) {
     final isDark = widget.theme.isDark;
+    final reduce = _shouldReduce;
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: Listenable.merge([_pulseCtrl, _popCtrl]),
@@ -1236,39 +1258,53 @@ class _RollingCoinPillState extends State<RollingCoinPill>
 
           return Transform.scale(
             scale: totalScale,
-            child: InkWell(
-              onTap: widget.onTap,
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: isDark
-                        ? [
-                            Color.lerp(const Color(0xFF281F06), const Color(0xFF6B4C08), flash * 0.65)!,
-                            Color.lerp(const Color(0xFF15204B), const Color(0xFF4A3104), flash * 0.5)!,
-                          ]
-                        : [
-                            const Color(0xFFFFF7D1),
-                            const Color(0xFFFFE694),
-                          ],
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFFFB703).withAlpha(glowAlpha),
+                    blurRadius: glowBlur,
+                    spreadRadius: 0.4 + 1.0 * flash,
                   ),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Color.lerp(const Color(0xFFFFD84D), const Color(0xFFFFF5B8), pulse * 0.5 + flash * 0.5)!,
-                    width: 1.6,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFFFB703).withAlpha(glowAlpha),
-                      blurRadius: glowBlur,
-                      spreadRadius: 0.4 + 1.0 * flash,
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(20),
+                clipBehavior: Clip.antiAlias,
+                child: Ink(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: isDark
+                          ? [
+                              Color.lerp(const Color(0xFF281F06), const Color(0xFF6B4C08), flash * 0.65)!,
+                              Color.lerp(const Color(0xFF15204B), const Color(0xFF4A3104), flash * 0.5)!,
+                            ]
+                          : [
+                              const Color(0xFFFFF7D1),
+                              const Color(0xFFFFE694),
+                            ],
                     ),
-                  ],
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Color.lerp(const Color(0xFFFFD84D), const Color(0xFFFFF5B8), pulse * 0.5 + flash * 0.5)!,
+                      width: 1.6,
+                    ),
+                  ),
+                  child: InkWell(
+                    onTap: widget.onTap,
+                    borderRadius: BorderRadius.circular(20),
+                    splashColor: const Color(0xFFFFDF6B).withAlpha(65),
+                    highlightColor: const Color(0xFFFFDF6B).withAlpha(30),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      child: child,
+                    ),
+                  ),
                 ),
-                child: child,
               ),
             ),
           );
@@ -1280,7 +1316,7 @@ class _RollingCoinPillState extends State<RollingCoinPill>
             const SizedBox(width: 5),
             TweenAnimationBuilder<double>(
               tween: Tween<double>(end: widget.coins.toDouble()),
-              duration: (MediaQuery.maybeOf(context)?.disableAnimations ?? false)
+              duration: reduce
                   ? Duration.zero
                   : const Duration(milliseconds: 420),
               curve: Curves.easeOutCubic,

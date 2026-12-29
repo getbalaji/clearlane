@@ -2167,6 +2167,96 @@ void main() {
       );
     }
   });
+
+  testWidgets('Home Hub renders enlarged animated tiles, 46dp Replay Last, and halts all tickers when reducedAnimations is true', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+
+    SharedPreferences.setMockInitialValues({
+      'current_global_level': 8,
+      'coins': 250,
+    });
+    final progress = ProgressService();
+    await progress.load();
+    progress.currentGlobalLevel = 8;
+
+    Widget buildHome() {
+      return MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: ClearLaneHomeScreen(
+          progress: progress,
+          pausedRun: null,
+          onPlayFrontier: () {},
+          onResumePaused: () {},
+          onRetryPaused: () {},
+          onPlaySpecificLevel: (_) {},
+          onPlayDaily: () {},
+          onStartPractice: (_) {},
+          onReplayOpening: () {},
+          onLanguageChanged: (_) {},
+          onStateChanged: () {},
+        ),
+      );
+    }
+
+    // 1. Live motion active when reducedAnimations is false
+    progress.reducedAnimations = false;
+    await tester.pumpWidget(buildHome());
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.takeException(), isNull);
+
+    for (final keyName in [
+      'home_daily_tile',
+      'home_hub_stages',
+      'home_hub_scoreboard',
+      'home_hub_vaults',
+      'home_hub_themes',
+    ]) {
+      expect(find.byKey(ValueKey(keyName)), findsOneWidget);
+    }
+
+    // Replay Last / Retry secondary button enforces 46dp min height matching Practice
+    final replayBtn = find.ancestor(
+      of: find.byIcon(Icons.refresh_rounded),
+      matching: find.bySubtype<ButtonStyleButton>(),
+    );
+    expect(replayBtn, findsOneWidget);
+    expect(tester.getSize(replayBtn).height, greaterThanOrEqualTo(46.0));
+
+    // Verify large 412w tile shows >= 30px icon badge & active idle motion on Stages tile
+    final stagesMapIcon = find.descendant(
+      of: find.byKey(const ValueKey('home_hub_stages')),
+      matching: find.byIcon(Icons.map_rounded),
+    ).last;
+    final mapIconWidget = tester.widget<Icon>(stagesMapIcon);
+    expect(mapIconWidget.size, equals(30.0));
+    final y0 = tester.getTopLeft(stagesMapIcon).dy;
+    await tester.pump(const Duration(milliseconds: 900));
+    final y1 = tester.getTopLeft(stagesMapIcon).dy;
+    expect(
+      (y1 - y0).abs(),
+      greaterThan(0.5),
+      reason: 'Stages tile icon should animate gently when reducedAnimations is false',
+    );
+
+    // 2. ZERO repeating tickers when in-app reducedAnimations is true
+    progress.reducedAnimations = true;
+    await tester.pumpWidget(buildHome());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.binding.hasScheduledFrame,
+      isFalse,
+      reason: 'All Home Hub animations must halt when progress.reducedAnimations is true',
+    );
+  });
 }
 
 class _FakeMusicBackend implements MusicBackend {
