@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -231,7 +232,7 @@ class ProgressService {
   Set<String> starterClaimed = {};
 
   int schemaVersion = currentSchemaVersion;
-  bool _saveInFlight = false;
+  Future<void>? _activeSaveFuture;
   bool _savePending = false;
   int saveFailureCount = 0;
   void Function(Object error)? onSaveError;
@@ -1181,21 +1182,28 @@ class ProgressService {
   }
 
   /// Coalesces overlapping save requests onto a single serialized write loop so
-  /// stale snapshots can never overwrite newer in-memory state.
-  Future<void> save() async {
-    if (_saveInFlight) {
+  /// stale snapshots can never overwrite newer in-memory state, and every caller
+  /// awaits the completion of the flushed write containing its latest mutations.
+  Future<void> save() {
+    final active = _activeSaveFuture;
+    if (active != null) {
       _savePending = true;
-      return;
+      return active;
     }
-    _saveInFlight = true;
-    try {
-      do {
-        _savePending = false;
-        await _writeSnapshot();
-      } while (_savePending);
-    } finally {
-      _saveInFlight = false;
-    }
+    final completer = Completer<void>();
+    _activeSaveFuture = completer.future;
+    () async {
+      try {
+        do {
+          _savePending = false;
+          await _writeSnapshot();
+        } while (_savePending);
+      } finally {
+        _activeSaveFuture = null;
+        if (!completer.isCompleted) completer.complete();
+      }
+    }();
+    return completer.future;
   }
 
   Future<void> _writeSnapshot() async {
