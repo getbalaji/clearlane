@@ -284,20 +284,40 @@ void main() {
         lvl.rows,
         (_) => List<bool>.filled(lvl.cols, false),
       );
+      for (final s in lvl.stones) {
+        occupied[s.row][s.col] = true;
+      }
       for (final a in lvl.arrows) {
-        occupied[a.row][a.col] = true;
+        for (final cell in a.occupiedCells) {
+          occupied[cell.$1][cell.$2] = true;
+        }
       }
 
       for (final step in tr.guidedSteps) {
         final arrow = alive[step.arrowId];
         expect(arrow, isNotNull, reason: 'Stage $stage missing guided arrow ${step.arrowId}');
         expect(
-          LevelSolver.isArrowUnblocked(arrow!, lvl.rows, lvl.cols, occupied),
+          LevelSolver.isArrowUnblocked(
+            arrow!,
+            lvl.rows,
+            lvl.cols,
+            occupied,
+            portals: lvl.portals,
+          ),
           isTrue,
           reason: 'Stage $stage guided arrow ${step.arrowId} must be unblocked when prompted',
         );
-        occupied[arrow.row][arrow.col] = false;
+        for (final cell in arrow.occupiedCells) {
+          occupied[cell.$1][cell.$2] = false;
+        }
         alive.remove(step.arrowId);
+        if (arrow.isKey) {
+          for (final id in alive.keys.toList()) {
+            if (alive[id]!.isLocked) {
+              alive[id] = alive[id]!.copyWith(isLocked: false);
+            }
+          }
+        }
       }
     }
   });
@@ -1884,7 +1904,7 @@ void main() {
     expect(redDelta + blueDelta, greaterThan(0.55));
   });
 
-  testWidgets('SettingsRoadmapSheet shows honest Coming Soon badges on unshipped Stages 5-10', (tester) async {
+  testWidgets('SettingsRoadmapSheet shows all 10 stages live with zero Coming Soon badges', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final progress = ProgressService();
     await progress.load();
@@ -1910,6 +1930,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Coming Soon'), findsNWidgets(6));
+    expect(find.text('Coming Soon'), findsNothing);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(10));
   });
 }

@@ -1622,12 +1622,12 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
     (2, 11, 20, 'rmDesc2', true, false),
     (3, 21, 30, 'rmDesc3', true, false),
     (4, 31, 40, 'rmDesc4', true, false),
-    (5, 41, 50, 'rmDesc5', false, false),
-    (6, 51, 60, 'rmDesc6', false, false),
-    (7, 61, 70, 'rmDesc7', false, false),
-    (8, 71, 80, 'rmDesc8', false, false),
-    (9, 81, 90, 'rmDesc9', false, false),
-    (10, 91, 0, 'rmDesc10', false, true),
+    (5, 41, 50, 'rmDesc5', true, false),
+    (6, 51, 60, 'rmDesc6', true, false),
+    (7, 61, 70, 'rmDesc7', true, false),
+    (8, 71, 80, 'rmDesc8', true, false),
+    (9, 81, 90, 'rmDesc9', true, false),
+    (10, 91, 0, 'rmDesc10', true, true),
   ];
 
   @override
@@ -2200,8 +2200,16 @@ class _ActiveMechanicsStrip extends StatelessWidget {
           items.add((Icons.help_outline_rounded, l10n.t('mechMystery'), const Color(0xFFCC5ED9)));
         case ClearLaneMechanic.ice:
           items.add((Icons.ac_unit_rounded, l10n.t('mechIce'), const Color(0xFF38BDF8)));
-        default:
-          break;
+        case ClearLaneMechanic.keyLock:
+          items.add((Icons.vpn_key_rounded, l10n.t('mechKeyLock'), const Color(0xFFFFD02C)));
+        case ClearLaneMechanic.long2:
+          items.add((Icons.double_arrow_rounded, l10n.t('mechLong2'), const Color(0xFF1F96F5)));
+        case ClearLaneMechanic.portal:
+          items.add((Icons.sync_alt_rounded, l10n.t('mechPortal'), const Color(0xFF00E5FF)));
+        case ClearLaneMechanic.bomb:
+          items.add((Icons.local_fire_department_rounded, l10n.t('mechBomb'), const Color(0xFFFF4F64)));
+        case ClearLaneMechanic.dualGate:
+          items.add((Icons.view_column_rounded, l10n.t('mechDualGate'), const Color(0xFF00C996)));
       }
     }
     if (items.isEmpty) return const SizedBox.shrink();

@@ -16,6 +16,11 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   final void Function()? onStoneBump;
   final void Function(ArrowTile beforeCrackArrow)? onIceCracked;
   final void Function(ArrowTile revealedArrow)? onMysteryRevealed;
+  final void Function(int unlockedCount)? onKeyUnlocked;
+  final void Function(ArrowTile lockedArrow)? onLockedBump;
+  final void Function(PortalPair portal)? onPortalUsed;
+  final void Function(int minRemaining)? onBombTick;
+  final void Function(ArrowTile bombArrow)? onBombExploded;
 
   late List<ArrowTile> activeArrows;
   final Map<int, _ArrowVisual> _visuals = {};
@@ -37,7 +42,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   bool reducedAnimations = false;
   bool _pendingAnimateEntrance = true;
 
-  Color? _activeGateColor;
+  List<Color> _activeGateColors = const [];
   double _zoomPulse = 0;
   double _zoomPulseStrength = 0.022;
   double _shakeTime = 0;
@@ -65,6 +70,11 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     this.onStoneBump,
     this.onIceCracked,
     this.onMysteryRevealed,
+    this.onKeyUnlocked,
+    this.onLockedBump,
+    this.onPortalUsed,
+    this.onBombTick,
+    this.onBombExploded,
   }) {
     activeArrows = List<ArrowTile>.from(level.arrows);
   }
@@ -144,7 +154,11 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   }
 
   void setActiveGateColor(Color? color) {
-    _activeGateColor = color;
+    _activeGateColors = color == null ? const [] : [color];
+  }
+
+  void setActiveGateColors(List<Color> colors) {
+    _activeGateColors = List<Color>.from(colors);
   }
 
   void triggerBoardPulse({double strength = 0.022}) {
@@ -413,15 +427,18 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     for (final arrow in List<ArrowTile>.from(activeArrows)) {
       final vis = _visuals[arrow.id];
       if (vis == null || vis.isExiting || vis.spawnProgress < 0.25) continue;
-      final rect = Rect.fromCenter(
-        center: vis.pos,
-        width: _cellSize * 0.94,
-        height: _cellSize * 0.94,
-      );
-      if (rect.contains(tapOffset)) {
-        lastTappedCol = arrow.col;
-        _handleArrowTap(arrow, vis);
-        return;
+      for (final cell in arrow.occupiedCells) {
+        final cellCenter = _cellCenter(cell.$1, cell.$2);
+        final rect = Rect.fromCenter(
+          center: cellCenter,
+          width: _cellSize * 0.94,
+          height: _cellSize * 0.94,
+        );
+        if (rect.contains(tapOffset)) {
+          lastTappedCol = cell.$2;
+          _handleArrowTap(arrow, vis);
+          return;
+        }
       }
     }
     // Direct tap on an immovable Stone Blocker gives crisp tactile knock (no move penalty)
@@ -449,10 +466,16 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     }
   }
 
-  ({ArrowTile? arrow, StoneBlocker? stone})? _findFirstBlocker(ArrowTile arrow) {
+  ({
+    ArrowTile? arrow,
+    StoneBlocker? stone,
+    List<({PortalPair portal, bool enteredA})> warps,
+  }) _traceBlockerAndWarps(ArrowTile arrow) {
     final arrowMap = <int, ArrowTile>{};
     for (final a in activeArrows) {
-      arrowMap[a.row * level.cols + a.col] = a;
+      for (final cell in a.occupiedCells) {
+        arrowMap[cell.$1 * level.cols + cell.$2] = a;
+      }
     }
     final stoneMap = <int, StoneBlocker>{};
     for (final s in level.stones) {
@@ -461,7 +484,11 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
     var nr = arrow.row;
     var nc = arrow.col;
-    while (true) {
+    final visitedPortals = <int>{};
+    final warps = <({PortalPair portal, bool enteredA})>[];
+    final maxSteps = level.rows * level.cols + level.portals.length * 4 + 4;
+
+    for (var step = 0; step < maxSteps; step++) {
       switch (arrow.direction) {
         case ArrowDirection.up:
           nr--;
@@ -473,18 +500,50 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           nc++;
       }
       if (nr < 0 || nr >= level.rows || nc < 0 || nc >= level.cols) {
-        return null;
+        return (arrow: null, stone: null, warps: warps);
       }
+
+      PortalPair? hitPortal;
+      var enteredA = true;
+      for (final p in level.portals) {
+        if (p.rowA == nr && p.colA == nc) {
+          hitPortal = p;
+          enteredA = true;
+          break;
+        }
+        if (p.rowB == nr && p.colB == nc) {
+          hitPortal = p;
+          enteredA = false;
+          break;
+        }
+      }
+      if (hitPortal != null) {
+        if (!visitedPortals.add(hitPortal.id)) {
+          return (arrow: arrow, stone: null, warps: warps);
+        }
+        warps.add((portal: hitPortal, enteredA: enteredA));
+        nr = enteredA ? hitPortal.rowB : hitPortal.rowA;
+        nc = enteredA ? hitPortal.colB : hitPortal.colA;
+        continue;
+      }
+
       final key = nr * level.cols + nc;
       final hitStone = stoneMap[key];
       if (hitStone != null) {
-        return (arrow: null, stone: hitStone);
+        return (arrow: null, stone: hitStone, warps: warps);
       }
       final hitArrow = arrowMap[key];
       if (hitArrow != null) {
-        return (arrow: hitArrow, stone: null);
+        return (arrow: hitArrow, stone: null, warps: warps);
       }
     }
+    return (arrow: arrow, stone: null, warps: warps);
+  }
+
+  ({ArrowTile? arrow, StoneBlocker? stone})? _findFirstBlocker(ArrowTile arrow) {
+    final res = _traceBlockerAndWarps(arrow);
+    if (res.arrow == null && res.stone == null) return null;
+    return (arrow: res.arrow, stone: res.stone);
   }
 
   void _revealNewlyUnblockedMysteries({required bool silent}) {
@@ -561,7 +620,10 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     var nr = arrow.row;
     var nc = arrow.col;
     var step = 0;
-    while (nr >= 0 && nr < level.rows && nc >= 0 && nc < level.cols) {
+    final visitedPortals = <int>{};
+    final maxSteps = level.rows * level.cols + level.portals.length * 4 + 4;
+    for (var s = 0; s < maxSteps; s++) {
+      if (nr < 0 || nr >= level.rows || nc < 0 || nc >= level.cols) break;
       _cellFlashes.add(_LaneCellFlash(
         row: nr,
         col: nc,
@@ -580,6 +642,148 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         case ArrowDirection.right:
           nc++;
       }
+      if (nr < 0 || nr >= level.rows || nc < 0 || nc >= level.cols) break;
+      for (final p in level.portals) {
+        if (p.rowA == nr && p.colA == nc && visitedPortals.add(p.id)) {
+          nr = p.rowB;
+          nc = p.colB;
+          break;
+        }
+        if (p.rowB == nr && p.colB == nc && visitedPortals.add(p.id)) {
+          nr = p.rowA;
+          nc = p.colA;
+          break;
+        }
+      }
+    }
+  }
+
+  void _spawnWarpBeams(
+    Offset startPos,
+    ArrowDirection dir,
+    Color arrowColor,
+    List<({PortalPair portal, bool enteredA})> warps,
+  ) {
+    var segStart = startPos;
+    for (final w in warps) {
+      final entry = w.enteredA
+          ? _cellCenter(w.portal.rowA, w.portal.colA)
+          : _cellCenter(w.portal.rowB, w.portal.colB);
+      final exit = w.enteredA
+          ? _cellCenter(w.portal.rowB, w.portal.colB)
+          : _cellCenter(w.portal.rowA, w.portal.colA);
+      _beams.add(_LaneBeam(start: segStart, end: entry, color: w.portal.color));
+      _rings.add(_ShockwaveRing(
+        center: entry,
+        color: w.portal.color,
+        maxRadius: _cellSize * 0.92,
+        life: 0.36,
+      ));
+      _rings.add(_ShockwaveRing(
+        center: exit,
+        color: w.portal.color,
+        maxRadius: _cellSize * 0.96,
+        life: 0.38,
+      ));
+      _spawnParticles(entry, w.portal.color, count: 10, speedScale: 0.85, shape: _ParticleShape.shard);
+      _spawnParticles(exit, w.portal.color, count: 12, speedScale: 0.95, shape: _ParticleShape.shard);
+      segStart = exit;
+    }
+    _beams.add(_LaneBeam(
+      start: segStart,
+      end: _edgeExitPoint(segStart, dir),
+      color: arrowColor,
+    ));
+  }
+
+  void _unlockAllLockedArrows() {
+    var unlocked = 0;
+    for (var i = 0; i < activeArrows.length; i++) {
+      final a = activeArrows[i];
+      if (!a.isLocked) continue;
+      final openArrow = a.copyWith(isLocked: false);
+      activeArrows[i] = openArrow;
+      unlocked++;
+      final v = _visuals[a.id];
+      if (v != null) {
+        v.tile = openArrow;
+        v.flashTimer = 0.48;
+        v.wobbleTimer = 0.28;
+        if (hasLayout) {
+          _rings.add(_ShockwaveRing(
+            center: v.pos,
+            color: const Color(0xFFFFD02C),
+            maxRadius: _cellSize * 0.98,
+            life: 0.38,
+          ));
+          _spawnParticles(
+            v.pos,
+            const Color(0xFFFFD02C),
+            count: 10,
+            speedScale: 0.86,
+            shape: _ParticleShape.shard,
+          );
+          _spawnParticles(
+            v.pos,
+            const Color(0xFFE2E8F0),
+            count: 5,
+            speedScale: 0.72,
+            shape: _ParticleShape.shard,
+          );
+        }
+      }
+    }
+    if (unlocked > 0) {
+      onKeyUnlocked?.call(unlocked);
+    }
+  }
+
+  void _tickBombsAfterLaunch() {
+    int? minRem;
+    ArrowTile? exploded;
+    for (var i = 0; i < activeArrows.length; i++) {
+      final a = activeArrows[i];
+      if (!a.isBomb) continue;
+      final nextCount = a.bombMovesRemaining! - 1;
+      final updated = a.copyWith(bombMovesRemaining: max(0, nextCount));
+      activeArrows[i] = updated;
+      final v = _visuals[a.id];
+      if (v != null) {
+        v.tile = updated;
+        if (nextCount <= 2) {
+          v.wobbleTimer = 0.24;
+          v.flashTimer = 0.28;
+        }
+      }
+      if (nextCount <= 0) {
+        exploded ??= updated;
+      } else {
+        minRem = minRem == null ? nextCount : min(minRem, nextCount);
+      }
+    }
+    if (exploded != null) {
+      final ev = _visuals[exploded.id];
+      final center = ev?.pos ?? _cellCenter(exploded.row, exploded.col);
+      _shakeTime = 0.34;
+      _shakeAxis = const Offset(1.4, 1.4);
+      _rings.add(_ShockwaveRing(
+        center: center,
+        color: const Color(0xFFFF4F64),
+        maxRadius: _cellSize * 1.9,
+        life: 0.52,
+      ));
+      _rings.add(_ShockwaveRing(
+        center: center,
+        color: const Color(0xFFFFD02C),
+        maxRadius: _cellSize * 1.25,
+        life: 0.38,
+      ));
+      _spawnParticles(center, const Color(0xFFFF4F64), count: 22, speedScale: 1.35, shape: _ParticleShape.shard);
+      _spawnParticles(center, const Color(0xFFFF8624), count: 16, speedScale: 1.15);
+      _spawnParticles(center, const Color(0xFFFFD02C), count: 12, speedScale: 0.95);
+      onBombExploded?.call(exploded);
+    } else if (minRem != null) {
+      onBombTick?.call(minRem);
     }
   }
 
@@ -593,7 +797,25 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       return;
     }
 
-    final blocker = _findFirstBlocker(arrow);
+    // Locked arrows rattle with brass flash and refuse to launch until unlocked!
+    if (arrow.isLocked) {
+      vis.wobbleTimer = 0.30;
+      vis.flashTimer = 0.32;
+      _rings.add(_ShockwaveRing(
+        center: vis.pos,
+        color: const Color(0xFFFFD02C),
+        maxRadius: _cellSize * 0.72,
+        life: 0.24,
+      ));
+      _spawnParticles(vis.pos, const Color(0xFFFFD02C), count: 6, speedScale: 0.58, shape: _ParticleShape.shard);
+      onLockedBump?.call(arrow);
+      return;
+    }
+
+    final trace = _traceBlockerAndWarps(arrow);
+    final blocker = (trace.arrow == null && trace.stone == null)
+        ? null
+        : (arrow: trace.arrow, stone: trace.stone);
 
     if (blocker == null) {
       // Ice 2-Tap Arrow: first unblocked tap cracks the frost shell; 2nd tap launches!
@@ -648,11 +870,16 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       vis.exitElapsed = 0;
       vis.originPos = vis.pos;
       vis.trail.clear();
-      _beams.add(_LaneBeam(
-        start: vis.pos,
-        end: _edgeExitPoint(vis.pos, arrow.direction),
-        color: arrow.arrowColor.color,
-      ));
+      if (trace.warps.isNotEmpty) {
+        _spawnWarpBeams(vis.pos, arrow.direction, arrow.arrowColor.color, trace.warps);
+        onPortalUsed?.call(trace.warps.first.portal);
+      } else {
+        _beams.add(_LaneBeam(
+          start: vis.pos,
+          end: _edgeExitPoint(vis.pos, arrow.direction),
+          color: arrow.arrowColor.color,
+        ));
+      }
       _rings.add(_ShockwaveRing(
         center: vis.pos,
         color: arrow.arrowColor.color,
@@ -668,8 +895,14 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         speedScale: 1.15,
         shape: _ParticleShape.shard,
       );
-      // Fire onArrowCleared BEFORE mystery reveal so Undo snapshots preserve pre-reveal state!
+      // Fire onArrowCleared BEFORE key-unlock, bomb-tick & mystery reveal so Undo snapshots preserve exact pre-move state!
       onArrowCleared(arrow);
+      if (arrow.isKey) {
+        _unlockAllLockedArrows();
+      }
+      if (!inputLocked) {
+        _tickBombsAfterLaunch();
+      }
       if (!inputLocked) {
         _revealNewlyUnblockedMysteries(silent: false);
       }
@@ -1054,25 +1287,33 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     _boardPicture ??= _buildBoardPicture();
     canvas.drawPicture(_boardPicture!);
 
-    // Subtle colored border pulse matching the live active Exit Gate
-    if (_activeGateColor != null) {
-      final pulse = reducedAnimations ? 0.45 : (0.35 + 0.35 * sin(_elapsed * 2.8));
+    // Subtle colored border pulse matching live active Exit Gate(s) (dual gradient in Stage 9+!)
+    if (_activeGateColors.isNotEmpty) {
+      final pulse = reducedAnimations ? 0.50 : (0.38 + 0.35 * sin(_elapsed * 2.8));
+      final gateRect = Rect.fromLTWH(
+        _boardLeft - 10,
+        _boardTop - 10,
+        _boardWidth + 20,
+        _boardHeight + 20,
+      );
       final gateBorder = RRect.fromRectAndRadius(
-        Rect.fromLTWH(
-          _boardLeft - 10,
-          _boardTop - 10,
-          _boardWidth + 20,
-          _boardHeight + 20,
-        ),
+        gateRect,
         const Radius.circular(24),
       );
-      canvas.drawRRect(
-        gateBorder,
-        Paint()
-          ..color = _activeGateColor!.withAlpha((105 * pulse).round())
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6,
-      );
+      final borderPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _activeGateColors.length >= 2 ? 3.2 : 2.6;
+      if (_activeGateColors.length >= 2) {
+        borderPaint.shader = LinearGradient(
+          colors: [
+            _activeGateColors[0].withAlpha((135 * pulse).round()),
+            _activeGateColors[1].withAlpha((135 * pulse).round()),
+          ],
+        ).createShader(gateRect);
+      } else {
+        borderPaint.color = _activeGateColors.first.withAlpha((105 * pulse).round());
+      }
+      canvas.drawRRect(gateBorder, borderPaint);
     }
 
     // Victory diagonal wave glow (only runs during active win celebration)
@@ -1140,6 +1381,11 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           ..style = PaintingStyle.stroke
           ..strokeWidth = max(1.5, 4.2 * (1.0 - progress)),
       );
+    }
+
+    // Twin Warp Portals (Stage 7+ mechanic)
+    if (level.portals.isNotEmpty) {
+      _drawPortals(canvas);
     }
 
     // Immovable Stone Blockers (Stage 2+ mechanic)
@@ -1448,13 +1694,108 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     }
   }
 
+  void _drawPortals(Canvas canvas) {
+    for (final p in level.portals) {
+      final aCenter = _cellCenter(p.rowA, p.colA);
+      final bCenter = _cellCenter(p.rowB, p.colB);
+      final col = p.color;
+
+      // Subtle dashed energy tether linking twin portals
+      _drawDashedLine(
+        canvas,
+        aCenter,
+        bCenter,
+        Paint()
+          ..color = col.withAlpha(theme.isDark ? 62 : 48)
+          ..strokeWidth = 2.0
+          ..strokeCap = StrokeCap.round,
+      );
+
+      for (final pair in [(aCenter, 'A'), (bCenter, 'B')]) {
+        final center = pair.$1;
+        final label = pair.$2;
+        final outerR = _cellSize * 0.40;
+        final pulse = reducedAnimations ? 0.5 : (0.5 + 0.5 * sin(_elapsed * 3.6));
+
+        canvas.save();
+        canvas.translate(center.dx, center.dy);
+
+        // Soft outer luminous halo
+        canvas.drawCircle(
+          Offset.zero,
+          outerR * (1.06 + pulse * 0.08),
+          Paint()..color = col.withAlpha(theme.isDark ? 55 : 42),
+        );
+
+        // Deep void core
+        canvas.drawCircle(
+          Offset.zero,
+          outerR * 0.86,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [
+                col.withAlpha(210),
+                const Color(0xFF0F172A),
+                col.withAlpha(180),
+              ],
+              stops: const [0.0, 0.56, 1.0],
+            ).createShader(Rect.fromCircle(center: Offset.zero, radius: outerR * 0.86)),
+        );
+
+        // Counter-rotating swirling energy arcs
+        canvas.save();
+        if (!reducedAnimations) canvas.rotate(_elapsed * 2.4);
+        final arcPaint = Paint()
+          ..color = Colors.white.withAlpha(210)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(2.0, _cellSize * 0.048)
+          ..strokeCap = StrokeCap.round;
+        final arcRect = Rect.fromCircle(center: Offset.zero, radius: outerR * 0.72);
+        canvas.drawArc(arcRect, 0, pi * 0.65, false, arcPaint);
+        canvas.drawArc(arcRect, pi, pi * 0.65, false, arcPaint);
+        canvas.restore();
+
+        canvas.save();
+        if (!reducedAnimations) canvas.rotate(-_elapsed * 1.8);
+        final innerArc = Paint()
+          ..color = col
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(1.8, _cellSize * 0.042)
+          ..strokeCap = StrokeCap.round;
+        final innerRect = Rect.fromCircle(center: Offset.zero, radius: outerR * 0.48);
+        canvas.drawArc(innerRect, 0.4, pi * 0.75, false, innerArc);
+        canvas.drawArc(innerRect, pi + 0.4, pi * 0.75, false, innerArc);
+        canvas.restore();
+
+        // Accessible A/B diamond glyph
+        final tp = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(
+              fontFamily: 'Lato',
+              fontSize: _cellSize * 0.22,
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+              shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+
+        canvas.restore();
+      }
+    }
+  }
+
   void _drawArrowTile(Canvas canvas, _ArrowVisual vis) {
     if (vis.spawnProgress <= 0.01) return;
 
+    final dirUnit = _directionUnit(vis.tile.direction);
     var center = vis.pos;
     if (vis.bumpTimer > 0) {
       final bump = sin(vis.bumpTimer * pi / 0.26) * (_cellSize * 0.18);
-      center += _directionUnit(vis.tile.direction) * bump;
+      center += dirUnit * bump;
     }
 
     final sp = vis.spawnProgress;
@@ -1466,7 +1807,8 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     final sy = popScale * (isHorizontal ? vis.scalePerp : vis.scaleAlong);
 
     final tileSize = _cellSize * 0.85;
-    final radius = Radius.circular(tileSize * 0.24);
+    final isLong2 = vis.tile.length >= 2;
+    final radius = Radius.circular(tileSize * (isLong2 ? 0.28 : 0.24));
     final depth = tileSize * 0.10;
     final isHiddenMystery = vis.tile.isHiddenMystery;
     final baseColor = isHiddenMystery
@@ -1481,11 +1823,14 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     }
     canvas.scale(sx, sy);
 
-    final faceRect = Rect.fromCenter(
+    final headRect = Rect.fromCenter(
       center: Offset(0, -depth * 0.35),
       width: tileSize,
       height: tileSize - depth * 0.4,
     );
+    final faceRect = isLong2
+        ? headRect.expandToInclude(headRect.shift(-dirUnit * _cellSize))
+        : headRect;
     final faceRRect = RRect.fromRectAndRadius(faceRect, radius);
     final lipRRect = RRect.fromRectAndRadius(
       faceRect.shift(Offset(0, depth)),
@@ -1518,7 +1863,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       Rect.fromLTWH(
         faceRect.left + tileSize * 0.12,
         faceRect.top + tileSize * 0.06,
-        tileSize * 0.76,
+        faceRect.width - tileSize * 0.24,
         tileSize * 0.22,
       ),
       Radius.circular(tileSize * 0.14),
@@ -1609,7 +1954,10 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
 
     // Directional arrow stays visible even on Mystery `?` so geometry stays fair!
     canvas.save();
-    canvas.translate(0, -depth * 0.35);
+    canvas.translate(
+      isLong2 ? -dirUnit.dx * _cellSize * 0.5 : 0.0,
+      (isLong2 ? -dirUnit.dy * _cellSize * 0.5 : 0.0) - depth * 0.35,
+    );
     final angle = switch (vis.tile.direction) {
       ArrowDirection.up => -pi / 2,
       ArrowDirection.down => pi / 2,
@@ -1619,14 +1967,16 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     canvas.rotate(angle);
 
     final s = tileSize * 0.26;
+    final tailExt = isLong2 ? _cellSize * 0.58 : 0.0;
+    final headOff = isLong2 ? _cellSize * 0.22 : 0.0;
     final arrowPath = Path()
-      ..moveTo(-s * 0.92, -s * 0.33)
-      ..lineTo(s * 0.02, -s * 0.33)
-      ..lineTo(s * 0.02, -s * 0.84)
-      ..lineTo(s * 0.98, 0)
-      ..lineTo(s * 0.02, s * 0.84)
-      ..lineTo(s * 0.02, s * 0.33)
-      ..lineTo(-s * 0.92, s * 0.33)
+      ..moveTo(-s * 0.92 - tailExt, -s * 0.33)
+      ..lineTo(s * 0.02 + headOff, -s * 0.33)
+      ..lineTo(s * 0.02 + headOff, -s * 0.84)
+      ..lineTo(s * 0.98 + headOff, 0)
+      ..lineTo(s * 0.02 + headOff, s * 0.84)
+      ..lineTo(s * 0.02 + headOff, s * 0.33)
+      ..lineTo(-s * 0.92 - tailExt, s * 0.33)
       ..close();
 
     canvas.save();
@@ -1707,7 +2057,184 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       _drawIceShellOverlay(canvas, faceRect, faceRRect, tileSize);
     }
 
+    // Lock Overlay with crossed metallic chains & brass padlock (Stage 5+ mechanic)
+    if (vis.tile.isLocked && !vis.isExiting) {
+      _drawLockOverlay(canvas, faceRect, faceRRect, tileSize);
+    }
+
+    // Golden Key Medallion (Stage 5+ mechanic)
+    if (vis.tile.isKey && !vis.isExiting) {
+      _drawKeyBadge(canvas, faceRect, faceRRect, tileSize);
+    }
+
+    // Countdown Bomb Timer Ring & Urgent Sparking Fuse (Stage 8+ mechanic)
+    if (vis.tile.isBomb && !vis.isExiting) {
+      _drawBombBadge(canvas, faceRect, faceRRect, tileSize, vis.tile.bombMovesRemaining!);
+    }
+
     canvas.restore();
+  }
+
+  void _drawLockOverlay(
+    Canvas canvas,
+    Rect faceRect,
+    RRect faceRRect,
+    double tileSize,
+  ) {
+    canvas.save();
+    canvas.clipRRect(faceRRect);
+    final chainPaint = Paint()
+      ..color = const Color(0xFF1E293B).withAlpha(180)
+      ..strokeWidth = max(3.6, tileSize * 0.11)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(faceRect.topLeft, faceRect.bottomRight, chainPaint);
+    canvas.drawLine(faceRect.topRight, faceRect.bottomLeft, chainPaint);
+    final chainGlint = Paint()
+      ..color = const Color(0xFF94A3B8).withAlpha(175)
+      ..strokeWidth = max(1.4, tileSize * 0.036)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(faceRect.topLeft, faceRect.bottomRight, chainGlint);
+    canvas.drawLine(faceRect.topRight, faceRect.bottomLeft, chainGlint);
+    canvas.restore();
+
+    canvas.drawRRect(
+      faceRRect.deflate(0.8),
+      Paint()
+        ..color = const Color(0xFFFFD02C).withAlpha(205)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(2.0, tileSize * 0.05),
+    );
+
+    // Crisp brass padlock badge at bottom-left
+    final c = Offset(
+      faceRect.left + tileSize * 0.24,
+      faceRect.bottom - tileSize * 0.24,
+    );
+    final r = tileSize * 0.17;
+    canvas.drawCircle(c, r * 1.12, Paint()..color = const Color(0xFF0F172A).withAlpha(235));
+    canvas.drawCircle(
+      c,
+      r * 1.12,
+      Paint()
+        ..color = const Color(0xFFFFD02C)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    canvas.drawArc(
+      Rect.fromCenter(center: c.translate(0, -r * 0.22), width: r * 0.9, height: r * 0.95),
+      pi,
+      pi,
+      false,
+      Paint()
+        ..color = const Color(0xFFFFE57F)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(1.8, tileSize * 0.045)
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: c.translate(0, r * 0.20), width: r * 1.15, height: r * 0.88),
+        Radius.circular(r * 0.22),
+      ),
+      Paint()..color = const Color(0xFFFFC107),
+    );
+    canvas.drawCircle(c.translate(0, r * 0.20), r * 0.16, Paint()..color = const Color(0xFF1E293B));
+  }
+
+  void _drawKeyBadge(
+    Canvas canvas,
+    Rect faceRect,
+    RRect faceRRect,
+    double tileSize,
+  ) {
+    final pulse = reducedAnimations ? 0.5 : (0.5 + 0.5 * sin(_elapsed * 5.2));
+    canvas.drawRRect(
+      faceRRect.inflate(1.5 + pulse * 1.5),
+      Paint()
+        ..color = const Color(0xFFFFD02C).withAlpha((165 + 70 * pulse).round())
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6,
+    );
+
+    final c = Offset(
+      faceRect.left + tileSize * 0.22,
+      faceRect.top + tileSize * 0.22,
+    );
+    final r = tileSize * 0.17;
+    canvas.drawCircle(c, r * 1.1, Paint()..color = const Color(0xFF422006).withAlpha(235));
+    canvas.drawCircle(
+      c,
+      r * 1.1,
+      Paint()
+        ..color = const Color(0xFFFFE066)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    final keyPaint = Paint()
+      ..color = const Color(0xFFFFD02C)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = max(2.0, tileSize * 0.048)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(c.translate(-r * 0.28, 0), r * 0.34, keyPaint);
+    canvas.drawLine(c.translate(r * 0.06, 0), c.translate(r * 0.65, 0), keyPaint);
+    canvas.drawLine(c.translate(r * 0.44, 0), c.translate(r * 0.44, r * 0.32), keyPaint);
+    canvas.drawLine(c.translate(r * 0.64, 0), c.translate(r * 0.64, r * 0.26), keyPaint);
+  }
+
+  void _drawBombBadge(
+    Canvas canvas,
+    Rect faceRect,
+    RRect faceRRect,
+    double tileSize,
+    int movesLeft,
+  ) {
+    final urgent = movesLeft <= 2;
+    final pulse = reducedAnimations
+        ? 0.5
+        : (0.5 + 0.5 * sin(_elapsed * (urgent ? 12.0 : 4.5)));
+    final ringColor = urgent ? const Color(0xFFFF4F64) : const Color(0xFFFFB020);
+    canvas.drawRRect(
+      faceRRect.inflate(urgent ? (2.0 + pulse * 3.0) : 1.5),
+      Paint()
+        ..color = ringColor.withAlpha(urgent ? (185 + 70 * pulse).round() : 200)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = urgent ? 3.4 : 2.2,
+    );
+
+    final c = Offset(
+      faceRect.left + tileSize * 0.23,
+      faceRect.top + tileSize * 0.23,
+    );
+    final r = tileSize * 0.19;
+    canvas.drawCircle(c, r, Paint()..color = urgent ? const Color(0xFF991B1B) : const Color(0xFF1E293B));
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = ringColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8,
+    );
+    if (urgent && !reducedAnimations) {
+      canvas.drawCircle(
+        c.translate(r * 0.65, -r * 0.72),
+        tileSize * (0.06 + 0.04 * pulse),
+        Paint()..color = const Color(0xFFFFE066),
+      );
+    }
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '$movesLeft',
+        style: TextStyle(
+          fontFamily: 'Lato',
+          fontSize: tileSize * 0.22,
+          fontWeight: FontWeight.w900,
+          color: urgent ? const Color(0xFFFFE4E6) : const Color(0xFFFFE066),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy - tp.height / 2));
   }
 
   void _drawIceShellOverlay(
