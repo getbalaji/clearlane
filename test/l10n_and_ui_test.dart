@@ -1820,4 +1820,42 @@ void main() {
     );
     expect(scaleWidget.scale.value, equals(1.0));
   });
+
+  testWidgets('ClearLaneApp pauses background music on Home Hub when app leaves foreground and resumes on return', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      const ClearLaneApp(
+        skipOpening: true,
+        initialLocaleOverride: Locale('en'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(SoundService.instance.isMusicPausedForLifecycle, isFalse);
+    expect(SoundService.instance.shouldPlayMusic, isTrue);
+
+    for (final bgState in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.detached,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(bgState);
+      await tester.pump();
+      expect(
+        SoundService.instance.isMusicPausedForLifecycle,
+        isTrue,
+        reason: 'Music must pause when app enters $bgState',
+      );
+      expect(SoundService.instance.shouldPlayMusic, isFalse);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(
+        SoundService.instance.isMusicPausedForLifecycle,
+        isFalse,
+        reason: 'Music must resume when app returns to foreground',
+      );
+    }
+  });
 }

@@ -62,9 +62,18 @@ class SoundService {
   AudioPlayer? _musicPlayer;
   bool _musicStarted = false;
   bool _musicPausedByLifecycle = false;
+  int _musicSyncToken = 0;
   bool _preloaded = false;
 
   Timer? _winHapticTimer;
+
+  /// Exposed for unit tests to verify lifecycle gating cleanly without platform channels.
+  @visibleForTesting
+  bool get isMusicPausedForLifecycle => _musicPausedByLifecycle;
+
+  @visibleForTesting
+  bool get shouldPlayMusic =>
+      musicEnabled && musicVolume > 0.01 && !_musicPausedByLifecycle;
 
   static final AudioContext _mixAudioContext = AudioContext(
     android: const AudioContextAndroid(
@@ -112,19 +121,33 @@ class SoundService {
   }
 
   void ensureMusicPlaying() {
-    if (disableForTests) return;
     _musicPausedByLifecycle = false;
+    if (disableForTests) return;
     _syncMusicPlayback();
   }
 
   void pauseForLifecycle() {
     _musicPausedByLifecycle = true;
-    if (disableForTests || _musicPlayer == null) return;
-    unawaited(
-      _musicPlayer!.pause().catchError((Object e) {
-        debugPrint('ClearLane music pause warning: $e');
-      }),
-    );
+    _musicSyncToken++;
+    if (disableForTests) return;
+    final mp = _musicPlayer;
+    if (mp != null) {
+      unawaited(
+        mp.pause().catchError((Object e) {
+          debugPrint('ClearLane music pause warning: $e');
+        }),
+      );
+    }
+    // Also halt any trailing win/chime SFX when switching apps.
+    _winHapticTimer?.cancel();
+    _winHapticTimer = null;
+    for (final p in _pool) {
+      unawaited(p.stop().catchError((Object _) {}));
+    }
+    final cp = _comboPlayer;
+    if (cp != null) {
+      unawaited(cp.stop().catchError((Object _) {}));
+    }
   }
 
   void resumeFromLifecycle() {
@@ -135,34 +158,48 @@ class SoundService {
 
   void _syncMusicPlayback() {
     if (disableForTests) return;
-    final shouldPlay = musicEnabled && musicVolume > 0.01 && !_musicPausedByLifecycle;
-    if (!shouldPlay) {
-      if (_musicPlayer != null) {
+    final token = ++_musicSyncToken;
+    if (!shouldPlayMusic) {
+      final mp = _musicPlayer;
+      if (mp != null) {
         unawaited(
-          _musicPlayer!.pause().catchError((Object e) {
+          mp.pause().catchError((Object e) {
             debugPrint('ClearLane music pause warning: $e');
           }),
         );
       }
       return;
     }
-    unawaited(_startOrUpdateMusic());
+    unawaited(_startOrUpdateMusic(token));
   }
 
-  Future<void> _startOrUpdateMusic() async {
+  Future<void> _startOrUpdateMusic(int token) async {
+    bool isStale() => token != _musicSyncToken || !shouldPlayMusic;
     try {
       if (_musicPlayer == null) {
         final mp = AudioPlayer();
         await mp.setAudioContext(_mixAudioContext);
         await mp.setReleaseMode(ReleaseMode.loop);
         _musicPlayer = mp;
+        if (isStale()) return;
       }
-      await _musicPlayer!.setVolume(musicVolume.clamp(0.0, 1.0));
+      final mp = _musicPlayer!;
+      await mp.setVolume(musicVolume.clamp(0.0, 1.0));
+      if (isStale()) {
+        await mp.pause().catchError((Object _) {});
+        return;
+      }
       if (!_musicStarted) {
         _musicStarted = true;
-        await _musicPlayer!.play(AssetSource(_musicAsset));
+        await mp.play(AssetSource(_musicAsset));
+        if (isStale()) {
+          await mp.pause().catchError((Object _) {});
+        }
       } else {
-        await _musicPlayer!.resume();
+        await mp.resume();
+        if (isStale()) {
+          await mp.pause().catchError((Object _) {});
+        }
       }
     } catch (e) {
       debugPrint('ClearLane music playback warning: $e');

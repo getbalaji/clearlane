@@ -47,7 +47,8 @@ class ClearLaneApp extends StatefulWidget {
   State<ClearLaneApp> createState() => _ClearLaneAppState();
 }
 
-class _ClearLaneAppState extends State<ClearLaneApp> {
+class _ClearLaneAppState extends State<ClearLaneApp>
+    with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final ProgressService _progress = ProgressService();
   final AccountService _account = AccountService();
@@ -71,6 +72,7 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _showHome = !widget.startOnBoard;
     _launchGlobalLevel = max(1, widget.initialGlobalLevel ?? 1);
     _init();
@@ -78,13 +80,33 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(SoundService.instance.dispose());
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        SoundService.instance.resumeFromLifecycle();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        SoundService.instance.pauseForLifecycle();
+    }
   }
 
   Future<void> _init() async {
     await _progress.load();
     await _account.load();
+    final lifeState = WidgetsBinding.instance.lifecycleState;
+    final isForeground =
+        lifeState == null || lifeState == AppLifecycleState.resumed;
+    if (!isForeground) {
+      SoundService.instance.pauseForLifecycle();
+    }
     SoundService.instance.syncPreferences(
       sfx: _progress.sfxEnabled,
       haptics: _progress.hapticsEnabled,
@@ -93,7 +115,9 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
       newMusicVolume: _progress.musicVolume,
     );
     unawaited(SoundService.instance.preload());
-    SoundService.instance.ensureMusicPlaying();
+    if (isForeground) {
+      SoundService.instance.ensureMusicPlaying();
+    }
     final playOpening = !widget.startOnBoard && !widget.skipOpening;
     final fullDaily = playOpening ? _progress.consumeFullOpeningForToday() : false;
 
@@ -649,12 +673,11 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.hidden) {
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
       _timerPaused = true;
-      SoundService.instance.pauseForLifecycle();
     } else if (state == AppLifecycleState.resumed) {
       if (!_levelEnded && !_pauseDialogOpen) _timerPaused = false;
-      SoundService.instance.resumeFromLifecycle();
     }
   }
 
