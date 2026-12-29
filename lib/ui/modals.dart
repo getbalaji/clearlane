@@ -1,9 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../core/theme_catalog.dart';
 import '../game/stage_blueprint.dart';
 import '../l10n/app_strings.dart';
 import '../services/progress_service.dart';
 import '../services/sound_service.dart';
+
+/// Testing-only tier preview switcher is enabled in debug builds or when built
+/// with `--dart-define=ENABLE_TIER_PREVIEW=true`, and hidden in production release builds.
+const bool kEnableTierPreview =
+    kDebugMode || bool.fromEnvironment('ENABLE_TIER_PREVIEW', defaultValue: false);
 
 class RetryCapDialog extends StatelessWidget {
   final ClearLaneTheme theme;
@@ -32,7 +38,10 @@ class RetryCapDialog extends StatelessWidget {
     return AlertDialog(
       scrollable: true,
       backgroundColor: theme.cardBg,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: theme.surfaceBorder),
+      ),
       title: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: AlignmentDirectional.centerStart,
@@ -58,13 +67,14 @@ class RetryCapDialog extends StatelessWidget {
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFFFCA3A),
               foregroundColor: const Color(0xFF1A1405),
+              minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
             ),
             icon: const Icon(Icons.play_circle_fill_rounded, size: 19),
             label: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                l10n.t('watchAdRetries'),
+                '${l10n.t('watchAdRetries')} · ${l10n.t('previewTag')}',
                 maxLines: 1,
                 style: const TextStyle(fontWeight: FontWeight.w900),
               ),
@@ -76,6 +86,7 @@ class RetryCapDialog extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               foregroundColor: theme.textPrimary,
               side: BorderSide(color: theme.accent.withAlpha(140)),
+              minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
             ),
             child: FittedBox(
@@ -185,22 +196,15 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: activeTheme.boardBg,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      '🪙 ${widget.progress.coins}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        color: activeTheme.secondaryAccent,
-                      ),
-                    ),
+                  RollingCoinPill(
+                    coins: widget.progress.coins,
+                    theme: activeTheme,
+                    onTap: () {},
+                  ),
+                  IconButton(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, color: activeTheme.textMuted),
                   ),
                 ],
               ),
@@ -350,7 +354,8 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                         },
                       ),
                       const SizedBox(height: 16),
-                      // Fair Free vs Paid Tier Preview (for Closed Testing)
+                      if (kEnableTierPreview) ...[
+                      // Fair Free vs Paid Tier Preview (debug or ENABLE_TIER_PREVIEW only)
                       Container(
                         padding: const EdgeInsets.all(10),
                         margin: const EdgeInsets.only(bottom: 12),
@@ -449,6 +454,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                           ],
                         ),
                       ),
+                      ],
                       Text(
                         l10n.t('iapPacks'),
                         style: TextStyle(
@@ -631,7 +637,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                 children: [
                   _BadgeChip(
                     text: l10n.t('starsTotal', {'stars': totalStars}),
-                    color: const Color(0xFFFFCA3A),
+                    color: t.goldText,
                     bg: t.boardBg,
                   ),
                   _BadgeChip(
@@ -671,7 +677,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                           color: ready
-                              ? const Color(0xFFFFCA3A)
+                              ? t.goldText
                               : t.textMuted.withAlpha(40),
                         ),
                       ),
@@ -685,22 +691,26 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                               style: TextStyle(
                                 fontWeight: FontWeight.w900,
                                 fontSize: 14,
-                                color: ready
-                                    ? const Color(0xFFFFCA3A)
-                                    : t.textPrimary,
+                                color: ready ? t.goldText : t.textPrimary,
                               ),
                             ),
                           ),
                           const SizedBox(height: 2),
                           FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(
-                              '+${tier.bonusCoins} 🪙',
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: t.textMuted,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '+${tier.bonusCoins} ',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: t.textMuted,
+                                  ),
+                                ),
+                                const ClearLaneCoinIcon(size: 13, spin: false),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -722,9 +732,9 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                               style: FilledButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 4,
-                                  vertical: 4,
+                                  vertical: 6,
                                 ),
-                                minimumSize: const Size(0, 28),
+                                minimumSize: const Size(0, 44),
                               ),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -853,7 +863,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 isExpanded: true,
-                value: widget.progress.languageCode,
+                initialValue: widget.progress.languageCode,
                 dropdownColor: t.cardBg,
                 decoration: InputDecoration(
                   filled: true,

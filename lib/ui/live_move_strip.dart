@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import '../core/theme_catalog.dart';
 import '../game/stage_blueprint.dart';
@@ -113,33 +112,31 @@ class LiveMoveTrackerStrip extends StatelessWidget {
         key: const ValueKey('blind_start_cover'),
         onTap: onSealedTap,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          height: 30,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Center(
+            child: Container(
+          height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.centerLeft,
               end: Alignment.centerRight,
-              colors: t.isDark
-                  ? [
-                      const Color(0xFF1D3882).withAlpha(235),
-                      const Color(0xFF13265C).withAlpha(245),
-                      const Color(0xFF1D3882).withAlpha(235),
-                    ]
-                  : [
-                      t.boardBg.withAlpha(240),
-                      t.slotBg.withAlpha(240),
-                    ],
+              colors: [
+                t.boardBg.withAlpha(t.isDark ? 235 : 245),
+                t.slotBg.withAlpha(t.isDark ? 245 : 240),
+                t.boardBg.withAlpha(t.isDark ? 235 : 245),
+              ],
             ),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: accent.withAlpha(isVip ? 190 : 115),
+              color: accent.withAlpha(isVip ? 190 : 120),
               width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: accent.withAlpha(isVip ? 48 : 22),
-                blurRadius: 7,
+                color: accent.withAlpha(isVip ? 42 : 18),
+                blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
             ],
@@ -150,7 +147,7 @@ class LiveMoveTrackerStrip extends StatelessWidget {
               Icon(
                 isVip ? Icons.visibility_rounded : Icons.lock_outline_rounded,
                 size: 14,
-                color: accent,
+                color: isVip ? t.goldText : accent,
               ),
               const SizedBox(width: 6),
               Flexible(
@@ -163,7 +160,7 @@ class LiveMoveTrackerStrip extends StatelessWidget {
                       fontSize: 11.5,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 0.2,
-                      color: isVip ? const Color(0xFFFFE066) : t.textPrimary,
+                      color: isVip ? t.goldText : t.textPrimary,
                     ),
                   ),
                 ),
@@ -177,6 +174,8 @@ class LiveMoveTrackerStrip extends StatelessWidget {
             ],
           ),
         ),
+          ),
+        ),
       ),
     );
   }
@@ -186,16 +185,16 @@ class LiveMoveTrackerStrip extends StatelessWidget {
     final t = theme;
 
     final (String deltaText, Color deltaColor) = liveDelta < 0
-        ? ('👑 $liveDelta', const Color(0xFFFFD84D))
+        ? ('👑 $liveDelta', t.goldText)
         : (liveDelta == 0
-            ? ('★ 0', const Color(0xFF38E8D8))
-            : ('▲ +$liveDelta', const Color(0xFFFFB347)));
+            ? ('★ 0', t.cyanText)
+            : ('▲ +$liveDelta', t.warningText));
 
     final capsuleBorder = liveDelta < 0
-        ? const Color(0xFFFFD84D).withAlpha(130)
+        ? t.goldText.withAlpha(135)
         : (liveDelta == 0
-            ? t.accent.withAlpha(80)
-            : const Color(0xFFFFB347).withAlpha(110));
+            ? t.accent.withAlpha(85)
+            : t.warningText.withAlpha(115));
 
     final dividerColor = t.textMuted.withAlpha(t.isDark ? 55 : 70);
 
@@ -206,11 +205,14 @@ class LiveMoveTrackerStrip extends StatelessWidget {
         key: const ValueKey('live_moves_strip'),
         onTap: onOpenTap,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          height: 30,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Center(
+            child: Container(
+          height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
-            color: t.boardBg.withAlpha(t.isDark ? 215 : 235),
+            color: t.boardBg.withAlpha(t.isDark ? 215 : 240),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: capsuleBorder, width: 1.15),
           ),
@@ -235,6 +237,8 @@ class LiveMoveTrackerStrip extends StatelessWidget {
                 valueColor: deltaColor,
               ),
             ],
+          ),
+        ),
           ),
         ),
       ),
@@ -403,10 +407,10 @@ class BlindStartInfoDialog extends StatelessWidget {
                       ),
                       child: Text(
                         l10n.t('previewTag'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w900,
-                          color: Color(0xFFFFE066),
+                          color: theme.goldText,
                         ),
                       ),
                     ),

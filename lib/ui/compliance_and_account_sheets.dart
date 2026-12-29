@@ -138,51 +138,68 @@ class AccountAndComplianceSheet extends StatefulWidget {
 class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
   Future<void> _promptEmailSignIn(AppStrings l10n, ClearLaneTheme t) async {
     final ctrl = TextEditingController();
+    String? errorText;
     final email = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        backgroundColor: t.cardBg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          l10n.t('signInEmail'),
-          style: TextStyle(fontWeight: FontWeight.w900, color: t.textPrimary),
-        ),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.emailAddress,
-          style: TextStyle(color: t.textPrimary),
-          decoration: InputDecoration(
-            hintText: 'name@example.com',
-            hintStyle: TextStyle(color: t.textMuted),
-            filled: true,
-            fillColor: t.boardBg,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
+          backgroundColor: t.cardBg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+            l10n.t('signInEmail'),
+            style: TextStyle(fontWeight: FontWeight.w900, color: t.textPrimary),
+          ),
+          content: TextField(
+            controller: ctrl,
+            keyboardType: TextInputType.emailAddress,
+            style: TextStyle(color: t.textPrimary),
+            onChanged: (_) {
+              if (errorText != null) {
+                setDialogState(() => errorText = null);
+              }
+            },
+            decoration: InputDecoration(
+              hintText: 'name@example.com',
+              errorText: errorText,
+              hintStyle: TextStyle(color: t.textMuted),
+              filled: true,
+              fillColor: t.boardBg,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
             ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(l10n.t('close')),
+            ),
+            FilledButton(
+              onPressed: () {
+                final val = ctrl.text.trim();
+                if (!AccountService.isValidEmail(val)) {
+                  setDialogState(() => errorText = 'name@example.com');
+                  return;
+                }
+                Navigator.of(ctx).pop(val);
+              },
+              child: Text(l10n.t('signInEmail')),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(l10n.t('close')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-            child: Text(l10n.t('signInEmail')),
-          ),
-        ],
       ),
     );
     ctrl.dispose();
     if (email == null || email.isEmpty) return;
-    await widget.account.signInWithProvider(
+    final ok = await widget.account.signInWithProvider(
       target: AuthProviderType.email,
       isMinorUser: widget.progress.isMinorUser,
       userEmail: email,
     );
-    SoundService.instance.playCoinGain();
+    if (!ok) return;
+    SoundService.instance.playUiClick();
     if (mounted) setState(() {});
     widget.onChanged();
   }
@@ -278,6 +295,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                     ),
                   ),
                   IconButton(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close_rounded, color: t.textMuted),
                   ),
@@ -333,7 +351,9 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                       children: [
                         Icon(
                           acc.isSignedIn
-                              ? Icons.cloud_done_rounded
+                              ? (acc.isLocalPreview
+                                  ? Icons.badge_rounded
+                                  : Icons.cloud_done_rounded)
                               : Icons.person_outline_rounded,
                           color: t.accent,
                           size: 22,
@@ -359,7 +379,10 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                                 ),
                               ),
                               Text(
-                                acc.email ?? l10n.t('signInTitle'),
+                                acc.email ??
+                                    (acc.isLocalPreview
+                                        ? l10n.t('localProfilePreviewNote')
+                                        : l10n.t('signInTitle')),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -381,7 +404,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                           ),
                       ],
                     ),
-                    if (!acc.isSignedIn && !p.isMinorUser) ...[
+                    if (acc.isLocalPreview && !p.isMinorUser) ...[
                       const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -416,6 +439,8 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                           ],
                         ),
                       ),
+                    ],
+                    if (!acc.isSignedIn && !p.isMinorUser) ...[
                       const SizedBox(height: 8),
                       FilledButton(
                         key: const ValueKey('signin_google_btn'),
@@ -424,22 +449,23 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                             target: AuthProviderType.google,
                             isMinorUser: p.isMinorUser,
                           );
-                          SoundService.instance.playCoinGain();
+                          SoundService.instance.playUiClick();
                           if (mounted) setState(() {});
                           widget.onChanged();
                         },
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.white,
                           foregroundColor: const Color(0xFF1A1C1E),
+                          minimumSize: const Size(0, 48),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 10,
                           ),
                         ),
                         child: _iconLabel(
-                          Icons.g_mobiledata_rounded,
+                          Icons.account_circle_outlined,
                           l10n.t('signInGoogle'),
-                          iconSize: 22,
+                          iconSize: 20,
                           style: const TextStyle(fontWeight: FontWeight.w900),
                         ),
                       ),
@@ -450,11 +476,12 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                             target: AuthProviderType.playGames,
                             isMinorUser: p.isMinorUser,
                           );
-                          SoundService.instance.playCoinGain();
+                          SoundService.instance.playUiClick();
                           if (mounted) setState(() {});
                           widget.onChanged();
                         },
                         style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 10,
@@ -519,7 +546,7 @@ class _AccountAndComplianceSheetState extends State<AccountAndComplianceSheet> {
                     const SizedBox(width: 8),
                     Switch(
                       value: p.personalizedAdsConsent,
-                      activeColor: t.accent,
+                      activeThumbColor: t.accent,
                       onChanged: p.isMinorUser
                           ? null
                           : (val) {

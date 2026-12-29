@@ -15,6 +15,7 @@ import 'l10n/app_strings.dart';
 import 'services/ad_policy.dart';
 import 'services/account_service.dart';
 import 'services/progress_service.dart';
+import 'services/share_card_service.dart';
 import 'services/sound_service.dart';
 import 'ui/compliance_and_account_sheets.dart';
 import 'ui/home_screen.dart';
@@ -46,10 +47,13 @@ class ClearLaneApp extends StatefulWidget {
   State<ClearLaneApp> createState() => _ClearLaneAppState();
 }
 
-class _ClearLaneAppState extends State<ClearLaneApp> {
+class _ClearLaneAppState extends State<ClearLaneApp>
+    with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final ProgressService _progress = ProgressService();
   final AccountService _account = AccountService();
+  // Hoisted so interstitial cooldown survives Home <-> Play navigation.
+  final AdPolicy _adPolicy = AdPolicy();
   bool _ageGatePrompted = false;
   bool _loaded = false;
   late bool _showHome;
@@ -68,18 +72,52 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _showHome = !widget.startOnBoard;
     _launchGlobalLevel = max(1, widget.initialGlobalLevel ?? 1);
     _init();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(SoundService.instance.dispose());
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        SoundService.instance.resumeFromLifecycle();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        SoundService.instance.pauseForLifecycle();
+    }
+  }
+
   Future<void> _init() async {
     await _progress.load();
     await _account.load();
+    final lifeState = WidgetsBinding.instance.lifecycleState;
+    final isForeground =
+        lifeState == null || lifeState == AppLifecycleState.resumed;
+    if (!isForeground) {
+      SoundService.instance.pauseForLifecycle();
+    }
     SoundService.instance.syncPreferences(
       sfx: _progress.sfxEnabled,
       haptics: _progress.hapticsEnabled,
+      music: _progress.musicEnabled,
+      newSfxVolume: _progress.sfxVolume,
+      newMusicVolume: _progress.musicVolume,
     );
+    unawaited(SoundService.instance.preload());
+    if (isForeground) {
+      SoundService.instance.ensureMusicPlaying();
+    }
     final playOpening = !widget.startOnBoard && !widget.skipOpening;
     final fullDaily = playOpening ? _progress.consumeFullOpeningForToday() : false;
 
@@ -255,94 +293,109 @@ class _ClearLaneAppState extends State<ClearLaneApp> {
         colorSchemeSeed: activeTheme.accent,
         scaffoldBackgroundColor: activeTheme.bgTop,
       ),
-      home: _showHome
-          ? Stack(
-              children: [
-                ClearLaneHomeScreen(
-              progress: _progress,
-              account: _account,
-              pausedRun: _pausedRun,
-              onPlayFrontier: () => _openGame(
-                globalLevel: _progress.currentGlobalLevel,
-              ),
-              onResumePaused: () {
-                final snap = _pausedRun;
-                if (snap == null) {
-                  _openGame(globalLevel: _progress.currentGlobalLevel);
-                } else {
-                  _openGame(
-                    globalLevel: snap.globalLevel,
-                    daily: snap.isDaily,
-                    resumePaused: true,
-                  );
-                }
-              },
-              onPlaySpecificLevel: (lv) => _openWithRetryGate(lv),
-              onRetryPaused: () {
-                final snap = _pausedRun;
-                if (snap != null) {
-                  _openWithRetryGate(snap.globalLevel, forceConsumeRetry: true);
-                }
-              },
-              onPlayDaily: () => _openGame(
-                globalLevel: _progress.currentGlobalLevel,
-                daily: true,
-              ),
-              onStartPractice: (stage) => _openGame(
-                globalLevel: (stage - 1) * 10 + 1,
-                practice: true,
-                practiceStage: stage,
-              ),
-              onLanguageChanged: (code) {
-                _progress.languageCode = code;
-                _progress.save();
-                if (mounted) setState(() {});
-              },
-              onStateChanged: () {
-                if (mounted) setState(() {});
-              },
-              onAccountDeleted: () async {
-                await _account.signOutToGuest();
-                await _progress.wipeAllData();
-                SoundService.instance.syncPreferences(
-                  sfx: _progress.sfxEnabled,
-                  haptics: _progress.hapticsEnabled,
-                );
-                if (mounted) {
-                  setState(() {
-                    _pausedRun = null;
-                    _launchGlobalLevel = 1;
-                    _ageGatePrompted = false;
-                  });
-                }
-              },
-              onReplayOpening: _replayFullOpening,
-                ),
-                if (_openingActive)
-                  Positioned.fill(
-                    child: LiquidLanesOpening(
-                      key: ValueKey('liquid_lanes_$_openingRunId'),
-                      theme: activeTheme,
-                      isFullDaily: _openingFullDaily,
-                      onComplete: _onOpeningComplete,
+      home: AnimatedSwitcher(
+        duration: _progress.reducedAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: _showHome
+            ? Stack(
+                key: const ValueKey('home_hub_root'),
+                children: [
+                  ClearLaneHomeScreen(
+                    progress: _progress,
+                    account: _account,
+                    pausedRun: _pausedRun,
+                    onPlayFrontier: () => _openGame(
+                      globalLevel: _progress.currentGlobalLevel,
                     ),
+                    onResumePaused: () {
+                      final snap = _pausedRun;
+                      if (snap == null) {
+                        _openGame(globalLevel: _progress.currentGlobalLevel);
+                      } else {
+                        _openGame(
+                          globalLevel: snap.globalLevel,
+                          daily: snap.isDaily,
+                          resumePaused: true,
+                        );
+                      }
+                    },
+                    onPlaySpecificLevel: (lv) => _openWithRetryGate(lv),
+                    onRetryPaused: () {
+                      final snap = _pausedRun;
+                      if (snap != null) {
+                        _openWithRetryGate(
+                          snap.globalLevel,
+                          forceConsumeRetry: true,
+                        );
+                      }
+                    },
+                    onPlayDaily: () => _openGame(
+                      globalLevel: _progress.currentGlobalLevel,
+                      daily: true,
+                    ),
+                    onStartPractice: (stage) => _openGame(
+                      globalLevel: (stage - 1) * 10 + 1,
+                      practice: true,
+                      practiceStage: stage,
+                    ),
+                    onLanguageChanged: (code) {
+                      _progress.languageCode = code;
+                      _progress.save();
+                      if (mounted) setState(() {});
+                    },
+                    onStateChanged: () {
+                      if (mounted) setState(() {});
+                    },
+                    onAccountDeleted: () async {
+                      await _account.signOutToGuest();
+                      await _progress.wipeAllData();
+                      SoundService.instance.syncPreferences(
+                        sfx: _progress.sfxEnabled,
+                        haptics: _progress.hapticsEnabled,
+                        music: _progress.musicEnabled,
+                        newSfxVolume: _progress.sfxVolume,
+                        newMusicVolume: _progress.musicVolume,
+                      );
+                      if (mounted) {
+                        setState(() {
+                          _pausedRun = null;
+                          _launchGlobalLevel = 1;
+                          _ageGatePrompted = false;
+                        });
+                      }
+                    },
+                    onReplayOpening: _replayFullOpening,
                   ),
-              ],
-            )
-          : ClearLaneScreen(
-              key: ValueKey('clearlane_session_$_sessionCounter'),
-              progress: _progress,
-              isProgressLoaded: _loaded,
-              initialGlobalLevel: _launchGlobalLevel,
-              initialDaily: _launchDaily,
-              initialPractice: _launchPractice,
-              initialPracticeStage: _launchPracticeStage,
-              resumeSnapshot: _resumeFromPaused ? _pausedRun : null,
-              onReturnHome: _returnToHome,
-              onAppStateChanged: () {
-                if (mounted) setState(() {});
-              },
-            ),
+                  if (_openingActive)
+                    Positioned.fill(
+                      child: LiquidLanesOpening(
+                        key: ValueKey('liquid_lanes_$_openingRunId'),
+                        theme: activeTheme,
+                        isFullDaily: _openingFullDaily,
+                        onComplete: _onOpeningComplete,
+                      ),
+                    ),
+                ],
+              )
+            : ClearLaneScreen(
+                key: ValueKey('clearlane_session_$_sessionCounter'),
+                progress: _progress,
+                adPolicy: _adPolicy,
+                isProgressLoaded: _loaded,
+                initialGlobalLevel: _launchGlobalLevel,
+                initialDaily: _launchDaily,
+                initialPractice: _launchPractice,
+                initialPracticeStage: _launchPracticeStage,
+                resumeSnapshot: _resumeFromPaused ? _pausedRun : null,
+                onReturnHome: _returnToHome,
+                onAppStateChanged: () {
+                  if (mounted) setState(() {});
+                },
+              ),
+      ),
     );
   }
 }
@@ -354,6 +407,7 @@ class _MoveSnapshot {
   final int activeGateIndex;
   final int combo;
   final int bufferParks;
+  final int trainingStepIndex;
 
   _MoveSnapshot({
     required this.arrows,
@@ -362,11 +416,13 @@ class _MoveSnapshot {
     required this.activeGateIndex,
     required this.combo,
     required this.bufferParks,
+    this.trainingStepIndex = 0,
   });
 }
 
 class ClearLaneScreen extends StatefulWidget {
   final ProgressService progress;
+  final AdPolicy? adPolicy;
   final bool isProgressLoaded;
   final int initialGlobalLevel;
   final bool initialDaily;
@@ -379,6 +435,7 @@ class ClearLaneScreen extends StatefulWidget {
   const ClearLaneScreen({
     super.key,
     required this.progress,
+    this.adPolicy,
     required this.isProgressLoaded,
     required this.initialGlobalLevel,
     required this.initialDaily,
@@ -395,7 +452,24 @@ class ClearLaneScreen extends StatefulWidget {
 
 class _ClearLaneScreenState extends State<ClearLaneScreen>
     with WidgetsBindingObserver {
-  final AdPolicy _adPolicy = AdPolicy();
+  late final AdPolicy _adPolicy = widget.adPolicy ?? AdPolicy();
+  int _runGeneration = 0;
+  Timer? _endDelayTimer;
+  Timer? _chestPopTimer;
+  final List<Timer> _drainChimeTimers = [];
+  bool _boosterBusy = false;
+
+  void _cancelPendingTimers() {
+    _runGeneration++;
+    _endDelayTimer?.cancel();
+    _endDelayTimer = null;
+    _chestPopTimer?.cancel();
+    _chestPopTimer = null;
+    for (final t in _drainChimeTimers) {
+      t.cancel();
+    }
+    _drainChimeTimers.clear();
+  }
 
   bool _isDailyMode = false;
   bool _isTrainingMode = false;
@@ -493,6 +567,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     PausedRunSnapshot snap, {
     bool notify = true,
   }) {
+    _cancelPendingTimers();
     _clockTimer?.cancel();
     final addr = StageBlueprint.forGlobalLevel(
       snap.isDaily ? 1 : snap.globalLevel,
@@ -536,6 +611,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         snap.blockedTaps > 0;
     _undoStack.clear();
 
+    _game.setAccessibility(
+      colorBlindSymbols: widget.progress.colorBlindSymbols,
+      reduceMotion: widget.progress.reducedAnimations,
+    );
     _game.loadLevel(snap.level, newTheme: _theme);
     _game.restoreArrows(snap.activeArrows);
     _game.setInputLocked(false);
@@ -572,6 +651,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   void didUpdateWidget(covariant ClearLaneScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     _game.setTheme(_theme);
+    _game.setAccessibility(
+      colorBlindSymbols: widget.progress.colorBlindSymbols,
+      reduceMotion: widget.progress.reducedAnimations,
+    );
     if (widget.isProgressLoaded && !_didInitSession) {
       _didInitSession = true;
       _bootstrapSession(notify: false);
@@ -580,6 +663,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 
   @override
   void dispose() {
+    _cancelPendingTimers();
     _clockTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -589,7 +673,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.hidden) {
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
       _timerPaused = true;
     } else if (state == AppLifecycleState.resumed) {
       if (!_levelEnded && !_pauseDialogOpen) _timerPaused = false;
@@ -623,6 +708,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   }
 
   void _startTrainingForStage(int stage, {bool notify = true}) {
+    _cancelPendingTimers();
     _clockTimer?.cancel();
     final training = TrainingLevels.forStage(stage);
     final addr = StageBlueprint.forGlobalLevel(
@@ -658,6 +744,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _blindStartRevealed = false;
     _undoStack.clear();
 
+    _game.setAccessibility(
+      colorBlindSymbols: widget.progress.colorBlindSymbols,
+      reduceMotion: widget.progress.reducedAnimations,
+    );
     _game.loadLevel(training.level, newTheme: _theme);
     _game.setInputLocked(false);
     _game.setGuidedArrow(
@@ -690,6 +780,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         return;
       }
     }
+    _cancelPendingTimers();
     _clockTimer?.cancel();
     final nextLevel = daily
         ? LevelGenerator.generateDaily(DateTime.now().toUtc())
@@ -737,6 +828,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _blindStartRevealed = false;
     _undoStack.clear();
 
+    _game.setAccessibility(
+      colorBlindSymbols: widget.progress.colorBlindSymbols,
+      reduceMotion: widget.progress.reducedAnimations,
+    );
     _game.loadLevel(nextLevel, newTheme: _theme);
     _game.setInputLocked(false);
     if (notify && mounted) setState(() {});
@@ -769,105 +864,197 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (dialogCtx) => AlertDialog(
-        scrollable: true,
-        backgroundColor: _theme.cardBg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Row(
-          children: [
-            Icon(Icons.pause_circle_rounded, color: _theme.accent, size: 26),
-            const SizedBox(width: 8),
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  l10n.t('paused'),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    color: _theme.textPrimary,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          scrollable: true,
+          backgroundColor: _theme.cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ClearLaneTheme.dialogRadius),
+            side: BorderSide(color: _theme.surfaceBorder, width: 1.4),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.pause_circle_rounded, color: _theme.accent, size: 26),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    l10n.t('paused'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: _theme.textPrimary,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FilledButton.icon(
-              key: const ValueKey('pause_resume_btn'),
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              style: FilledButton.styleFrom(
-                backgroundColor: _theme.accent,
-                foregroundColor:
-                    _theme.isDark ? const Color(0xFF0A1416) : Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 11),
-              ),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  l10n.t('resume'),
-                  maxLines: 1,
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Quick Audio & Haptics Controls inside Pause
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: _theme.boardBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _theme.surfaceBorder),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _QuickToggleIcon(
+                      icon: widget.progress.musicEnabled
+                          ? Icons.music_note_rounded
+                          : Icons.music_off_rounded,
+                      active: widget.progress.musicEnabled,
+                      theme: _theme,
+                      tooltip: 'Music',
+                      onTap: () {
+                        final next = !widget.progress.musicEnabled;
+                        widget.progress.musicEnabled = next;
+                        SoundService.instance.syncPreferences(
+                          sfx: widget.progress.sfxEnabled,
+                          haptics: widget.progress.hapticsEnabled,
+                          music: next,
+                          newSfxVolume: widget.progress.sfxVolume,
+                          newMusicVolume: widget.progress.musicVolume,
+                        );
+                        widget.progress.save();
+                        SoundService.instance.playUiClick();
+                        setDialogState(() {});
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                    _QuickToggleIcon(
+                      icon: widget.progress.sfxEnabled
+                          ? Icons.volume_up_rounded
+                          : Icons.volume_off_rounded,
+                      active: widget.progress.sfxEnabled,
+                      theme: _theme,
+                      tooltip: l10n.t('soundEffects'),
+                      onTap: () {
+                        final next = !widget.progress.sfxEnabled;
+                        widget.progress.sfxEnabled = next;
+                        SoundService.instance.syncPreferences(
+                          sfx: next,
+                          haptics: widget.progress.hapticsEnabled,
+                          music: widget.progress.musicEnabled,
+                          newSfxVolume: widget.progress.sfxVolume,
+                          newMusicVolume: widget.progress.musicVolume,
+                        );
+                        widget.progress.save();
+                        if (next) SoundService.instance.playUiClick();
+                        setDialogState(() {});
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                    _QuickToggleIcon(
+                      icon: widget.progress.hapticsEnabled
+                          ? Icons.vibration_rounded
+                          : Icons.smartphone_rounded,
+                      active: widget.progress.hapticsEnabled,
+                      theme: _theme,
+                      tooltip: l10n.t('haptics'),
+                      onTap: () {
+                        final next = !widget.progress.hapticsEnabled;
+                        widget.progress.hapticsEnabled = next;
+                        SoundService.instance.syncPreferences(
+                          sfx: widget.progress.sfxEnabled,
+                          haptics: next,
+                          music: widget.progress.musicEnabled,
+                          newSfxVolume: widget.progress.sfxVolume,
+                          newMusicVolume: widget.progress.musicVolume,
+                        );
+                        widget.progress.save();
+                        SoundService.instance.playUiClick();
+                        setDialogState(() {});
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () async {
-                Navigator.of(dialogCtx).pop();
-                await _attemptRetry();
-              },
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  _isDailyMode
-                      ? l10n.t('retry')
-                      : l10n.t('retryLeft', {
-                          'left': widget.progress.retryPoolRemaining,
-                        }),
-                  maxLines: 1,
+              FilledButton.icon(
+                key: const ValueKey('pause_resume_btn'),
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _theme.accent,
+                  foregroundColor: _theme.onAccent,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
                 ),
-              ),
-            ),
-            if (canSkipToNext) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.of(dialogCtx).pop();
-                  _startLevel(
-                    globalLevel: _playingGlobalLevel + 1,
-                    daily: false,
-                  );
-                },
-                icon: const Icon(Icons.skip_next_rounded, size: 19),
+                icon: const Icon(Icons.play_arrow_rounded),
                 label: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(l10n.t('nextLevel'), maxLines: 1),
+                  child: Text(
+                    l10n.t('resume'),
+                    maxLines: 1,
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: () async {
+                  Navigator.of(dialogCtx).pop();
+                  await _attemptRetry();
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _isDailyMode
+                        ? l10n.t('retry')
+                        : l10n.t('retryLeft', {
+                            'left': widget.progress.retryPoolRemaining,
+                          }),
+                    maxLines: 1,
+                  ),
+                ),
+              ),
+              if (canSkipToNext) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                  onPressed: () {
+                    Navigator.of(dialogCtx).pop();
+                    _startLevel(
+                      globalLevel: _playingGlobalLevel + 1,
+                      daily: false,
+                    );
+                  },
+                  icon: const Icon(Icons.skip_next_rounded, size: 19),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(l10n.t('nextLevel'), maxLines: 1),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const ValueKey('pause_home_btn'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: () {
+                  Navigator.of(dialogCtx).pop();
+                  _clockTimer?.cancel();
+                  final hasProgress = _game.activeArrows.length < _level.arrows.length ||
+                      _elapsedSeconds > 0;
+                  widget.onReturnHome(hasProgress ? _buildPausedSnapshot() : null);
+                },
+                icon: const Icon(Icons.home_rounded, size: 18),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(l10n.t('home'), maxLines: 1),
                 ),
               ),
             ],
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              key: const ValueKey('pause_home_btn'),
-              onPressed: () {
-                Navigator.of(dialogCtx).pop();
-                _clockTimer?.cancel();
-                final hasProgress = _game.activeArrows.length < _level.arrows.length ||
-                    _elapsedSeconds > 0;
-                widget.onReturnHome(hasProgress ? _buildPausedSnapshot() : null);
-              },
-              icon: const Icon(Icons.home_rounded, size: 18),
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(l10n.t('home'), maxLines: 1),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -909,6 +1096,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         activeGateIndex: _activeGateIndex,
         combo: _combo,
         bufferParks: _bufferParks,
+        trainingStepIndex: _trainingStepIndex,
       ),
     );
     SoundService.instance.playIceCrack();
@@ -966,6 +1154,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         activeGateIndex: _activeGateIndex,
         combo: _combo,
         bufferParks: _bufferParks,
+        trainingStepIndex: _trainingStepIndex,
       ),
     );
 
@@ -1014,13 +1203,15 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     );
     if (drainedColors.isNotEmpty) {
       _game.triggerDockAutoDrain(drainedColors);
+      final gen = _runGeneration;
       for (var i = 0; i < drainedColors.length; i++) {
         final stepCombo = max(1, _combo - drainedColors.length + i + 1);
-        Future.delayed(Duration(milliseconds: 110 * (i + 1)), () {
-          if (mounted && !_levelEnded) {
+        final timer = Timer(Duration(milliseconds: 110 * (i + 1)), () {
+          if (mounted && !_levelEnded && gen == _runGeneration) {
             SoundService.instance.playComboChime(stepCombo);
           }
         });
+        _drainChimeTimers.add(timer);
       }
     }
 
@@ -1057,8 +1248,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _game.triggerWinCelebration(
         clearText: AppStrings.of(context).t('boardClearPopup'),
       );
-      Future.delayed(const Duration(milliseconds: 480), () {
-        if (!mounted) return;
+      _endDelayTimer?.cancel();
+      final gen = _runGeneration;
+      _endDelayTimer = Timer(const Duration(milliseconds: 480), () {
+        if (!mounted || gen != _runGeneration || !_levelEnded) return;
         if (_isTrainingMode) {
           _handleTrainingComplete();
         } else {
@@ -1069,8 +1262,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _levelEnded = true;
       _game.setInputLocked(true);
       _timerPaused = true;
-      Future.delayed(const Duration(milliseconds: 340), () {
-        if (!mounted) return;
+      _endDelayTimer?.cancel();
+      final gen = _runGeneration;
+      _endDelayTimer = Timer(const Duration(milliseconds: 340), () {
+        if (!mounted || gen != _runGeneration || !_levelEnded) return;
         if (_isTrainingMode) {
           _startTrainingForStage(_activeTraining?.stage ?? _address.stage);
         } else {
@@ -1110,16 +1305,20 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
   }) async {
     if (hasFreeToken) {
       consumeFreeToken();
+      await widget.progress.save();
       return true;
     }
     final l10n = AppStrings.of(context);
     _timerPaused = true;
     final choice = await showDialog<String>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogCtx) => AlertDialog(
         scrollable: true,
         backgroundColor: _theme.cardBg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: _theme.surfaceBorder),
+        ),
         title: Text(
           l10n.t('useCoinsOrAd'),
           style: TextStyle(
@@ -1132,8 +1331,9 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: widget.progress.coins >= coinCost
-                  ? () => Navigator.of(context).pop('coins')
+                  ? () => Navigator.of(dialogCtx).pop('coins')
                   : null,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -1146,7 +1346,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
             const SizedBox(height: 8),
             if (widget.progress.skipAdTicketsLeft > 0) ...[
               FilledButton.tonalIcon(
-                onPressed: () => Navigator.of(context).pop('skip_ticket'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: () => Navigator.of(dialogCtx).pop('skip_ticket'),
                 icon: const Icon(Icons.confirmation_number_rounded, size: 18),
                 label: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -1161,109 +1362,144 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
               const SizedBox(height: 8),
             ],
             OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).pop('ad'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: () => Navigator.of(dialogCtx).pop('ad'),
               icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
               label: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(l10n.t('watchAdFree'), maxLines: 1),
+                child: Text(
+                  '${l10n.t('watchAdFree')} · ${l10n.t('previewTag')}',
+                  maxLines: 1,
+                ),
               ),
             ),
           ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+            onPressed: () => Navigator.of(dialogCtx).pop(),
             child: Text(l10n.t('close')),
           ),
         ],
       ),
     );
+    if (!mounted) return false;
     if (!_levelEnded) _timerPaused = false;
     if (choice == 'coins') {
       final ok = widget.progress.spendCoins(coinCost);
-      setState(() {});
+      await widget.progress.save();
+      if (mounted) setState(() {});
       return ok;
     }
     if (choice == 'skip_ticket') {
       final ok = widget.progress.consumeSkipAdTicket();
-      setState(() {});
+      await widget.progress.save();
+      if (mounted) setState(() {});
       return ok;
     }
     return choice == 'ad';
   }
 
   Future<void> _handleUndo() async {
-    if (_undoStack.isEmpty) return;
-    final allowed = await _authorizeBooster(
-      coinCost: EconomyConfig.undoCost,
-      hasFreeToken: widget.progress.freeUndos > 0,
-      consumeFreeToken: () {
-        widget.progress.freeUndos--;
-        widget.progress.save();
-      },
-    );
-    if (!allowed || _undoStack.isEmpty) return;
+    if (_boosterBusy || _levelEnded || _undoStack.isEmpty) return;
+    _boosterBusy = true;
+    try {
+      final allowed = await _authorizeBooster(
+        coinCost: EconomyConfig.undoCost,
+        hasFreeToken: widget.progress.freeUndos > 0,
+        consumeFreeToken: () {
+          widget.progress.freeUndos--;
+        },
+      );
+      if (!mounted || !allowed || _levelEnded || _undoStack.isEmpty) return;
 
-    final snap = _undoStack.removeLast();
-    if (widget.progress.hapticsEnabled) HapticFeedback.selectionClick();
-    setState(() {
-      _levelEnded = false;
-      _timerPaused = false;
-      _undosUsed++;
-      _buffer = snap.buffer;
-      _gates = snap.gates;
-      _activeGateIndex = snap.activeGateIndex;
-      _combo = snap.combo;
-      _bufferParks = snap.bufferParks;
-    });
-    _game.restoreArrows(snap.arrows);
-    _game.setInputLocked(false);
+      _cancelPendingTimers();
+      final snap = _undoStack.removeLast();
+      if (widget.progress.hapticsEnabled) HapticFeedback.selectionClick();
+      setState(() {
+        _levelEnded = false;
+        _timerPaused = false;
+        _undosUsed++;
+        _buffer = snap.buffer;
+        _gates = snap.gates;
+        _activeGateIndex = snap.activeGateIndex;
+        _combo = snap.combo;
+        _bufferParks = snap.bufferParks;
+        _trainingStepIndex = snap.trainingStepIndex;
+      });
+      _game.restoreArrows(snap.arrows);
+      if (_isTrainingMode && _activeTraining != null) {
+        final steps = _activeTraining!.guidedSteps;
+        _game.setGuidedArrow(
+          _trainingStepIndex < steps.length
+              ? steps[_trainingStepIndex].arrowId
+              : null,
+        );
+      }
+      _game.setInputLocked(false);
+    } finally {
+      _boosterBusy = false;
+    }
   }
 
   Future<void> _handleHint() async {
-    final hintId = LevelSolver.findHintArrowId(
-      remaining: _game.activeArrows,
-      buffer: _buffer,
-      gates: _gates,
-      activeGateIndex: _activeGateIndex,
-      rows: _level.rows,
-      cols: _level.cols,
-      stones: _level.stones,
-    );
-    if (hintId == null) return;
+    if (_boosterBusy || _levelEnded) return;
+    _boosterBusy = true;
+    try {
+      final hint = LevelSolver.findSafeHint(
+        remaining: _game.activeArrows,
+        buffer: _buffer,
+        gates: _gates,
+        activeGateIndex: _activeGateIndex,
+        rows: _level.rows,
+        cols: _level.cols,
+        bufferCapacity: _bufferCapacity,
+        stones: _level.stones,
+      );
+      if (hint == null) return;
 
-    final allowed = await _authorizeBooster(
-      coinCost: EconomyConfig.hintCost,
-      hasFreeToken: widget.progress.freeHints > 0,
-      consumeFreeToken: () {
-        widget.progress.freeHints--;
-        widget.progress.save();
-      },
-    );
-    if (!allowed) return;
+      final allowed = await _authorizeBooster(
+        coinCost: EconomyConfig.hintCost,
+        hasFreeToken: widget.progress.freeHints > 0,
+        consumeFreeToken: () {
+          widget.progress.freeHints--;
+        },
+      );
+      if (!mounted || !allowed || _levelEnded) return;
 
-    if (widget.progress.hapticsEnabled) HapticFeedback.selectionClick();
-    _game.setHint(hintId);
-    setState(() {});
+      if (widget.progress.hapticsEnabled) HapticFeedback.selectionClick();
+      _game.setHint(hint.arrowId);
+      setState(() {});
+    } finally {
+      _boosterBusy = false;
+    }
   }
 
-  Future<bool> _handleAddSlot() async {
-    if (_bufferCapacity >= 6) return false;
-    final allowed = await _authorizeBooster(
-      coinCost: EconomyConfig.extraSlotCost,
-      hasFreeToken: false,
-      consumeFreeToken: () {},
-    );
-    if (!allowed) return false;
+  Future<bool> _handleAddSlot({bool allowWhenJammed = false}) async {
+    if (_boosterBusy || _bufferCapacity >= 6) return false;
+    if (_levelEnded && !allowWhenJammed) return false;
+    _boosterBusy = true;
+    try {
+      final allowed = await _authorizeBooster(
+        coinCost: EconomyConfig.extraSlotCost,
+        hasFreeToken: false,
+        consumeFreeToken: () {},
+      );
+      if (!mounted || !allowed || _bufferCapacity >= 6) return false;
 
-    if (widget.progress.hapticsEnabled) HapticFeedback.mediumImpact();
-    setState(() {
-      _levelEnded = false;
-      _timerPaused = false;
-      _bufferCapacity++;
-    });
-    _game.setInputLocked(false);
-    return true;
+      _cancelPendingTimers();
+      if (widget.progress.hapticsEnabled) HapticFeedback.mediumImpact();
+      setState(() {
+        _levelEnded = false;
+        _timerPaused = false;
+        _bufferCapacity++;
+      });
+      _game.setInputLocked(false);
+      return true;
+    } finally {
+      _boosterBusy = false;
+    }
   }
 
   void _handleTrainingComplete() {
@@ -1278,12 +1514,15 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         child: AlertDialog(
           scrollable: true,
           backgroundColor: _theme.cardBg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: _theme.surfaceBorder),
+          ),
           title: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.check_circle_rounded,
-                color: Color(0xFF2EC4B6),
+                color: _theme.successColor,
                 size: 28,
               ),
               const SizedBox(width: 8),
@@ -1308,6 +1547,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           ),
           actions: [
             TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: () {
                 Navigator.of(dialogCtx).pop();
                 widget.onReturnHome(null);
@@ -1321,14 +1561,22 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
               },
               style: FilledButton.styleFrom(
                 backgroundColor: _theme.accent,
-                foregroundColor: _theme.isDark ? Colors.black : Colors.white,
+                foregroundColor: _theme.onAccent,
+                minimumSize: const Size(0, 48),
               ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  '${l10n.t('startStage', {'stage': stage})} →',
-                  maxLines: 1,
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      l10n.t('startStage', {'stage': stage}),
+                      maxLines: 1,
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.arrow_forward_rounded, size: 18),
+                  ],
                 ),
               ),
             ),
@@ -1456,8 +1704,12 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       bufferCapacity: _bufferCapacity,
     );
     if (settlement.stageChestCoinsEarned > 0) {
-      Future.delayed(const Duration(milliseconds: 220), () {
-        if (mounted) SoundService.instance.playChestPop();
+      _chestPopTimer?.cancel();
+      final gen = _runGeneration;
+      _chestPopTimer = Timer(const Duration(milliseconds: 220), () {
+        if (mounted && gen == _runGeneration) {
+          SoundService.instance.playChestPop();
+        }
       });
     }
     setState(() {});
@@ -1474,12 +1726,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         ? 'ClearLane ${l10n.t('dailyTitle', {'date': _level.dailyLabel ?? ''})}\n'
             '${_gates.map((g) => g.arrowColor.emoji).join()}\n'
             '$starGlyphs${isGenius ? ' 👑' : ''} · ${l10n.t('you')} ${telemetry.playerEffort} / ${l10n.t('par')} ${_par.parEffort} · ${_formatClock(telemetry.elapsedSeconds)}\n'
-            '${l10n.t('dailySharePlay', {'url': 'https://play.google.com/store/apps/details?id=com.balaji.clearlane'})}'
+            '${l10n.t('dailySharePlay', {'url': ShareCardService.playStoreUrl})}'
         : null;
 
     final benchmarks = StageBlueprint.targetBenchmarks(
       arrowCount: _level.arrows.length,
       parEffort: _par.parEffort,
+      role: _isDailyMode ? LevelRole.hard : _address.role,
     );
 
     showDialog(
@@ -1509,6 +1762,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           stageRetriesRemaining: widget.progress.retryPoolRemaining,
           skipAdTicketsLeft: widget.progress.skipAdTicketsLeft,
           dailyShareText: shareText,
+          reducedAnimations: widget.progress.reducedAnimations,
           onDoubleBaseAd: () {
             if (widget.progress.skipAdTicketsLeft > 0) {
               widget.progress.consumeSkipAdTicket();
@@ -1556,7 +1810,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         child: AlertDialog(
           scrollable: true,
           backgroundColor: _theme.cardBg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: _theme.surfaceBorder),
+          ),
           title: Text(
             l10n.t('laneJammed'),
             style: TextStyle(
@@ -1570,6 +1827,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           ),
           actions: [
             TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: () {
                 Navigator.of(dialogCtx).pop();
                 widget.onReturnHome(null);
@@ -1578,8 +1836,9 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
             ),
             if (_bufferCapacity < 6)
               FilledButton.tonal(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: () async {
-                  final revived = await _handleAddSlot();
+                  final revived = await _handleAddSlot(allowWhenJammed: true);
                   if (revived && dialogCtx.mounted) {
                     Navigator.of(dialogCtx).pop();
                   }
@@ -1587,6 +1846,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                 child: Text(l10n.t('addSlot')),
               ),
             FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: () async {
                 final restarted = await _attemptRetry();
                 if (restarted && dialogCtx.mounted) {
@@ -1622,7 +1882,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         child: AlertDialog(
           scrollable: true,
           backgroundColor: _theme.cardBg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: _theme.surfaceBorder),
+          ),
           title: Text(
             l10n.t('timeUp'),
             style: TextStyle(
@@ -1636,6 +1899,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           ),
           actions: [
             TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: () {
                 Navigator.of(dialogCtx).pop();
                 widget.onReturnHome(null);
@@ -1643,6 +1907,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
               child: Text(l10n.t('home')),
             ),
             FilledButton.tonal(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: () async {
                 final ok = await _authorizeBooster(
                   coinCost: EconomyConfig.timeoutContinueCoinCost,
@@ -1665,6 +1930,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
               child: Text(l10n.t('addTime')),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: () async {
                 final restarted = await _attemptRetry();
                 if (restarted && dialogCtx.mounted) {
@@ -1684,6 +1950,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.transparent,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.82,
@@ -1706,6 +1973,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.transparent,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.85,
@@ -1793,8 +2061,12 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           theme: t,
           comboLevel: _combo,
           dangerAlert: dangerBuffer && !_isTrainingMode,
+          animate: !widget.progress.reducedAnimations,
           child: SafeArea(
-            child: Column(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: Column(
               children: [
                 // Top HUD (Practice Bar OR Standard Game Bar with Home button)
                 if (_isTrainingMode)
@@ -1808,15 +2080,15 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(
-                                minWidth: 34,
-                                minHeight: 34,
+                                minWidth: 42,
+                                minHeight: 42,
                               ),
                               tooltip: l10n.t('home'),
                               onPressed: _handleBackOrHome,
                               icon: Icon(
                                 Icons.home_rounded,
                                 color: t.textPrimary,
-                                size: 21,
+                                size: 22,
                               ),
                             ),
                             const SizedBox(width: 4),
@@ -1827,10 +2099,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFFFCA3A).withAlpha(38),
+                                  color: t.goldText.withAlpha(t.isDark ? 38 : 24),
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
-                                    color: const Color(0xFFFFCA3A).withAlpha(150),
+                                    color: t.goldText.withAlpha(150),
                                   ),
                                 ),
                                 child: FittedBox(
@@ -1838,10 +2110,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(
+                                      Icon(
                                         Icons.school_rounded,
                                         size: 15,
-                                        color: Color(0xFFFFCA3A),
+                                        color: t.goldText,
                                       ),
                                       const SizedBox(width: 5),
                                       Text(
@@ -1850,10 +2122,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                               _address.stage,
                                         }),
                                         maxLines: 1,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.w900,
-                                          color: Color(0xFFFFCA3A),
+                                          color: t.goldText,
                                         ),
                                       ),
                                     ],
@@ -1870,16 +2142,26 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                   horizontal: 14,
                                   vertical: 6,
                                 ),
-                                minimumSize: const Size(0, 34),
+                                minimumSize: const Size(0, 40),
                               ),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
-                                child: Text(
-                                  '${l10n.t('skip')} →',
-                                  maxLines: 1,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      l10n.t('skip'),
+                                      maxLines: 1,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    const Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 16,
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -1912,7 +2194,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                   )
                 else
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 6, 8, 4),
+                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
                     child: Row(
                       children: [
                         IconButton(
@@ -1920,8 +2202,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
-                            minWidth: 34,
-                            minHeight: 34,
+                            minWidth: 40,
+                            minHeight: 44,
                           ),
                           tooltip: l10n.t('home'),
                           onPressed: _handleBackOrHome,
@@ -1931,7 +2213,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                             size: 21,
                           ),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 2),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1949,7 +2231,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                           'level': _address.levelInStage,
                                         }),
                                   style: TextStyle(
-                                    fontSize: 18,
+                                    fontSize: 17.5,
                                     fontWeight: FontWeight.w900,
                                     color: t.textPrimary,
                                   ),
@@ -2021,7 +2303,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w900,
-                                          color: t.secondaryAccent,
+                                          color: t.goldText,
                                         ),
                                       ),
                                     ],
@@ -2031,7 +2313,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 4),
                         RollingCoinPill(
                           coins: widget.progress.coins,
                           theme: t,
@@ -2041,8 +2323,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
+                            minWidth: 38,
+                            minHeight: 44,
                           ),
                           tooltip: l10n.t('profileVaults'),
                           onPressed: _openProfileVaults,
@@ -2056,8 +2338,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
+                            minWidth: 38,
+                            minHeight: 44,
                           ),
                           tooltip: l10n.t('themesShop'),
                           onPressed: _openThemeShop,
@@ -2071,8 +2353,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
+                            minWidth: 38,
+                            minHeight: 44,
                           ),
                           tooltip: l10n.t('practice'),
                           onPressed: () =>
@@ -2087,7 +2369,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                     ),
                   ),
 
-                // Active & Upcoming Exit Gates (LTR locked)
+                // Active & Upcoming Exit Gates (LTR locked, with color-blind shape glyphs)
                 Directionality(
                   textDirection: TextDirection.ltr,
                   child: Padding(
@@ -2102,6 +2384,9 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                           _GateBadge(
                             gate: upcomingGates[i],
                             isActive: i == 0,
+                            showShapeGlyph: widget.progress.colorBlindSymbols,
+                            reduceMotion: widget.progress.reducedAnimations ||
+                                (MediaQuery.maybeOf(context)?.disableAnimations ?? false),
                           ),
                       ],
                     ),
@@ -2130,11 +2415,14 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                     onSealedTap: _onBlindStartSealedTap,
                   ),
 
-                // Buffer Dock (LTR locked)
+                // Buffer Dock (LTR locked, with color-blind shape glyphs)
                 Directionality(
                   textDirection: TextDirection.ltr,
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
+                    duration: (widget.progress.reducedAnimations ||
+                            (MediaQuery.maybeOf(context)?.disableAnimations ?? false))
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
                     margin: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 6,
@@ -2148,7 +2436,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: dangerBuffer
-                            ? const Color(0xFFFF595E)
+                            ? t.dangerColor
                             : t.accent.withAlpha(55),
                         width: dangerBuffer ? 2.2 : 1.2,
                       ),
@@ -2157,9 +2445,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: List.generate(_bufferCapacity, (index) {
                         final hasItem = index < _buffer.length;
-                        final slotColor = hasItem ? _buffer[index].color : null;
+                        final itemColor = hasItem ? _buffer[index] : null;
+                        final slotColor = itemColor?.color;
                         return AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
+                          duration: (widget.progress.reducedAnimations ||
+                                  (MediaQuery.maybeOf(context)?.disableAnimations ?? false))
+                              ? Duration.zero
+                              : const Duration(milliseconds: 180),
                           width: _bufferCapacity >= 6 ? 40 : 44,
                           height: _bufferCapacity >= 6 ? 40 : 44,
                           decoration: BoxDecoration(
@@ -2193,11 +2485,19 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                                 : null,
                           ),
                           child: hasItem
-                              ? const Icon(
-                                  Icons.arrow_upward_rounded,
-                                  color: Colors.white,
-                                  size: 22,
-                                )
+                              ? (widget.progress.colorBlindSymbols
+                                  ? Center(
+                                      child: _ColorShapeGlyph(
+                                        shape: itemColor!.shape,
+                                        size: 20,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.arrow_upward_rounded,
+                                      color: Colors.white,
+                                      size: 22,
+                                    ))
                               : null,
                         );
                       }),
@@ -2205,7 +2505,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                   ),
                 ),
 
-                // Bottom Booster Bar (hidden during simple guided practice)
+                // Bottom Booster Bar (disabled during win/fail transition to prevent races)
                 if (!_isTrainingMode)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
@@ -2219,7 +2519,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                               : '${EconomyConfig.undoCost}',
                           color: t.textPrimary,
                           accent: t.accent,
-                          onTap: _undoStack.isEmpty ? null : _handleUndo,
+                          onAccent: t.onAccent,
+                          onTap: (_levelEnded || _undoStack.isEmpty)
+                              ? null
+                              : _handleUndo,
                         ),
                         _BoosterButton(
                           icon: Icons.lightbulb_outline_rounded,
@@ -2229,7 +2532,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                               : '${EconomyConfig.hintCost}',
                           color: t.textPrimary,
                           accent: t.accent,
-                          onTap: _handleHint,
+                          onAccent: t.onAccent,
+                          onTap: _levelEnded ? null : _handleHint,
                         ),
                         _BoosterButton(
                           icon: Icons.add_box_outlined,
@@ -2237,7 +2541,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                           badge: '${EconomyConfig.extraSlotCost}',
                           color: t.textPrimary,
                           accent: t.accent,
-                          onTap: _bufferCapacity >= 6 ? null : _handleAddSlot,
+                          onAccent: t.onAccent,
+                          onTap: (_levelEnded || _bufferCapacity >= 6)
+                              ? null
+                              : () => _handleAddSlot(),
                         ),
                         _BoosterButton(
                           icon: Icons.refresh_rounded,
@@ -2249,12 +2556,15 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                           badge: null,
                           color: t.textPrimary,
                           accent: t.secondaryAccent,
-                          onTap: () => _attemptRetry(),
+                          onAccent: t.onSecondaryAccent,
+                          onTap: _levelEnded ? null : () => _attemptRetry(),
                         ),
                       ],
                     ),
                   ),
               ],
+            ),
+              ),
             ),
           ),
         ),
@@ -2266,18 +2576,25 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
 class _GateBadge extends StatelessWidget {
   final ColorGate gate;
   final bool isActive;
+  final bool showShapeGlyph;
+  final bool reduceMotion;
 
-  const _GateBadge({required this.gate, required this.isActive});
+  const _GateBadge({
+    required this.gate,
+    required this.isActive,
+    this.showShapeGlyph = true,
+    this.reduceMotion = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final c = gate.arrowColor.color;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
+      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
       margin: const EdgeInsets.symmetric(horizontal: 5),
       padding: EdgeInsets.symmetric(
-        horizontal: isActive ? 15 : 10,
-        vertical: isActive ? 9 : 5,
+        horizontal: isActive ? 13 : 9,
+        vertical: isActive ? 8 : 5,
       ),
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -2289,8 +2606,8 @@ class _GateBadge extends StatelessWidget {
                   (HSLColor.fromColor(c).lightness + 0.12).clamp(0.0, 1.0),
                 )
                 .toColor()
-                .withAlpha(isActive ? 255 : 130),
-            c.withAlpha(isActive ? 255 : 130),
+                .withAlpha(isActive ? 255 : 145),
+            c.withAlpha(isActive ? 255 : 145),
           ],
         ),
         borderRadius: BorderRadius.circular(14),
@@ -2308,12 +2625,21 @@ class _GateBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (showShapeGlyph) ...[
+            _ColorShapeGlyph(
+              shape: gate.arrowColor.shape,
+              size: isActive ? 14 : 10,
+              color: Colors.white,
+            ),
+            SizedBox(width: isActive ? 7 : 5),
+          ],
           for (var i = 0; i < gate.requiredCount; i++)
             AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: isActive ? 12 : 7,
-              height: isActive ? 12 : 7,
-              margin: const EdgeInsets.symmetric(horizontal: 2.5),
+              duration:
+                  reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+              width: isActive ? 11 : 7,
+              height: isActive ? 11 : 7,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: i < gate.filledCount
@@ -2333,6 +2659,7 @@ class _BoosterButton extends StatelessWidget {
   final String? badge;
   final Color color;
   final Color accent;
+  final Color onAccent;
   final VoidCallback? onTap;
 
   const _BoosterButton({
@@ -2341,6 +2668,7 @@ class _BoosterButton extends StatelessWidget {
     required this.badge,
     required this.color,
     required this.accent,
+    this.onAccent = Colors.black,
     this.onTap,
   });
 
@@ -2352,58 +2680,198 @@ class _BoosterButton extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(icon, size: 23, color: color),
-                    if (badge != null)
-                      Positioned(
-                        right: -14,
-                        top: -5,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: accent.withAlpha(220),
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Text(
-                            badge!,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.black,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(icon, size: 23, color: color),
+                      if (badge != null)
+                        Positioned(
+                          right: -14,
+                          top: -5,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: accent.withAlpha(235),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Text(
+                              badge!,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w900,
+                                color: onAccent,
+                              ),
                             ),
                           ),
                         ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: color,
                       ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: color,
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _QuickToggleIcon extends StatelessWidget {
+  final IconData icon;
+  final bool active;
+  final ClearLaneTheme theme;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _QuickToggleIcon({
+    required this.icon,
+    required this.active,
+    required this.theme,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      style: IconButton.styleFrom(
+        backgroundColor: active
+            ? theme.accent.withAlpha(theme.isDark ? 45 : 30)
+            : theme.slotBg.withAlpha(120),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: active ? theme.accent.withAlpha(140) : Colors.transparent,
+          ),
+        ),
+      ),
+      onPressed: onTap,
+      icon: Icon(
+        icon,
+        color: active ? theme.accent : theme.textMuted,
+        size: 22,
+      ),
+    );
+  }
+}
+
+class _ColorShapeGlyph extends StatelessWidget {
+  final ArrowShape shape;
+  final double size;
+  final Color color;
+
+  const _ColorShapeGlyph({
+    required this.shape,
+    required this.size,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _ColorShapePainter(shape: shape, color: color),
+    );
+  }
+}
+
+class _ColorShapePainter extends CustomPainter {
+  final ArrowShape shape;
+  final Color color;
+
+  const _ColorShapePainter({required this.shape, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.width * 0.44;
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    switch (shape) {
+      case ArrowShape.circle:
+        canvas.drawCircle(c, r, p);
+      case ArrowShape.triangle:
+        final path = Path()
+          ..moveTo(c.dx, c.dy - r)
+          ..lineTo(c.dx + r, c.dy + r * 0.85)
+          ..lineTo(c.dx - r, c.dy + r * 0.85)
+          ..close();
+        canvas.drawPath(path, p);
+      case ArrowShape.square:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: c, width: r * 1.7, height: r * 1.7),
+            Radius.circular(r * 0.22),
+          ),
+          p,
+        );
+      case ArrowShape.star:
+        final path = Path();
+        for (var i = 0; i < 10; i++) {
+          final ang = -pi / 2 + i * pi / 5;
+          final rad = i.isEven ? r * 1.08 : r * 0.48;
+          final pt = Offset(c.dx + cos(ang) * rad, c.dy + sin(ang) * rad);
+          if (i == 0) {
+            path.moveTo(pt.dx, pt.dy);
+          } else {
+            path.lineTo(pt.dx, pt.dy);
+          }
+        }
+        path.close();
+        canvas.drawPath(path, p);
+      case ArrowShape.diamond:
+        final path = Path()
+          ..moveTo(c.dx, c.dy - r * 1.05)
+          ..lineTo(c.dx + r * 0.92, c.dy)
+          ..lineTo(c.dx, c.dy + r * 1.05)
+          ..lineTo(c.dx - r * 0.92, c.dy)
+          ..close();
+        canvas.drawPath(path, p);
+      case ArrowShape.hexagon:
+        final path = Path();
+        for (var i = 0; i < 6; i++) {
+          final ang = -pi / 6 + i * pi / 3;
+          final pt = Offset(c.dx + cos(ang) * r, c.dy + sin(ang) * r);
+          if (i == 0) {
+            path.moveTo(pt.dx, pt.dy);
+          } else {
+            path.lineTo(pt.dx, pt.dy);
+          }
+        }
+        path.close();
+        canvas.drawPath(path, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ColorShapePainter oldDelegate) =>
+      oldDelegate.shape != shape || oldDelegate.color != color;
 }

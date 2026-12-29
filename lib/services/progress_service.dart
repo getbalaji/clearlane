@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -120,6 +121,16 @@ class ProgressService {
   static const _kStarterDone = 'fc_starter_done';
   static const _kStarterClaimed = 'fc_starter_claimed';
 
+  // Phase 1 additive schema, daily reward guard, audio & accessibility keys
+  static const _kSchemaVersion = 'save_schema_version';
+  static const _kLastDailyCompletedDate = 'last_daily_completed_utc_date';
+  static const _kMusicEnabled = 'music_enabled';
+  static const _kMusicVolume = 'music_volume';
+  static const _kSfxVolume = 'sfx_volume';
+  static const _kReducedAnimations = 'reduced_animations';
+  static const _kColorBlindSymbols = 'color_blind_symbols';
+  static const int currentSchemaVersion = 1;
+
   // Option A ("Sweet Spot") 7-day check-in: 280 coins/week (avg 40/day) + 2 Hints + 1 Undo
   static const List<CheckInReward> sevenDayRewards = [
     CheckInReward(day: 1, coins: 15),
@@ -176,6 +187,11 @@ class ProgressService {
   String languageCode = 'system';
   bool hapticsEnabled = true;
   bool sfxEnabled = true;
+  bool musicEnabled = true;
+  double musicVolume = 0.42;
+  double sfxVolume = 1.0;
+  bool reducedAnimations = false;
+  bool colorBlindSymbols = true;
   bool showLiveMovesHud = true;
   PlayerTier playerTier = PlayerTier.free;
   String freeRetryDate = '';
@@ -187,6 +203,7 @@ class ProgressService {
   bool isMinorUser = false;
   bool personalizedAdsConsent = false;
   String lastFullOpeningDate = '';
+  String lastDailyCompletedDate = '';
   int freeHints = 1;
   int freeUndos = 1;
   List<PlayStyleMetrics> playStyleHistory = [];
@@ -213,6 +230,15 @@ class ProgressService {
   int referralCount = 0;
   Set<String> starterDone = {};
   Set<String> starterClaimed = {};
+
+  int schemaVersion = currentSchemaVersion;
+  Future<void>? _activeSaveFuture;
+  bool _savePending = false;
+  int saveFailureCount = 0;
+  void Function(Object error)? onSaveError;
+
+  bool get isDailyCompletedToday =>
+      lastDailyCompletedDate == _utcDateKey(DateTime.now().toUtc());
 
   int get lifetimeStars =>
       bestStars.values.fold<int>(0, (sum, s) => sum + s);
@@ -508,12 +534,15 @@ class ProgressService {
     final today = _utcDateKey(DateTime.now().toUtc());
     _syncDailyBuckets();
     if (isAdSpin) {
+      if (!canUseAdSpin) return const SpinReward(label: '—');
       lastAdSpinDate = today;
     } else {
+      if (!canUseFreeSpin) return const SpinReward(label: '—');
       lastFreeSpinDate = today;
       freeSpinsUsedToday++;
     }
-    final baseReward = spinWheelSlices[sliceIndex % spinWheelSlices.length];
+    final safeIdx = sliceIndex.abs() % spinWheelSlices.length;
+    final baseReward = spinWheelSlices[safeIdx];
     final doubledCoins = isAdSpin ? baseReward.coins * 2 : baseReward.coins;
     final reward = SpinReward(
       label: isAdSpin && baseReward.coins > 0
@@ -601,46 +630,116 @@ class ProgressService {
     return reward;
   }
 
+  int _readInt(SharedPreferences prefs, String key, int fallback) {
+    try {
+      final v = prefs.get(key);
+      if (v is int) return v;
+      if (v is num && v.isFinite) return v.toInt();
+      if (v is String) return int.tryParse(v) ?? fallback;
+    } catch (_) {}
+    return fallback;
+  }
+
+  double _readDouble(SharedPreferences prefs, String key, double fallback) {
+    try {
+      final v = prefs.get(key);
+      if (v is double && v.isFinite) return v;
+      if (v is num && v.isFinite) return v.toDouble();
+      if (v is String) {
+        final parsed = double.tryParse(v);
+        if (parsed != null && parsed.isFinite) return parsed;
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
+  bool _readBool(SharedPreferences prefs, String key, bool fallback) {
+    try {
+      final v = prefs.get(key);
+      if (v is bool) return v;
+    } catch (_) {}
+    return fallback;
+  }
+
+  String _readString(SharedPreferences prefs, String key, String fallback) {
+    try {
+      final v = prefs.get(key);
+      if (v is String) return v;
+    } catch (_) {}
+    return fallback;
+  }
+
+  List<String>? _readStringList(SharedPreferences prefs, String key) {
+    try {
+      final v = prefs.get(key);
+      if (v is List) {
+        return v.whereType<String>().toList();
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
+    var needsSave = false;
 
-    currentGlobalLevel = max(1, prefs.getInt(_kStageNumber) ?? 1);
-    coins = prefs.getInt(_kCoins) ?? EconomyConfig.initialCoins;
-    hapticsEnabled = prefs.getBool(_kHaptics) ?? true;
-    sfxEnabled = prefs.getBool(_kSfx) ?? true;
-    showLiveMovesHud = prefs.getBool(_kShowLiveMovesHud) ?? true;
-    final rawTier = prefs.getString(_kPlayerTier) ?? 'free';
+    final savedSchema = _readInt(prefs, _kSchemaVersion, 0);
+    if (savedSchema < currentSchemaVersion) {
+      needsSave = true;
+    }
+    schemaVersion = currentSchemaVersion;
+
+    currentGlobalLevel = max(1, _readInt(prefs, _kStageNumber, 1));
+    coins = max(0, _readInt(prefs, _kCoins, EconomyConfig.initialCoins));
+    hapticsEnabled = _readBool(prefs, _kHaptics, true);
+    sfxEnabled = _readBool(prefs, _kSfx, true);
+    musicEnabled = _readBool(prefs, _kMusicEnabled, true);
+    musicVolume = _readDouble(prefs, _kMusicVolume, 0.42).clamp(0.0, 1.0);
+    sfxVolume = _readDouble(prefs, _kSfxVolume, 1.0).clamp(0.0, 1.0);
+    reducedAnimations = _readBool(prefs, _kReducedAnimations, false);
+    colorBlindSymbols = _readBool(prefs, _kColorBlindSymbols, true);
+    showLiveMovesHud = _readBool(prefs, _kShowLiveMovesHud, true);
+
+    final rawTier = _readString(prefs, _kPlayerTier, 'free');
     playerTier = PlayerTier.values.firstWhere(
       (e) => e.name == rawTier,
       orElse: () => PlayerTier.free,
     );
-    freeRetryDate = prefs.getString(_kFreeRetryDate) ?? '';
-    skipAdDate = prefs.getString(_kSkipAdDate) ?? '';
-    skipAdTicketsRemaining = prefs.getInt(_kSkipAdRemaining) ??
-        (isVip ? vipDailySkipAdTickets : 0);
-    freeSpinsDate = prefs.getString(_kFreeSpinsDate) ?? '';
-    freeSpinsUsedToday = prefs.getInt(_kFreeSpinsUsedToday) ?? 0;
-    ageGateCompleted = prefs.getBool(_kAgeGateDone) ?? false;
-    isMinorUser = prefs.getBool(_kIsMinor) ?? false;
+    freeRetryDate = _readString(prefs, _kFreeRetryDate, '');
+    skipAdDate = _readString(prefs, _kSkipAdDate, '');
+    skipAdTicketsRemaining = max(
+      0,
+      _readInt(
+        prefs,
+        _kSkipAdRemaining,
+        isVip ? vipDailySkipAdTickets : 0,
+      ),
+    );
+    freeSpinsDate = _readString(prefs, _kFreeSpinsDate, '');
+    freeSpinsUsedToday = max(0, _readInt(prefs, _kFreeSpinsUsedToday, 0));
+    ageGateCompleted = _readBool(prefs, _kAgeGateDone, false);
+    isMinorUser = _readBool(prefs, _kIsMinor, false);
     personalizedAdsConsent =
-        isMinorUser ? false : (prefs.getBool(_kPersonalizedAds) ?? false);
-    lastFullOpeningDate = prefs.getString(_kLastFullOpeningDate) ?? '';
-    languageCode = prefs.getString(_kLanguageCode) ?? 'system';
-    freeHints = prefs.getInt(_kFreeHints) ?? 1;
-    freeUndos = prefs.getInt(_kFreeUndos) ?? 1;
-    lastDailyHintDate = prefs.getString(_kDailyHintDate) ?? '';
+        isMinorUser ? false : _readBool(prefs, _kPersonalizedAds, false);
+    lastFullOpeningDate = _readString(prefs, _kLastFullOpeningDate, '');
+    lastDailyCompletedDate = _readString(prefs, _kLastDailyCompletedDate, '');
+    languageCode = _readString(prefs, _kLanguageCode, 'system');
+    freeHints = max(0, _readInt(prefs, _kFreeHints, 1));
+    freeUndos = max(0, _readInt(prefs, _kFreeUndos, 1));
+    lastDailyHintDate = _readString(prefs, _kDailyHintDate, '');
 
-    final savedTheme = prefs.getString(_kSelectedTheme);
-    if (savedTheme != null && savedTheme != 'midnight_slate') {
+    final savedTheme = prefs.containsKey(_kSelectedTheme)
+        ? _readString(prefs, _kSelectedTheme, 'arcade_cobalt')
+        : null;
+    if (savedTheme != null) {
       selectedThemeId = savedTheme;
-    } else if (savedTheme == null) {
-      final legacyDark = prefs.getBool('dark_mode');
-      selectedThemeId = legacyDark == false ? 'daylight_linen' : 'arcade_cobalt';
     } else {
-      selectedThemeId = savedTheme;
+      final legacyDark = _readBool(prefs, 'dark_mode', true);
+      selectedThemeId = legacyDark ? 'arcade_cobalt' : 'daylight_linen';
+      needsSave = true;
     }
 
-    final savedUnlocked = prefs.getStringList(_kUnlockedThemes);
+    final savedUnlocked = _readStringList(prefs, _kUnlockedThemes);
     unlockedThemes = {
       ...?savedUnlocked,
       'arcade_cobalt',
@@ -649,8 +748,10 @@ class ProgressService {
       'high_contrast',
     };
 
-    final rawStars = prefs.getString(_kBestStars);
-    if (rawStars != null) {
+    final rawStars = prefs.containsKey(_kBestStars)
+        ? _readString(prefs, _kBestStars, '')
+        : null;
+    if (rawStars != null && rawStars.isNotEmpty) {
       try {
         final decoded = jsonDecode(rawStars);
         if (decoded is Map<String, dynamic>) {
@@ -658,40 +759,50 @@ class ProgressService {
           for (final e in decoded.entries) {
             final k = int.tryParse(e.key);
             final v = e.value;
-            if (k != null && v is num) {
-              parsed[k] = v.toInt();
+            if (k != null && k >= 1 && v is num && v.isFinite) {
+              final clamped = v.toInt().clamp(1, 5);
+              if (clamped != v.toInt()) needsSave = true;
+              parsed[k] = clamped;
             }
           }
           bestStars = parsed;
         }
-      } catch (_) {
-        // Keep other persisted save fields intact if bestStars JSON is malformed.
+      } catch (e) {
+        saveFailureCount++;
+        onSaveError?.call(e);
       }
     }
 
-    final rawGenius = prefs.getStringList(_kGeniusLevels);
+    final rawGenius = _readStringList(prefs, _kGeniusLevels);
     if (rawGenius != null) {
-      geniusLevels = rawGenius.map(int.tryParse).whereType<int>().toSet();
+      geniusLevels =
+          rawGenius.map(int.tryParse).whereType<int>().where((e) => e >= 1).toSet();
     }
 
-    final rawChests = prefs.getStringList(_kClaimedChests);
+    final rawChests = _readStringList(prefs, _kClaimedChests);
     if (rawChests != null) {
-      claimedStageChests = rawChests.map(int.tryParse).whereType<int>().toSet();
+      claimedStageChests =
+          rawChests.map(int.tryParse).whereType<int>().where((e) => e >= 1).toSet();
     }
 
-    final rawTrainings = prefs.getStringList(_kCompletedTrainings);
+    final rawTrainings = _readStringList(prefs, _kCompletedTrainings);
     if (rawTrainings != null) {
-      completedTrainingStages =
-          rawTrainings.map(int.tryParse).whereType<int>().toSet();
+      completedTrainingStages = rawTrainings
+          .map(int.tryParse)
+          .whereType<int>()
+          .where((e) => e >= 1)
+          .toSet();
     }
 
-    final rawVaults = prefs.getStringList(_kClaimedVaults);
+    final rawVaults = _readStringList(prefs, _kClaimedVaults);
     if (rawVaults != null) {
       claimedStageVaults = rawVaults.toSet();
     }
 
-    final rawScores = prefs.getString(_kPersonalScores);
-    if (rawScores != null) {
+    final rawScores = prefs.containsKey(_kPersonalScores)
+        ? _readString(prefs, _kPersonalScores, '')
+        : null;
+    if (rawScores != null && rawScores.isNotEmpty) {
       try {
         final decoded = jsonDecode(rawScores);
         if (decoded is Map<String, dynamic>) {
@@ -701,74 +812,116 @@ class ProgressService {
               final list = <LocalRunRecord>[];
               for (final item in (e.value as List<dynamic>)) {
                 if (item is Map<String, dynamic>) {
-                  list.add(LocalRunRecord.fromJson(item));
+                  try {
+                    list.add(LocalRunRecord.fromJson(item));
+                  } catch (_) {
+                    // Skip only the corrupted entry, preserving valid runs.
+                  }
                 }
               }
-              parsed[e.key] = list;
+              if (list.isNotEmpty) {
+                parsed[e.key] = list;
+              }
             }
           }
           personalScores = parsed;
         }
-      } catch (_) {
-        // Keep other persisted save fields intact if personalScores JSON is malformed.
+      } catch (e) {
+        saveFailureCount++;
+        onSaveError?.call(e);
       }
     }
 
-    final rawStyle = prefs.getString(_kPlayStyleHistory);
-    if (rawStyle != null) {
+    final rawStyle = prefs.containsKey(_kPlayStyleHistory)
+        ? _readString(prefs, _kPlayStyleHistory, '')
+        : null;
+    if (rawStyle != null && rawStyle.isNotEmpty) {
       try {
         final decoded = jsonDecode(rawStyle);
         if (decoded is List<dynamic>) {
-          playStyleHistory = [
-            for (final e in decoded)
-              if (e is Map<String, dynamic>) PlayStyleMetrics.fromJson(e),
-          ];
+          final parsed = <PlayStyleMetrics>[];
+          for (final e in decoded) {
+            if (e is Map<String, dynamic>) {
+              try {
+                parsed.add(PlayStyleMetrics.fromJson(e));
+              } catch (_) {
+                // Skip only the corrupted entry.
+              }
+            }
+          }
+          playStyleHistory = parsed;
         }
-      } catch (_) {
-        // Keep other persisted save fields intact if playStyleHistory JSON is malformed.
+      } catch (e) {
+        saveFailureCount++;
+        onSaveError?.call(e);
       }
     }
 
     // Free Coins Hub fields
-    checkInStreak = prefs.getInt(_kCheckInStreak) ?? 0;
-    lastCheckInDate = prefs.getString(_kLastCheckInDate) ?? '';
-    checkInDoubledDate = prefs.getString(_kCheckInDoubledDate) ?? '';
-    lastFreeSpinDate = prefs.getString(_kLastFreeSpinDate) ?? '';
-    lastAdSpinDate = prefs.getString(_kLastAdSpinDate) ?? '';
-    adWatchDate = prefs.getString(_kAdWatchDate) ?? '';
-    adWatchCount = prefs.getInt(_kAdWatchCount) ?? 0;
-    questDate = prefs.getString(_kQuestDate) ?? '';
-    dailyLevelsCleared = prefs.getInt(_kDailyClears) ?? 0;
-    dailyMaxCombo = prefs.getInt(_kDailyMaxCombo) ?? 0;
-    dailyFiveStarEarned = prefs.getBool(_kDailyFiveStar) ?? false;
-    dailyClaimedQuests = (prefs.getStringList(_kDailyClaimedQuests) ?? const []).toSet();
-    giftDate = prefs.getString(_kGiftDate) ?? '';
-    giftClaimsToday = prefs.getInt(_kGiftClaimsToday) ?? 0;
-    lastGiftMs = prefs.getInt(_kLastGiftMs) ?? 0;
-    lastWeeklyShareMs = prefs.getInt(_kLastWeeklyShareMs) ?? 0;
-    referralCount = prefs.getInt(_kReferralCount) ?? 0;
-    starterDone = (prefs.getStringList(_kStarterDone) ?? const []).toSet();
-    starterClaimed = (prefs.getStringList(_kStarterClaimed) ?? const []).toSet();
-    _syncDailyBuckets();
+    checkInStreak = max(0, _readInt(prefs, _kCheckInStreak, 0));
+    lastCheckInDate = _readString(prefs, _kLastCheckInDate, '');
+    checkInDoubledDate = _readString(prefs, _kCheckInDoubledDate, '');
+    lastFreeSpinDate = _readString(prefs, _kLastFreeSpinDate, '');
+    lastAdSpinDate = _readString(prefs, _kLastAdSpinDate, '');
+    adWatchDate = _readString(prefs, _kAdWatchDate, '');
+    adWatchCount = _readInt(prefs, _kAdWatchCount, 0).clamp(0, dailyAdWatchCap);
+    questDate = _readString(prefs, _kQuestDate, '');
+    dailyLevelsCleared = max(0, _readInt(prefs, _kDailyClears, 0));
+    dailyMaxCombo = max(0, _readInt(prefs, _kDailyMaxCombo, 0));
+    dailyFiveStarEarned = _readBool(prefs, _kDailyFiveStar, false);
+    dailyClaimedQuests = (_readStringList(prefs, _kDailyClaimedQuests) ?? const []).toSet();
+    giftDate = _readString(prefs, _kGiftDate, '');
+    giftClaimsToday = _readInt(prefs, _kGiftClaimsToday, 0).clamp(0, giftBoxDailyCap);
+    lastGiftMs = max(0, _readInt(prefs, _kLastGiftMs, 0));
+    lastWeeklyShareMs = max(0, _readInt(prefs, _kLastWeeklyShareMs, 0));
+    referralCount = max(0, _readInt(prefs, _kReferralCount, 0));
+    starterDone = (_readStringList(prefs, _kStarterDone) ?? const []).toSet();
+    starterClaimed = (_readStringList(prefs, _kStarterClaimed) ?? const []).toSet();
 
-    final savedStage = prefs.getInt(_kRetryPoolStage) ?? 0;
+    final prevQuestDate = questDate;
+    final prevAdDate = adWatchDate;
+    final prevGiftDate = giftDate;
+    final prevFreeSpinsDate = freeSpinsDate;
+    final prevRetryDate = freeRetryDate;
+    final prevSkipDate = skipAdDate;
+    _syncDailyBuckets();
+    if (prevQuestDate != questDate ||
+        prevAdDate != adWatchDate ||
+        prevGiftDate != giftDate ||
+        prevFreeSpinsDate != freeSpinsDate ||
+        prevRetryDate != freeRetryDate ||
+        prevSkipDate != skipAdDate) {
+      needsSave = true;
+    }
+
+    final savedStage = max(0, _readInt(prefs, _kRetryPoolStage, 0));
     final activeStage = currentStage;
     if (playerTier == PlayerTier.free) {
       retryPoolStage = max(activeStage, savedStage);
       final today = _utcDateKey(DateTime.now().toUtc());
       if (freeRetryDate == today && prefs.containsKey(_kRetryPoolRemaining)) {
-        retryPoolRemaining = prefs.getInt(_kRetryPoolRemaining) ?? freeDailyRetryAllowance;
+        retryPoolRemaining = max(
+          0,
+          _readInt(prefs, _kRetryPoolRemaining, freeDailyRetryAllowance),
+        );
       } else {
         freeRetryDate = today;
         retryPoolRemaining = freeDailyRetryAllowance;
+        needsSave = true;
       }
     } else if (savedStage >= activeStage && savedStage > 0) {
       retryPoolStage = savedStage;
-      retryPoolRemaining = prefs.getInt(_kRetryPoolRemaining) ??
+      retryPoolRemaining = max(
+        0,
+        _readInt(
+          prefs,
+          _kRetryPoolRemaining,
           EconomyConfig.freeRetriesForStage(
             activeStage,
             lifetimeStars: lifetimeStars,
-          );
+          ),
+        ),
+      );
     } else {
       retryPoolStage = activeStage;
       retryPoolRemaining = EconomyConfig.freeRetriesForStage(
@@ -776,6 +929,7 @@ class ProgressService {
             lifetimeStars: lifetimeStars,
           ) +
           (playerTier == PlayerTier.adFree ? 1 : 0);
+      needsSave = true;
     }
 
     // 50★ Prestige Perk: +1 Free Daily Hint once per UTC day
@@ -783,9 +937,12 @@ class ProgressService {
     if (lifetimeStars >= 50 && lastDailyHintDate != today) {
       freeHints++;
       lastDailyHintDate = today;
+      needsSave = true;
     }
 
-    await save();
+    if (needsSave) {
+      await save();
+    }
   }
 
   /// Advances the Stage retry pool ONLY when entering a genuinely NEW higher Stage.
@@ -793,9 +950,13 @@ class ProgressService {
   /// Visiting an earlier Stage (e.g., Stage 1 while frontier is Stage 3) NEVER
   /// resets or refills free retries!
   void syncRetryPoolForStage(int stage) {
+    final prevQuestDate = questDate;
+    final prevRetryDate = freeRetryDate;
     _syncDailyBuckets();
+    var dirty = prevQuestDate != questDate || prevRetryDate != freeRetryDate;
     if (stage > retryPoolStage) {
       retryPoolStage = stage;
+      dirty = true;
       if (playerTier != PlayerTier.free) {
         retryPoolRemaining = EconomyConfig.freeRetriesForStage(
               stage,
@@ -806,6 +967,9 @@ class ProgressService {
       if (lifetimeStars >= 300) {
         freeHints++;
       }
+    }
+    if (dirty) {
+      save();
     }
   }
 
@@ -818,6 +982,7 @@ class ProgressService {
   }
 
   void grantRetries(int count) {
+    if (count <= 0) return;
     retryPoolRemaining += count;
     save();
   }
@@ -904,41 +1069,54 @@ class ProgressService {
     required int parEffort,
     required int bufferCapacity,
   }) {
+    final today = _utcDateKey(DateTime.now().toUtc());
     _syncDailyBuckets();
+
+    final clampedStars = stars.clamp(1, 5);
+    final isRepeatDaily = isDaily && lastDailyCompletedDate == today;
     final prevStars = isDaily ? 0 : (bestStars[address.globalLevel] ?? 0);
-    final isFirstClear = isDaily ? true : prevStars == 0;
+    final isFirstClear = isDaily ? !isRepeatDaily : prevStars == 0;
 
     final baseCoins = isFirstClear
         ? (isDaily ? 80 : address.baseCoinReward)
         : 0;
     final starDelta = isDaily
-        ? EconomyConfig.totalStarBonus(LevelRole.hard, stars)
+        ? (isRepeatDaily
+            ? 0
+            : EconomyConfig.totalStarBonus(LevelRole.hard, clampedStars))
         : EconomyConfig.starBonusDelta(
             role: address.role,
             previousBestStars: prevStars,
-            newStars: stars,
+            newStars: clampedStars,
           );
 
     final isNewGenius = isGenius &&
-        (isDaily || !geniusLevels.contains(address.globalLevel));
+        (isDaily
+            ? !isRepeatDaily
+            : !geniusLevels.contains(address.globalLevel));
     final geniusBonus = isNewGenius ? EconomyConfig.geniusBonusCoins : 0;
 
     if (!isDaily) {
-      if (stars > prevStars) {
-        bestStars[address.globalLevel] = stars;
+      if (clampedStars > prevStars) {
+        bestStars[address.globalLevel] = clampedStars;
       }
       if (isGenius) {
         geniusLevels.add(address.globalLevel);
       }
     } else {
+      lastDailyCompletedDate = today;
       starterDone.add('daily');
     }
 
-    // Track daily mini-quests
-    dailyLevelsCleared++;
-    dailyMaxCombo = max(dailyMaxCombo, telemetry.maxCombo);
-    if (stars >= 5) {
-      dailyFiveStarEarned = true;
+    // Track daily mini-quests (anti-farm: count first-time clears & genuine star gains)
+    if (isFirstClear) {
+      dailyLevelsCleared++;
+    }
+    if (!isRepeatDaily) {
+      dailyMaxCombo = max(dailyMaxCombo, telemetry.maxCombo);
+      if (clampedStars >= 5 && (isFirstClear || clampedStars > prevStars)) {
+        dailyFiveStarEarned = true;
+      }
     }
 
     var chestCoins = 0;
@@ -966,7 +1144,7 @@ class ProgressService {
         playerEffort: telemetry.playerEffort,
         parEffort: parEffort,
         elapsedSeconds: telemetry.elapsedSeconds,
-        stars: stars,
+        stars: clampedStars,
         isGenius: isGenius,
         timestampMs: DateTime.now().millisecondsSinceEpoch,
       ),
@@ -997,98 +1175,145 @@ class ProgressService {
       stageChestCoinsEarned: chestCoins,
       stageChestBoostersEarned: chestBoosters,
       previousBestStars: prevStars,
-      newStars: stars,
+      newStars: clampedStars,
       isNewGenius: isNewGenius,
       isFirstClear: isFirstClear,
     );
   }
 
-  Future<void> save() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_kStageNumber, currentGlobalLevel);
-    await prefs.setInt(_kCoins, coins);
-    await prefs.setBool(_kHaptics, hapticsEnabled);
-    await prefs.setBool(_kSfx, sfxEnabled);
-    await prefs.setBool(_kShowLiveMovesHud, showLiveMovesHud);
-    await prefs.setString(_kPlayerTier, playerTier.name);
-    await prefs.setString(_kFreeRetryDate, freeRetryDate);
-    await prefs.setString(_kSkipAdDate, skipAdDate);
-    await prefs.setInt(_kSkipAdRemaining, skipAdTicketsRemaining);
-    await prefs.setString(_kFreeSpinsDate, freeSpinsDate);
-    await prefs.setInt(_kFreeSpinsUsedToday, freeSpinsUsedToday);
-    await prefs.setBool(_kAgeGateDone, ageGateCompleted);
-    await prefs.setBool(_kIsMinor, isMinorUser);
-    await prefs.setBool(_kPersonalizedAds, personalizedAdsConsent);
-    await prefs.setString(_kLastFullOpeningDate, lastFullOpeningDate);
-    await prefs.setString(_kSelectedTheme, selectedThemeId);
-    await prefs.setString(_kLanguageCode, languageCode);
-    await prefs.setInt(_kFreeHints, freeHints);
-    await prefs.setInt(_kFreeUndos, freeUndos);
-    await prefs.setInt(_kRetryPoolStage, retryPoolStage);
-    await prefs.setInt(_kRetryPoolRemaining, retryPoolRemaining);
-    await prefs.setString(_kDailyHintDate, lastDailyHintDate);
-    await prefs.setStringList(_kUnlockedThemes, unlockedThemes.toList());
-    await prefs.setString(
-      _kBestStars,
-      jsonEncode({
-        for (final e in bestStars.entries) '${e.key}': e.value,
-      }),
-    );
-    await prefs.setStringList(
-      _kGeniusLevels,
-      geniusLevels.map((e) => '$e').toList(),
-    );
-    await prefs.setStringList(
-      _kClaimedChests,
-      claimedStageChests.map((e) => '$e').toList(),
-    );
-    await prefs.setStringList(
-      _kCompletedTrainings,
-      completedTrainingStages.map((e) => '$e').toList(),
-    );
-    await prefs.setStringList(
-      _kClaimedVaults,
-      claimedStageVaults.toList(),
-    );
-    await prefs.setString(
-      _kPersonalScores,
-      jsonEncode({
-        for (final e in personalScores.entries)
-          e.key: e.value.map((r) => r.toJson()).toList(),
-      }),
-    );
-    await prefs.setString(
-      _kPlayStyleHistory,
-      jsonEncode(playStyleHistory.map((e) => e.toJson()).toList()),
-    );
-
-    // Save Free Coins Hub state
-    await prefs.setInt(_kCheckInStreak, checkInStreak);
-    await prefs.setString(_kLastCheckInDate, lastCheckInDate);
-    await prefs.setString(_kCheckInDoubledDate, checkInDoubledDate);
-    await prefs.setString(_kLastFreeSpinDate, lastFreeSpinDate);
-    await prefs.setString(_kLastAdSpinDate, lastAdSpinDate);
-    await prefs.setString(_kAdWatchDate, adWatchDate);
-    await prefs.setInt(_kAdWatchCount, adWatchCount);
-    await prefs.setString(_kQuestDate, questDate);
-    await prefs.setInt(_kDailyClears, dailyLevelsCleared);
-    await prefs.setInt(_kDailyMaxCombo, dailyMaxCombo);
-    await prefs.setBool(_kDailyFiveStar, dailyFiveStarEarned);
-    await prefs.setStringList(_kDailyClaimedQuests, dailyClaimedQuests.toList());
-    await prefs.setString(_kGiftDate, giftDate);
-    await prefs.setInt(_kGiftClaimsToday, giftClaimsToday);
-    await prefs.setInt(_kLastGiftMs, lastGiftMs);
-    await prefs.setInt(_kLastWeeklyShareMs, lastWeeklyShareMs);
-    await prefs.setInt(_kReferralCount, referralCount);
-    await prefs.setStringList(_kStarterDone, starterDone.toList());
-    await prefs.setStringList(_kStarterClaimed, starterClaimed.toList());
+  /// Coalesces overlapping save requests onto a single serialized write loop so
+  /// stale snapshots can never overwrite newer in-memory state, and every caller
+  /// awaits the completion of the flushed write containing its latest mutations.
+  Future<void> save() {
+    final active = _activeSaveFuture;
+    if (active != null) {
+      _savePending = true;
+      return active;
+    }
+    final completer = Completer<void>();
+    _activeSaveFuture = completer.future;
+    () async {
+      try {
+        do {
+          _savePending = false;
+          await _writeSnapshot();
+        } while (_savePending);
+      } finally {
+        _activeSaveFuture = null;
+        if (!completer.isCompleted) completer.complete();
+      }
+    }();
+    return completer.future;
   }
 
+  Future<void> _writeSnapshot() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final results = <bool>[
+        await prefs.setInt(_kSchemaVersion, currentSchemaVersion),
+        await prefs.setInt(_kStageNumber, max(1, currentGlobalLevel)),
+        await prefs.setInt(_kCoins, max(0, coins)),
+        await prefs.setBool(_kHaptics, hapticsEnabled),
+        await prefs.setBool(_kSfx, sfxEnabled),
+        await prefs.setBool(_kMusicEnabled, musicEnabled),
+        await prefs.setDouble(_kMusicVolume, musicVolume.clamp(0.0, 1.0)),
+        await prefs.setDouble(_kSfxVolume, sfxVolume.clamp(0.0, 1.0)),
+        await prefs.setBool(_kReducedAnimations, reducedAnimations),
+        await prefs.setBool(_kColorBlindSymbols, colorBlindSymbols),
+        await prefs.setBool(_kShowLiveMovesHud, showLiveMovesHud),
+        await prefs.setString(_kPlayerTier, playerTier.name),
+        await prefs.setString(_kFreeRetryDate, freeRetryDate),
+        await prefs.setString(_kSkipAdDate, skipAdDate),
+        await prefs.setInt(_kSkipAdRemaining, max(0, skipAdTicketsRemaining)),
+        await prefs.setString(_kFreeSpinsDate, freeSpinsDate),
+        await prefs.setInt(_kFreeSpinsUsedToday, max(0, freeSpinsUsedToday)),
+        await prefs.setBool(_kAgeGateDone, ageGateCompleted),
+        await prefs.setBool(_kIsMinor, isMinorUser),
+        await prefs.setBool(_kPersonalizedAds, personalizedAdsConsent),
+        await prefs.setString(_kLastFullOpeningDate, lastFullOpeningDate),
+        await prefs.setString(_kLastDailyCompletedDate, lastDailyCompletedDate),
+        await prefs.setString(_kSelectedTheme, selectedThemeId),
+        await prefs.setString(_kLanguageCode, languageCode),
+        await prefs.setInt(_kFreeHints, max(0, freeHints)),
+        await prefs.setInt(_kFreeUndos, max(0, freeUndos)),
+        await prefs.setInt(_kRetryPoolStage, max(1, retryPoolStage)),
+        await prefs.setInt(_kRetryPoolRemaining, max(0, retryPoolRemaining)),
+        await prefs.setString(_kDailyHintDate, lastDailyHintDate),
+        await prefs.setStringList(_kUnlockedThemes, unlockedThemes.toList()),
+        await prefs.setString(
+          _kBestStars,
+          jsonEncode({
+            for (final e in bestStars.entries)
+              '${e.key}': e.value.clamp(1, 5),
+          }),
+        ),
+        await prefs.setStringList(
+          _kGeniusLevels,
+          geniusLevels.map((e) => '$e').toList(),
+        ),
+        await prefs.setStringList(
+          _kClaimedChests,
+          claimedStageChests.map((e) => '$e').toList(),
+        ),
+        await prefs.setStringList(
+          _kCompletedTrainings,
+          completedTrainingStages.map((e) => '$e').toList(),
+        ),
+        await prefs.setStringList(
+          _kClaimedVaults,
+          claimedStageVaults.toList(),
+        ),
+        await prefs.setString(
+          _kPersonalScores,
+          jsonEncode({
+            for (final e in personalScores.entries)
+              e.key: e.value.map((r) => r.toJson()).toList(),
+          }),
+        ),
+        await prefs.setString(
+          _kPlayStyleHistory,
+          jsonEncode(playStyleHistory.map((e) => e.toJson()).toList()),
+        ),
+        // Save Free Coins Hub state
+        await prefs.setInt(_kCheckInStreak, max(0, checkInStreak)),
+        await prefs.setString(_kLastCheckInDate, lastCheckInDate),
+        await prefs.setString(_kCheckInDoubledDate, checkInDoubledDate),
+        await prefs.setString(_kLastFreeSpinDate, lastFreeSpinDate),
+        await prefs.setString(_kLastAdSpinDate, lastAdSpinDate),
+        await prefs.setString(_kAdWatchDate, adWatchDate),
+        await prefs.setInt(_kAdWatchCount, max(0, adWatchCount)),
+        await prefs.setString(_kQuestDate, questDate),
+        await prefs.setInt(_kDailyClears, max(0, dailyLevelsCleared)),
+        await prefs.setInt(_kDailyMaxCombo, max(0, dailyMaxCombo)),
+        await prefs.setBool(_kDailyFiveStar, dailyFiveStarEarned),
+        await prefs.setStringList(
+          _kDailyClaimedQuests,
+          dailyClaimedQuests.toList(),
+        ),
+        await prefs.setString(_kGiftDate, giftDate),
+        await prefs.setInt(_kGiftClaimsToday, max(0, giftClaimsToday)),
+        await prefs.setInt(_kLastGiftMs, max(0, lastGiftMs)),
+        await prefs.setInt(_kLastWeeklyShareMs, max(0, lastWeeklyShareMs)),
+        await prefs.setInt(_kReferralCount, max(0, referralCount)),
+        await prefs.setStringList(_kStarterDone, starterDone.toList()),
+        await prefs.setStringList(_kStarterClaimed, starterClaimed.toList()),
+      ];
+      if (results.any((ok) => !ok)) {
+        final err = StateError('SharedPreferences returned false during save');
+        saveFailureCount++;
+        onSaveError?.call(err);
+      }
+    } catch (e) {
+      saveFailureCount++;
+      onSaveError?.call(e);
+    }
+  }
 
   /// Mandatory Google Play & GDPR/DPDP full local reset when user deletes account & data.
   Future<void> wipeAllData() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
+    schemaVersion = currentSchemaVersion;
     currentGlobalLevel = 1;
     coins = EconomyConfig.initialCoins;
     bestStars = {};
@@ -1109,22 +1334,36 @@ class ProgressService {
     languageCode = 'system';
     hapticsEnabled = true;
     sfxEnabled = true;
+    musicEnabled = true;
+    musicVolume = 0.42;
+    sfxVolume = 1.0;
+    reducedAnimations = false;
+    colorBlindSymbols = true;
     showLiveMovesHud = true;
     playerTier = PlayerTier.free;
+    freeRetryDate = '';
+    skipAdDate = '';
+    skipAdTicketsRemaining = 0;
+    freeSpinsDate = '';
+    freeSpinsUsedToday = 0;
     freeHints = 1;
     freeUndos = 1;
+    lastDailyHintDate = '';
+    lastDailyCompletedDate = '';
     playStyleHistory = [];
     checkInStreak = 0;
     lastCheckInDate = '';
     checkInDoubledDate = '';
     lastFreeSpinDate = '';
     lastAdSpinDate = '';
-    freeSpinsUsedToday = 0;
+    adWatchDate = '';
     adWatchCount = 0;
+    questDate = '';
     dailyLevelsCleared = 0;
     dailyMaxCombo = 0;
     dailyFiveStarEarned = false;
     dailyClaimedQuests = {};
+    giftDate = '';
     giftClaimsToday = 0;
     lastGiftMs = 0;
     lastWeeklyShareMs = 0;

@@ -28,6 +28,7 @@ class WinAchievementModal extends StatefulWidget {
   final VoidCallback onRetry;
   final VoidCallback onNext;
   final VoidCallback? onHome;
+  final bool reducedAnimations;
 
   const WinAchievementModal({
     super.key,
@@ -50,6 +51,7 @@ class WinAchievementModal extends StatefulWidget {
     required this.onRetry,
     required this.onNext,
     this.onHome,
+    this.reducedAnimations = false,
   });
 
   @override
@@ -60,6 +62,8 @@ class _WinAchievementModalState extends State<WinAchievementModal>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   bool _doubledApplied = false;
+  bool _isSharing = false;
+  bool _animStarted = false;
 
   @override
   void initState() {
@@ -67,7 +71,21 @@ class _WinAchievementModalState extends State<WinAchievementModal>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 850),
-    )..forward();
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_animStarted) return;
+    _animStarted = true;
+    final disable = widget.reducedAnimations ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    if (disable) {
+      _controller.value = 1.0;
+    } else {
+      _controller.forward();
+    }
   }
 
   @override
@@ -90,8 +108,8 @@ class _WinAchievementModalState extends State<WinAchievementModal>
     final isGenius = diff < 0;
     final diffText = diff == 0 ? '0' : (diff > 0 ? '+$diff' : '$diff');
     final diffColor = diff <= 0
-        ? const Color(0xFF2EC4B6)
-        : (diff <= 3 ? const Color(0xFFFFCA3A) : const Color(0xFFFF595E));
+        ? t.successColor
+        : (diff <= 3 ? t.warningText : t.dangerColor);
 
     final displayedCoins = widget.settlement.totalImmediateCoins +
         (_doubledApplied ? widget.settlement.baseCoinsEarned : 0);
@@ -118,7 +136,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
               borderRadius: BorderRadius.circular(26),
               border: Border.all(
                 color: (isGenius || widget.stars == 5
-                        ? const Color(0xFFFFCA3A)
+                        ? t.goldText
                         : t.accent)
                     .withAlpha(170),
                 width: 1.6,
@@ -348,16 +366,16 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                               ),
                             InkWell(
                               key: const ValueKey('move_legend_btn'),
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(18),
                               onTap: () => _showMoveLegend(context, l10n, t),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 2,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: 36,
+                                  minHeight: 36,
                                 ),
                                 child: Icon(
                                   Icons.help_outline_rounded,
-                                  size: 16,
+                                  size: 18,
                                   color: t.accent,
                                 ),
                               ),
@@ -419,26 +437,28 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                     ),
                     child: Column(
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
                           children: [
-                            const Text('🪙', style: TextStyle(fontSize: 17)),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const ClearLaneCoinIcon(size: 18, spin: false),
+                                const SizedBox(width: 6),
+                                Text(
                                   '+$displayedCoins',
                                   style: TextStyle(
                                     fontSize: 19,
                                     fontWeight: FontWeight.w900,
-                                    color: t.secondaryAccent,
+                                    color: t.goldText,
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
-                            if (widget.settlement.starBonusEarned > 0) ...[
-                              const SizedBox(width: 8),
+                            if (widget.settlement.starBonusEarned > 0)
                               Text(
                                 '+${widget.settlement.starBonusEarned} ★',
                                 style: TextStyle(
@@ -447,18 +467,15 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                                   color: t.accent,
                                 ),
                               ),
-                            ],
-                            if (widget.settlement.geniusBonusEarned > 0) ...[
-                              const SizedBox(width: 8),
-                              const Text(
-                                '+20 G',
+                            if (widget.settlement.geniusBonusEarned > 0)
+                              Text(
+                                '+${widget.settlement.geniusBonusEarned} ${l10n.t('targetGenius')}',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFFFFD166),
+                                  color: t.goldText,
                                 ),
                               ),
-                            ],
                           ],
                         ),
                         if (!widget.isDaily) ...[
@@ -493,13 +510,27 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                             const SizedBox(height: 6),
                             FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text(
-                                '${l10n.t('stageChestUnlocked', {'stage': widget.address.stage})} (+${widget.settlement.stageChestCoinsEarned} 🪙)',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFFFFCA3A),
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${l10n.t('stageChestUnlocked', {'stage': widget.address.stage})} (+${widget.settlement.stageChestCoinsEarned} ',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: t.goldText,
+                                    ),
+                                  ),
+                                  const ClearLaneCoinIcon(size: 13, spin: false),
+                                  Text(
+                                    ')',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: t.goldText,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -528,13 +559,14 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                                 widget.onDoubleBaseAd();
                               },
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFFFCA3A),
+                          foregroundColor: t.goldText,
                           side: BorderSide(
-                            color: const Color(0xFFFFCA3A).withAlpha(150),
+                            color: t.goldText.withAlpha(150),
                           ),
+                          minimumSize: const Size(0, 46),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
-                            vertical: 9,
+                            vertical: 10,
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -552,10 +584,10 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                             _doubledApplied
                                 ? l10n.t('adApplied')
                                 : (widget.skipAdTicketsLeft > 0
-                                    ? '${l10n.t('skipAdTicket', {'left': widget.skipAdTicketsLeft})} · +${widget.settlement.baseCoinsEarned} 🪙'
-                                    : l10n.t('watchAd2x', {
+                                    ? '${l10n.t('skipAdTicket', {'left': widget.skipAdTicketsLeft})} · +${widget.settlement.baseCoinsEarned}'
+                                    : '${l10n.t('watchAd2x', {
                                         'coins': widget.settlement.baseCoinsEarned,
-                                      })),
+                                      })} · ${l10n.t('previewTag')}'),
                             maxLines: 1,
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
@@ -570,39 +602,52 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                     width: double.infinity,
                     child: TextButton.icon(
                       key: const ValueKey('win_share_poster_btn'),
-                      onPressed: () async {
-                        final timeStr =
-                            _formatDuration(widget.telemetry.elapsedSeconds);
-                        final caption = widget.dailyShareText ??
-                            l10n.t('shareCaptionWin', {
-                              'stage': widget.address.stage,
-                              'level': widget.address.levelInStage,
-                              'stars': widget.stars,
-                              'effort': widget.telemetry.playerEffort,
-                              'time': timeStr,
-                              'url': ShareCardService.playStoreUrl,
-                            });
-                        await ShareCardService.sharePosterCard(
-                          context: context,
-                          theme: t,
-                          headline: widget.isDaily
-                              ? '${l10n.t('dailyTitle', {'date': widget.dailyLabel ?? ''})} · ${l10n.t('dailyCleared')}'
-                              : l10n.t('stageHud', {
-                                  'stage': widget.address.stage,
-                                  'level': widget.address.levelInStage,
-                                }),
-                          statLine:
-                              '${l10n.t('you')} ${widget.telemetry.playerEffort} / ${l10n.t('par')} ${widget.par.parEffort}  •  $timeStr',
-                          subtitle:
-                              '${l10n.t('score')} ${widget.score}  •  ${l10n.skillLabel(widget.skillHighlight)}',
-                          badgeLine: l10n.t('posterBeatScore'),
-                          caption: caption,
-                          stars: widget.stars,
-                          isGenius: isGenius,
-                          shareTitle: l10n.t('shareApp'),
-                          fileName: 'clearlane_victory.png',
-                        );
-                      },
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: _isSharing
+                          ? null
+                          : () async {
+                              setState(() => _isSharing = true);
+                              try {
+                                final timeStr = _formatDuration(
+                                  widget.telemetry.elapsedSeconds,
+                                );
+                                final caption = widget.dailyShareText ??
+                                    l10n.t('shareCaptionWin', {
+                                      'stage': widget.address.stage,
+                                      'level': widget.address.levelInStage,
+                                      'stars': widget.stars,
+                                      'effort': widget.telemetry.playerEffort,
+                                      'time': timeStr,
+                                      'url': ShareCardService.playStoreUrl,
+                                    });
+                                await ShareCardService.sharePosterCard(
+                                  context: context,
+                                  theme: t,
+                                  headline: widget.isDaily
+                                      ? '${l10n.t('dailyTitle', {'date': widget.dailyLabel ?? ''})} · ${l10n.t('dailyCleared')}'
+                                      : l10n.t('stageHud', {
+                                          'stage': widget.address.stage,
+                                          'level': widget.address.levelInStage,
+                                        }),
+                                  statLine:
+                                      '${l10n.t('you')} ${widget.telemetry.playerEffort} / ${l10n.t('par')} ${widget.par.parEffort}  •  $timeStr',
+                                  subtitle:
+                                      '${l10n.t('score')} ${widget.score}  •  ${l10n.skillLabel(widget.skillHighlight)}',
+                                  badgeLine: l10n.t('posterBeatScore'),
+                                  caption: caption,
+                                  stars: widget.stars,
+                                  isGenius: isGenius,
+                                  shareTitle: l10n.t('shareApp'),
+                                  fileName: 'clearlane_victory.png',
+                                );
+                              } finally {
+                                if (mounted) {
+                                  setState(() => _isSharing = false);
+                                }
+                              }
+                            },
                       icon: Icon(Icons.share_rounded, size: 17, color: t.accent),
                       label: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -624,8 +669,8 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                     children: [
                       if (widget.onHome != null) ...[
                         SizedBox(
-                          width: 44,
-                          height: 44,
+                          width: 48,
+                          height: 48,
                           child: OutlinedButton(
                             key: const ValueKey('win_home_btn'),
                             onPressed: widget.onHome,
@@ -637,7 +682,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                                 borderRadius: BorderRadius.circular(14),
                               ),
                             ),
-                            child: const Icon(Icons.home_rounded, size: 20),
+                            child: const Icon(Icons.home_rounded, size: 22),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -648,6 +693,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                           style: OutlinedButton.styleFrom(
                             foregroundColor: t.textPrimary,
                             side: BorderSide(color: t.textMuted.withAlpha(110)),
+                            minimumSize: const Size(0, 48),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 12,
@@ -677,7 +723,7 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                       Expanded(
                         flex: (widget.onHome == null && widget.stars >= 5) ? 2 : 1,
                         child: Arcade3DButton(
-                          height: 46,
+                          height: 48,
                           radius: 14,
                           topColor: t.accent,
                           bottomColor: HSLColor.fromColor(t.accent)
@@ -686,17 +732,23 @@ class _WinAchievementModalState extends State<WinAchievementModal>
                                     .clamp(0.0, 1.0),
                               )
                               .toColor(),
-                          textColor:
-                              t.isDark ? const Color(0xFF081617) : Colors.white,
+                          textColor: t.onAccent,
                           onPressed: widget.onNext,
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(
-                              '$nextLabel →',
-                              maxLines: 1,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  nextLabel,
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(Icons.arrow_forward_rounded, size: 18),
+                              ],
                             ),
                           ),
                         ),
@@ -1042,14 +1094,14 @@ class MoveLegendDialog extends StatelessWidget {
               color: theme.boardBg,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: const Color(0xFFFFCA3A).withAlpha(110),
+                color: theme.goldText.withAlpha(110),
               ),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.star_rounded,
-                  color: Color(0xFFFFCA3A),
+                  color: theme.goldText,
                   size: 20,
                 ),
                 const SizedBox(width: 8),

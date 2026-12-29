@@ -146,7 +146,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
         'stars': stars,
         'url': ShareCardService.playStoreUrl,
       });
-      await ShareCardService.sharePosterCard(
+      final shared = await ShareCardService.sharePosterCard(
         context: context,
         theme: t,
         headline: l10n.t('posterBeatMe'),
@@ -158,11 +158,13 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
         shareTitle: l10n.t('shareApp'),
         fileName: 'clearlane_invite.png',
       );
-      final bonus = widget.progress.recordSocialShareAndMaybeGrantWeeklyBonus();
-      if (bonus > 0) {
-        widget.onChanged();
-        SoundService.instance.playCoinGain();
-        _toast('+$bonus ${l10n.t('freeCoins')}!');
+      if (shared) {
+        final bonus = widget.progress.recordSocialShareAndMaybeGrantWeeklyBonus();
+        if (bonus > 0) {
+          widget.onChanged();
+          SoundService.instance.playCoinGain();
+          _toast('+$bonus ${l10n.t('freeCoins')}!');
+        }
       }
     } finally {
       if (mounted) setState(() => _isSharing = false);
@@ -289,37 +291,37 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                       color: const Color(0xFFFFD84D),
                                     ),
                                   ),
-                                  child: const Text(
-                                    'VIP 2×',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w900,
-                                      color: Color(0xFFFFF3A1),
+                                    child: Text(
+                                      'VIP 2×',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: t.goldText,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 5),
-                              ],
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFD84D).withAlpha(35),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: const Color(0xFFFFD84D).withAlpha(110),
+                                  const SizedBox(width: 5),
+                                ],
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
                                   ),
-                                ),
-                                child: Text(
-                                  '${p.checkInStreak}/7',
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: Color(0xFFFFE066),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFD84D).withAlpha(35),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: const Color(0xFFFFD84D).withAlpha(110),
+                                    ),
                                   ),
-                                ),
+                                  child: Text(
+                                    '${p.checkInStreak}/7',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: t.goldText,
+                                    ),
+                                  ),
                               ),
                             ],
                           ),
@@ -359,8 +361,9 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                         // 3. Watch Video Ads (5/day cap, +60 each + +50 chest) — Emerald Arcade3DButton
                         _buildSectionCard(
                           t: t,
-                          accent: const Color(0xFF22E59B),
-                          title: '${p.adWatchesToday}/${ProgressService.dailyAdWatchCap}',
+                          accent: t.successColor,
+                          title:
+                              '${l10n.t('watchVideoCoins').split(' (').first} · ${p.adWatchesToday}/${ProgressService.dailyAdWatchCap}',
                           icon: Icons.play_circle_fill_rounded,
                           trailing: Container(
                             padding: const EdgeInsets.symmetric(
@@ -368,18 +371,18 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                               vertical: 2.5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF22E59B).withAlpha(32),
+                              color: t.successColor.withAlpha(t.isDark ? 32 : 24),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: const Color(0xFF22E59B).withAlpha(120),
+                                color: t.successColor.withAlpha(130),
                               ),
                             ),
                             child: Text(
                               l10n.t('previewTag'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w900,
-                                color: Color(0xFF6EF7D2),
+                                color: t.cyanText,
                               ),
                             ),
                           ),
@@ -506,7 +509,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w800,
-                                        color: const Color(0xFFFFE066),
+                                        color: t.goldText,
                                       ),
                                     ),
                                   ),
@@ -515,11 +518,11 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                               const SizedBox(height: 10),
                               Arcade3DButton(
                                 key: const ValueKey('share_poster_btn'),
-                                height: 46,
-                                topColor: const Color(0xFF53C9FF),
-                                bottomColor: const Color(0xFF1982C4),
+                                height: 48,
+                                topColor: const Color(0xFF0284C7),
+                                bottomColor: const Color(0xFF0369A1),
                                 textColor: Colors.white,
-                                shimmer: true,
+                                shimmer: false,
                                 onPressed: _isSharing
                                     ? null
                                     : () => _shareInvitePoster(l10n, t),
@@ -874,8 +877,10 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                         fontSize: 13.5,
                         fontWeight: FontWeight.w900,
                         color: isDone
-                            ? const Color(0xFF22E59B)
-                            : const Color(0xFFFFE066),
+                            ? const Color(0xFF4ADEB0)
+                            : (isNext
+                                ? const Color(0xFFFFE066)
+                                : t.goldText),
                       ),
                     ),
                     if (r.hints > 0)
@@ -1058,7 +1063,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
               topColor: const Color(0xFFFFE45E),
               bottomColor: const Color(0xFFF59E0B),
               textColor: const Color(0xFF2B1700),
-              shimmer: true,
+              shimmer: false,
               onPressed: () {
                 final reward = p.claimDailyCheckIn();
                 if (reward != null) {
@@ -1084,11 +1089,11 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
             key: _checkinBtnKey,
             child: Arcade3DButton(
               key: const ValueKey('double_checkin_ad_btn'),
-              height: 46,
+              height: 48,
               topColor: const Color(0xFF22E59B),
               bottomColor: const Color(0xFF059669),
               textColor: const Color(0xFF052E16),
-              shimmer: true,
+              shimmer: false,
               onPressed: () {
                 final extra = p.doubleTodayCheckInViaAd();
                 if (extra > 0) {
@@ -1113,11 +1118,11 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                   .sevenDayRewards[p.nextCheckInDayIndex]
                                   .coins,
                             })
-                          : l10n.t('doubleGiftAd', {
+                          : '${l10n.t('doubleGiftAd', {
                               'coins': ProgressService
                                   .sevenDayRewards[p.nextCheckInDayIndex]
                                   .coins,
-                            }),
+                            })} · ${l10n.t('previewTag')}',
                       maxLines: 1,
                       style: const TextStyle(fontSize: 13.5),
                     ),
@@ -1130,10 +1135,10 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
           Center(
             child: Text(
               '✓ ${l10n.t('claimed')}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF22E59B),
+                color: t.successColor,
               ),
             ),
           ),
@@ -1176,7 +1181,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                   Icons.card_giftcard_rounded,
                   size: 26,
                   color: p.canClaimGiftBox
-                      ? const Color(0xFFFFD84D)
+                      ? t.goldText
                       : const Color(0xFFA78BFA).withAlpha(140),
                 ),
               ),
@@ -1189,7 +1194,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w900,
-                    color: const Color(0xFFFFE066),
+                    color: t.goldText,
                   ),
                 ),
               ),
@@ -1205,7 +1210,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                 topColor: const Color(0xFFA78BFA),
                 bottomColor: const Color(0xFF7C3AED),
                 textColor: Colors.white,
-                shimmer: true,
+                shimmer: false,
                 onPressed: () {
                   final c = p.claimGiftBox();
                   setState(() {});
@@ -1387,47 +1392,47 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 84,
+            width: 88,
             child: ready
                 ? Builder(
                     builder: (btnCtx) => Arcade3DButton(
-                    height: 36,
-                    radius: 12,
-                    topColor: const Color(0xFFFFE45E),
-                    bottomColor: const Color(0xFFF59E0B),
-                    textColor: const Color(0xFF2B1700),
-                    shimmer: true,
-                    onPressed: () {
-                      final box = btnCtx.findRenderObject() as RenderBox?;
-                      final pos = (box != null && box.hasSize)
-                          ? box.localToGlobal(box.size.center(Offset.zero))
-                          : null;
-                      onClaim(pos);
-                    },
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        l10n.t('claim'),
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
+                      height: 44,
+                      radius: 12,
+                      topColor: const Color(0xFFFFE45E),
+                      bottomColor: const Color(0xFFF59E0B),
+                      textColor: const Color(0xFF2B1700),
+                      shimmer: false,
+                      onPressed: () {
+                        final box = btnCtx.findRenderObject() as RenderBox?;
+                        final pos = (box != null && box.hasSize)
+                            ? box.localToGlobal(box.size.center(Offset.zero))
+                            : null;
+                        onClaim(pos);
+                      },
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          l10n.t('claim'),
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
                     ),
-                    ),
                   )
                 : Container(
-                    height: 34,
+                    height: 36,
                     decoration: BoxDecoration(
                       color: claimed
-                          ? const Color(0xFF0E4A45).withAlpha(180)
+                          ? t.successColor.withAlpha(32)
                           : t.slotBg,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: claimed
-                            ? const Color(0xFF22E59B).withAlpha(140)
-                            : Colors.white.withAlpha(24),
+                            ? t.successColor.withAlpha(140)
+                            : t.surfaceBorder,
                       ),
                     ),
                     child: Center(
@@ -1446,9 +1451,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w900,
-                                color: claimed
-                                    ? const Color(0xFF22E59B)
-                                    : const Color(0xFFFFE066),
+                                color: claimed ? t.successColor : t.goldText,
                               ),
                             ),
                           ],

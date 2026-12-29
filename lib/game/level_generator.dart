@@ -153,7 +153,7 @@ class LevelGenerator {
 
       final winRate = _greedyBotWinRate(
         candidate,
-        trials: 10,
+        trials: 24,
         seed: baseSeed + offset * 37,
       );
       if (winRate < bestBotWinRate) {
@@ -205,6 +205,13 @@ class LevelGenerator {
       targetArrows = 12; // 75% density
       colorVariety = 3;
       gateChoices = const [3];
+    } else if (stageIndex == 1 && levelInStage == 4) {
+      // Explicit Stage 1 Relief breather (14 arrows vs 18 on L3/L5)
+      rows = 5;
+      cols = 5;
+      targetArrows = 14;
+      colorVariety = 4;
+      gateChoices = const [2, 3];
     } else if (stageIndex == 1 && levelInStage <= 5) {
       rows = 5;
       cols = 5;
@@ -260,7 +267,7 @@ class LevelGenerator {
       } else {
         desiredStones = isBossSlot ? 4 : 3;
       }
-      final pad = rows >= 7 ? 7 : (rows == 6 ? 5 : 4);
+      final pad = rows >= 7 ? 6 : (rows == 6 ? (isBossSlot ? 4 : 5) : 4);
       final maxArrowsWithStones = (rows * cols) - desiredStones - pad;
       if (targetArrows > maxArrowsWithStones) {
         targetArrows = maxArrowsWithStones;
@@ -445,6 +452,61 @@ class LevelGenerator {
       }
     }
 
+    if (placed.isEmpty && exitColors.isNotEmpty) {
+      // Never return an empty, unwinnable board silently. Retry stone-free
+      // reverse construction across up to 40 deterministic shuffles.
+      var foundValid = false;
+      for (var attempt = 0; attempt < 40; attempt++) {
+        final fallbackRng = Random(seed ^ (0x5A3C9 + attempt * 997));
+        final retryArrows = <ArrowTile>[];
+        final fallbackGrid =
+            List.generate(rows, (_) => List.filled(cols, false));
+        var ok = true;
+        for (var i = exitColors.length - 1; i >= 0; i--) {
+          final empty = <(int, int)>[];
+          for (var r = 0; r < rows; r++) {
+            for (var c = 0; c < cols; c++) {
+              if (!fallbackGrid[r][c]) empty.add((r, c));
+            }
+          }
+          empty.shuffle(fallbackRng);
+          ArrowTile? found;
+          for (final pos in empty) {
+            final dirs = List<ArrowDirection>.from(ArrowDirection.values)
+              ..shuffle(fallbackRng);
+            for (final d in dirs) {
+              if (_isRayClear(pos.$1, pos.$2, d, rows, cols, fallbackGrid)) {
+                found = ArrowTile(
+                  id: i + 1,
+                  row: pos.$1,
+                  col: pos.$2,
+                  direction: d,
+                  arrowColor: exitColors[i],
+                );
+                break;
+              }
+            }
+            if (found != null) break;
+          }
+          if (found == null) {
+            ok = false;
+            break;
+          }
+          fallbackGrid[found.row][found.col] = true;
+          retryArrows.add(found);
+        }
+        if (ok) {
+          placed = retryArrows;
+          placedStones = const [];
+          foundValid = true;
+          break;
+        }
+      }
+      if (!foundValid) {
+        throw StateError('LevelGenerator failed to place arrows for seed $seed');
+      }
+    }
+
     placed.sort((a, b) => a.id.compareTo(b.id));
 
     // Apply Milestone 4 per-tile modifiers (Mystery `?` and Ice 2-Tap)
@@ -625,6 +687,10 @@ class LevelGenerator {
           break;
         }
 
+        if (gIdx >= level.gates.length) {
+          won = false;
+          break;
+        }
         final target = level.gates[gIdx].arrowColor;
         final matches = free.where((a) => a.arrowColor == target).toList();
         final pick = matches.isNotEmpty
@@ -655,13 +721,14 @@ class LevelGenerator {
           }
         }
 
-        if (buf.length > level.bufferCapacity) {
+        if (buf.length >= level.bufferCapacity &&
+            !(alive.isEmpty && buf.isEmpty)) {
           won = false;
           break;
         }
       }
 
-      if (won) wins++;
+      if (won && buf.isEmpty && gIdx == level.gates.length) wins++;
     }
 
     return wins / trials;

@@ -200,14 +200,22 @@ class LocalRunRecord {
       };
 
   factory LocalRunRecord.fromJson(Map<String, dynamic> json) {
+    int readInt(String key, int fallback) {
+      final v = json[key];
+      if (v is num && v.isFinite) return v.toInt();
+      if (v is String) return int.tryParse(v) ?? fallback;
+      return fallback;
+    }
+
+    final rawStars = readInt('stars', 1);
     return LocalRunRecord(
-      score: (json['score'] as num?)?.toInt() ?? 0,
-      playerEffort: (json['effort'] as num?)?.toInt() ?? 0,
-      parEffort: (json['par'] as num?)?.toInt() ?? 0,
-      elapsedSeconds: (json['time'] as num?)?.toInt() ?? 0,
-      stars: (json['stars'] as num?)?.toInt() ?? 1,
+      score: readInt('score', 0).clamp(0, 99999999),
+      playerEffort: readInt('effort', 0).clamp(0, 99999),
+      parEffort: readInt('par', 0).clamp(0, 99999),
+      elapsedSeconds: readInt('time', 0).clamp(0, 8640000),
+      stars: rawStars.clamp(1, 5),
       isGenius: json['genius'] == true,
-      timestampMs: (json['ts'] as num?)?.toInt() ?? 0,
+      timestampMs: readInt('ts', 0).clamp(0, 9999999999999),
     );
   }
 }
@@ -236,12 +244,20 @@ class PlayStyleMetrics {
       };
 
   factory PlayStyleMetrics.fromJson(Map<String, dynamic> json) {
+    int readMetric(String key) {
+      final v = json[key];
+      final n = (v is num && v.isFinite)
+          ? v.toInt()
+          : (v is String ? (int.tryParse(v) ?? 50) : 50);
+      return n.clamp(0, 100);
+    }
+
     return PlayStyleMetrics(
-      planning: (json['pl'] as num?)?.toInt() ?? 50,
-      precision: (json['pr'] as num?)?.toInt() ?? 50,
-      memory: (json['me'] as num?)?.toInt() ?? 50,
-      speed: (json['sp'] as num?)?.toInt() ?? 50,
-      focus: (json['fo'] as num?)?.toInt() ?? 50,
+      planning: readMetric('pl'),
+      precision: readMetric('pr'),
+      memory: readMetric('me'),
+      speed: readMetric('sp'),
+      focus: readMetric('fo'),
     );
   }
 }

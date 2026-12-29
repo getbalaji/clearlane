@@ -20,7 +20,6 @@ import 'package:clearlane/ui/free_coins_sheet.dart';
 import 'package:clearlane/ui/home_screen.dart';
 import 'package:clearlane/ui/liquid_lanes_opening.dart';
 import 'package:clearlane/ui/live_move_strip.dart';
-import 'package:clearlane/ui/prestige_watermarks.dart';
 import 'package:clearlane/ui/lucky_arrow_lanes.dart';
 import 'package:clearlane/ui/modals.dart';
 import 'package:clearlane/ui/win_modal.dart';
@@ -1473,7 +1472,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 120));
       for (final leak in [
         'Jewel Sapphire',
         'Daylight Linen',
@@ -1585,6 +1584,278 @@ void main() {
           reason: 'Overflow in ${entry.$1} for locale $locale',
         );
       }
+    }
+  });
+
+  testWidgets('Light themes (daylight_linen & pastel_horizon) and 1920x1080 FHD landscape render cleanly with zero overflow', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+
+    for (final themeId in ['daylight_linen', 'pastel_horizon']) {
+      progress.selectedThemeId = themeId;
+      for (final size in [const Size(320, 568), const Size(1920, 1080)]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final t = ThemeCatalog.byId(themeId);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: const [
+              AppStrings.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: ClearLaneHomeScreen(
+              progress: progress,
+              pausedRun: null,
+              onPlayFrontier: () {},
+              onResumePaused: () {},
+              onPlaySpecificLevel: (_) {},
+              onRetryPaused: () {},
+              onPlayDaily: () {},
+              onStartPractice: (_) {},
+              onLanguageChanged: (_) {},
+              onStateChanged: () {},
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Home overflow on $themeId at ${size.width}x${size.height}',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: const [
+              AppStrings.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: Scaffold(
+              body: Center(
+                child: WinAchievementModal(
+                  theme: t,
+                  address: StageBlueprint.forGlobalLevel(10),
+                  isDaily: false,
+                  dailyLabel: null,
+                  telemetry: const RunTelemetry(
+                    arrowCount: 16,
+                    bufferParks: 1,
+                    blockedTaps: 0,
+                    undosUsed: 0,
+                    maxCombo: 5,
+                    maxDrainChain: 2,
+                    peakBufferCount: 1,
+                    elapsedSeconds: 30,
+                  ),
+                  par: const ParEstimate(parEffort: 18, parParks: 2),
+                  stars: 5,
+                  score: 2100,
+                  skillHighlight: SkillHighlightType.spatialPlanning,
+                  settlement: const WinSettlement(
+                    baseCoinsEarned: 45,
+                    starBonusEarned: 25,
+                    geniusBonusEarned: 20,
+                    stageChestCoinsEarned: 150,
+                    stageChestBoostersEarned: 0,
+                    previousBestStars: 0,
+                    newStars: 5,
+                    isNewGenius: true,
+                    isFirstClear: true,
+                  ),
+                  personalTopRuns: const [],
+                  benchmarks: StageBlueprint.targetBenchmarks(
+                    arrowCount: 16,
+                    parEffort: 18,
+                    role: LevelRole.boss,
+                  ),
+                  stageRetriesRemaining: 5,
+                  dailyShareText: null,
+                  onDoubleBaseAd: () {},
+                  onRetry: () {},
+                  onNext: () {},
+                  onHome: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'WinModal overflow on $themeId at ${size.width}x${size.height}',
+        );
+      }
+    }
+  });
+
+  testWidgets('Settings toggles persist Music, Reduced Motion, and Color-Blind Symbols, and WinModal honors disableAnimations', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final progress = ProgressService();
+    await progress.load();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: SettingsRoadmapSheet(
+            progress: progress,
+            activeStage: 2,
+            onLanguageChanged: (_) {},
+            onStartPractice: () {},
+            onStateChanged: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(progress.musicEnabled, isTrue);
+    expect(progress.reducedAnimations, isFalse);
+    expect(progress.colorBlindSymbols, isTrue);
+
+    final musicSwitch = find.byKey(const ValueKey('settings_music_switch'));
+    await tester.ensureVisible(musicSwitch);
+    await tester.tap(musicSwitch);
+    await tester.pump();
+    expect(progress.musicEnabled, isFalse);
+
+    final motionSwitch = find.byKey(const ValueKey('settings_reduced_motion_switch'));
+    await tester.ensureVisible(motionSwitch);
+    await tester.tap(motionSwitch);
+    await tester.pump();
+    expect(progress.reducedAnimations, isTrue);
+
+    final cbSwitch = find.byKey(const ValueKey('settings_color_blind_switch'));
+    await tester.ensureVisible(cbSwitch);
+    await tester.tap(cbSwitch);
+    await tester.pump();
+    expect(progress.colorBlindSymbols, isFalse);
+
+    // WinAchievementModal settles immediately (scale == 1.0) under disableAnimations: true
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: WinAchievementModal(
+            theme: ThemeCatalog.byId('arcade_cobalt'),
+            address: StageBlueprint.forGlobalLevel(1),
+            isDaily: false,
+            dailyLabel: null,
+            telemetry: const RunTelemetry(
+              arrowCount: 10,
+              bufferParks: 0,
+              blockedTaps: 0,
+              undosUsed: 0,
+              maxCombo: 2,
+              maxDrainChain: 0,
+              peakBufferCount: 0,
+              elapsedSeconds: 18,
+            ),
+            par: const ParEstimate(parEffort: 10, parParks: 0),
+            stars: 5,
+            score: 1200,
+            skillHighlight: SkillHighlightType.calmControl,
+            settlement: const WinSettlement(
+              baseCoinsEarned: 20,
+              starBonusEarned: 15,
+              geniusBonusEarned: 0,
+              stageChestCoinsEarned: 0,
+              stageChestBoostersEarned: 0,
+              previousBestStars: 0,
+              newStars: 5,
+              isNewGenius: false,
+              isFirstClear: true,
+            ),
+            personalTopRuns: const [],
+            benchmarks: StageBlueprint.targetBenchmarks(
+              arrowCount: 10,
+              parEffort: 10,
+            ),
+            stageRetriesRemaining: 5,
+            dailyShareText: null,
+            onDoubleBaseAd: () {},
+            onRetry: () {},
+            onNext: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final scaleWidget = tester.widget<ScaleTransition>(
+      find.descendant(
+        of: find.byType(WinAchievementModal),
+        matching: find.byType(ScaleTransition),
+      ).first,
+    );
+    expect(scaleWidget.scale.value, equals(1.0));
+  });
+
+  testWidgets('ClearLaneApp pauses background music on Home Hub when app leaves foreground and resumes on return', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      const ClearLaneApp(
+        skipOpening: true,
+        initialLocaleOverride: Locale('en'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(SoundService.instance.isMusicPausedForLifecycle, isFalse);
+    expect(SoundService.instance.shouldPlayMusic, isTrue);
+
+    for (final bgState in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.detached,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(bgState);
+      await tester.pump();
+      expect(
+        SoundService.instance.isMusicPausedForLifecycle,
+        isTrue,
+        reason: 'Music must pause when app enters $bgState',
+      );
+      expect(SoundService.instance.shouldPlayMusic, isFalse);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(
+        SoundService.instance.isMusicPausedForLifecycle,
+        isFalse,
+        reason: 'Music must resume when app returns to foreground',
+      );
     }
   });
 }
