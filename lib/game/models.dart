@@ -5,12 +5,12 @@ enum ArrowDirection { up, down, left, right }
 enum ArrowShape { circle, triangle, square, star, diamond, hexagon }
 
 enum ArrowColor {
-  coral(Color(0xFFFF595E), ArrowShape.circle, '🟥'),
-  ocean(Color(0xFF1982C4), ArrowShape.triangle, '🟦'),
-  emerald(Color(0xFF2EC4B6), ArrowShape.square, '🟩'),
-  amber(Color(0xFFFFCA3A), ArrowShape.star, '🟨'),
-  violet(Color(0xFF8338EC), ArrowShape.diamond, '🟪'),
-  tangerine(Color(0xFFFF924C), ArrowShape.hexagon, '🟧');
+  coral(Color(0xFFFF4F64), ArrowShape.circle, '🟥'),
+  ocean(Color(0xFF1F96F5), ArrowShape.triangle, '🟦'),
+  emerald(Color(0xFF00C996), ArrowShape.square, '🟩'),
+  amber(Color(0xFFFFD02C), ArrowShape.star, '🟨'),
+  violet(Color(0xFFCC5ED9), ArrowShape.diamond, '🟪'),
+  tangerine(Color(0xFFFF8624), ArrowShape.hexagon, '🟧');
 
   final Color color;
   final ArrowShape shape;

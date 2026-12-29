@@ -617,6 +617,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     );
     _game.loadLevel(snap.level, newTheme: _theme);
     _game.restoreArrows(snap.activeArrows);
+    _syncBoardGateRim();
     _game.setInputLocked(false);
 
     if (_elapsedSeconds > 0) {
@@ -749,6 +750,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       reduceMotion: widget.progress.reducedAnimations,
     );
     _game.loadLevel(training.level, newTheme: _theme);
+    _syncBoardGateRim();
     _game.setInputLocked(false);
     _game.setGuidedArrow(
       training.guidedSteps.isNotEmpty ? training.guidedSteps.first.arrowId : null,
@@ -833,6 +835,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       reduceMotion: widget.progress.reducedAnimations,
     );
     _game.loadLevel(nextLevel, newTheme: _theme);
+    _syncBoardGateRim();
     _game.setInputLocked(false);
     if (notify && mounted) setState(() {});
   }
@@ -1065,20 +1068,32 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     }
   }
 
+  void _syncBoardGateRim() {
+    _game.setActiveGateColor(
+      _activeGateIndex < _gates.length
+          ? _gates[_activeGateIndex].arrowColor.color
+          : null,
+    );
+  }
+
+  double _panForCol(int? col) =>
+      SoundService.panForColumn(col ?? (_level.cols ~/ 2), _level.cols);
+
   void _onArrowBlocked() {
     if (_levelEnded) return;
     _ensureTimerStarted();
     setState(() => _blockedTaps++);
+    final pan = _panForCol(_game.lastTappedCol);
     if (_game.lastBlockedByStone) {
-      SoundService.instance.playStoneBump();
+      SoundService.instance.playStoneBump(pan: pan);
     } else {
-      SoundService.instance.playBlockedBonk();
+      SoundService.instance.playBlockedBonk(pan: pan);
     }
   }
 
   void _onStoneBump() {
     if (_levelEnded) return;
-    SoundService.instance.playStoneBump();
+    SoundService.instance.playStoneBump(pan: _panForCol(_game.lastTappedCol));
   }
 
   void _onIceCracked(ArrowTile beforeCrackArrow) {
@@ -1099,13 +1114,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         trainingStepIndex: _trainingStepIndex,
       ),
     );
-    SoundService.instance.playIceCrack();
+    SoundService.instance.playIceCrack(pan: _panForCol(beforeCrackArrow.col));
     if (mounted) setState(() {});
   }
 
   void _onMysteryRevealed(ArrowTile revealedArrow) {
     if (_levelEnded) return;
-    SoundService.instance.playMysteryReveal();
+    SoundService.instance.playMysteryReveal(pan: _panForCol(revealedArrow.col));
   }
 
   void _onLiveMoveStripOpenTap() {
@@ -1183,16 +1198,19 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       _maxDrainChain = max(_maxDrainChain, drainedColors.length);
       _maxCombo = max(_maxCombo, _combo);
     });
+    _syncBoardGateRim();
 
-    // Studio SFX + synchronized haptics!
+    final pan = _panForCol(arrow.col);
+    // Studio SFX + spatial stereo panning + synchronized haptics!
     if (matchedGateDirect) {
-      SoundService.instance.playComboChime(_combo);
+      SoundService.instance.playComboChime(_combo, pan: pan);
       if (gateCompletedThisMove) {
-        SoundService.instance.playGateComplete();
+        SoundService.instance.playGateComplete(pan: pan);
+        _game.triggerBoardPulse(strength: 0.024);
       }
     } else {
-      SoundService.instance.playTapLaunch();
-      SoundService.instance.playDockPark();
+      SoundService.instance.playTapLaunch(pan: pan);
+      SoundService.instance.playDockPark(pan: pan);
     }
 
     _game.triggerFlightComet(
@@ -1429,6 +1447,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         _trainingStepIndex = snap.trainingStepIndex;
       });
       _game.restoreArrows(snap.arrows);
+      _syncBoardGateRim();
       if (_isTrainingMode && _activeTraining != null) {
         final steps = _activeTraining!.guidedSteps;
         _game.setGuidedArrow(

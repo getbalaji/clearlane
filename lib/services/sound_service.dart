@@ -48,6 +48,11 @@ class SoundService {
     'chime_6.wav',
     'chime_7.wav',
     'chime_8.wav',
+    'key_unlock.wav',
+    'portal_warp.wav',
+    'bomb_tick.wav',
+    'bomb_explode.wav',
+    'dual_gate.wav',
   ];
 
   final List<AudioPlayer> _pool = [];
@@ -206,9 +211,15 @@ class SoundService {
     }
   }
 
-  void _playAsset(String assetFile, {double volume = 0.85, bool isCombo = false}) {
+  void _playAsset(
+    String assetFile, {
+    double volume = 0.85,
+    double pan = 0.0,
+    bool isCombo = false,
+  }) {
     if (disableForTests || !sfxEnabled || sfxVolume <= 0.01) return;
     final effectiveVolume = (volume * sfxVolume).clamp(0.0, 1.0);
+    final effectiveBalance = pan.clamp(-0.85, 0.85);
 
     if (isCombo) {
       _comboChain = _comboChain.then((_) async {
@@ -227,6 +238,7 @@ class SoundService {
           }
           await _comboPlayer!.stop();
           await _comboPlayer!.setVolume(effectiveVolume);
+          await _comboPlayer!.setBalance(effectiveBalance);
           await _comboPlayer!.play(AssetSource('audio/$assetFile'));
         } catch (e) {
           debugPrint('ClearLane combo SFX warning ($assetFile): $e');
@@ -256,6 +268,7 @@ class SoundService {
         }
         await player.stop();
         await player.setVolume(effectiveVolume);
+        await player.setBalance(effectiveBalance);
         await player.play(AssetSource('audio/$assetFile'));
       } catch (e) {
         debugPrint('ClearLane SFX warning ($assetFile): $e');
@@ -263,35 +276,43 @@ class SoundService {
     });
   }
 
-  void playTapLaunch() {
-    _playAsset('tap_launch.wav', volume: 0.72);
+  /// Converts a board column index into a subtle stereo balance (-0.68..+0.68).
+  static double panForColumn(int col, int cols) {
+    if (cols <= 1) return 0.0;
+    return (((col + 0.5) / cols) * 2.0 - 1.0).clamp(-1.0, 1.0) * 0.68;
+  }
+
+  void playTapLaunch({double pan = 0.0}) {
+    _playAsset('tap_launch.wav', volume: 0.74, pan: pan);
     if (hapticsEnabled) HapticFeedback.lightImpact();
   }
 
-  void playDockPark() {
-    _playAsset('dock_park.wav', volume: 0.74);
+  void playDockPark({double pan = 0.0}) {
+    _playAsset('dock_park.wav', volume: 0.74, pan: pan);
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
 
-  void playBlockedBonk() {
-    _playAsset('blocked_bonk.wav', volume: 0.85);
+  void playBlockedBonk({double pan = 0.0}) {
+    _playAsset('blocked_bonk.wav', volume: 0.85, pan: pan);
     if (hapticsEnabled) HapticFeedback.heavyImpact();
   }
 
-  /// Plays ascending C-major pentatonic chime (chime_1..chime_8) on a dedicated channel.
-  void playComboChime(int combo) {
+  /// Plays ascending C-major pentatonic chime (chime_1..chime_8) alternating
+  /// softly between left and right stereo speakers when no explicit pan is passed.
+  void playComboChime(int combo, {double? pan}) {
     final idx = combo.clamp(1, 8);
-    _playAsset('chime_$idx.wav', volume: 0.82, isCombo: true);
+    final autoPan = pan ?? ((idx.isOdd ? -1.0 : 1.0) * (0.20 + idx * 0.055));
+    _playAsset('chime_$idx.wav', volume: 0.84, pan: autoPan, isCombo: true);
     if (hapticsEnabled) HapticFeedback.mediumImpact();
   }
 
-  void playGateComplete() {
-    _playAsset('gate_complete.wav', volume: 0.88);
+  void playGateComplete({double pan = 0.0}) {
+    _playAsset('gate_complete.wav', volume: 0.88, pan: pan);
     if (hapticsEnabled) HapticFeedback.mediumImpact();
   }
 
   void playWinFanfare() {
-    _playAsset('win_fanfare.wav', volume: 0.92);
+    _playAsset('win_fanfare.wav', volume: 0.94);
     if (hapticsEnabled) {
       HapticFeedback.mediumImpact();
       _winHapticTimer?.cancel();
@@ -302,12 +323,12 @@ class SoundService {
   }
 
   void playSoftFail() {
-    _playAsset('soft_fail.wav', volume: 0.78);
+    _playAsset('soft_fail.wav', volume: 0.80);
     if (hapticsEnabled) HapticFeedback.heavyImpact();
   }
 
   void playCoinGain() {
-    _playAsset('coin_gain.wav', volume: 0.78);
+    _playAsset('coin_gain.wav', volume: 0.80);
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
 
@@ -316,28 +337,53 @@ class SoundService {
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
 
-  void playStoneBump() {
-    _playAsset('stone_bump.wav', volume: 0.85);
+  void playStoneBump({double pan = 0.0}) {
+    _playAsset('stone_bump.wav', volume: 0.86, pan: pan);
     if (hapticsEnabled) HapticFeedback.heavyImpact();
   }
 
-  void playIceCrack() {
-    _playAsset('ice_crack.wav', volume: 0.84);
+  void playIceCrack({double pan = 0.0}) {
+    _playAsset('ice_crack.wav', volume: 0.86, pan: pan);
     if (hapticsEnabled) HapticFeedback.mediumImpact();
   }
 
-  void playMysteryReveal() {
-    _playAsset('mystery_reveal.wav', volume: 0.78);
+  void playMysteryReveal({double pan = 0.0}) {
+    _playAsset('mystery_reveal.wav', volume: 0.82, pan: pan);
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
 
+  void playKeyUnlock({double pan = 0.0}) {
+    _playAsset('key_unlock.wav', volume: 0.86, pan: pan);
+    if (hapticsEnabled) HapticFeedback.mediumImpact();
+  }
+
+  void playPortalWarp({double pan = 0.0}) {
+    _playAsset('portal_warp.wav', volume: 0.86, pan: pan);
+    if (hapticsEnabled) HapticFeedback.lightImpact();
+  }
+
+  void playBombTick({double pan = 0.0}) {
+    _playAsset('bomb_tick.wav', volume: 0.58, pan: pan);
+    if (hapticsEnabled) HapticFeedback.selectionClick();
+  }
+
+  void playBombExplode({double pan = 0.0}) {
+    _playAsset('bomb_explode.wav', volume: 0.90, pan: pan);
+    if (hapticsEnabled) HapticFeedback.heavyImpact();
+  }
+
+  void playDualGate({double pan = 0.0}) {
+    _playAsset('dual_gate.wav', volume: 0.88, pan: pan);
+    if (hapticsEnabled) HapticFeedback.mediumImpact();
+  }
+
   void playCoinFly() {
-    _playAsset('coin_fly.wav', volume: 0.70);
+    _playAsset('coin_fly.wav', volume: 0.72);
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
 
   void playChestPop() {
-    _playAsset('chest_pop.wav', volume: 0.88);
+    _playAsset('chest_pop.wav', volume: 0.90);
     if (hapticsEnabled) HapticFeedback.mediumImpact();
   }
 
