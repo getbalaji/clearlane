@@ -18,6 +18,8 @@ void main() {
     var dualGateStages = 0;
     var linkedPairStages = 0;
     var turntableStages = 0;
+    var tunnelStages = 0;
+    var glacierIceStages = 0;
 
     for (var stage = 1; stage <= 1000; stage++) {
       final level = LevelGenerator.generateStage(stage);
@@ -26,7 +28,7 @@ void main() {
         (sum, gate) => sum + gate.requiredCount,
       );
       expect(
-        level.arrows.length,
+        level.totalArrowCount,
         equals(totalGateCapacity),
         reason: 'Stage $stage arrow count must match gate capacity',
       );
@@ -64,19 +66,24 @@ void main() {
       if (level.dualGateMode) dualGateStages++;
       if (level.arrows.any((a) => a.isLinked)) linkedPairStages++;
       if (level.arrows.any((a) => a.isTurntable)) turntableStages++;
+      if (level.tunnels.isNotEmpty) tunnelStages++;
+      if (level.arrows.any((a) => a.iceHitsRemaining >= 2)) glacierIceStages++;
 
-      // Ensure no arrow head or 2-tile tail shares a cell with any Stone Blocker
-      final stoneCoords = {for (final s in level.stones) '${s.row}:${s.col}'};
+      // Ensure no arrow head or 2-tile tail shares a cell with any Stone Blocker or Tunnel body
+      final blockedCoords = {
+        for (final s in level.stones) '${s.row}:${s.col}',
+        for (final t in level.tunnels) '${t.row}:${t.col}',
+      };
       for (final a in level.arrows) {
         for (final cell in a.occupiedCells) {
-          expect(stoneCoords.contains('${cell.$1}:${cell.$2}'), isFalse,
-              reason: 'Stage $stage arrow overlaps a Stone Blocker');
+          expect(blockedCoords.contains('${cell.$1}:${cell.$2}'), isFalse,
+              reason: 'Stage $stage arrow overlaps a Stone Blocker or Tunnel');
         }
       }
     }
 
-    // With 10 mechanics rotating across 5 uncrowded Stage 13+ combo slots,
-    // every mechanic appears in >15% of the 1,000-level campaign.
+    // With 12 mechanics rotating across 5 uncrowded Stage 15+ combo slots,
+    // every mechanic appears in >15% of the 1,000-level campaign (and Batch B in >35%).
     expect(stoneStages, greaterThan(150));
     expect(mysteryStages, greaterThan(150));
     expect(iceStages, greaterThan(150));
@@ -85,8 +92,10 @@ void main() {
     expect(portalStages, greaterThan(150));
     expect(bombStages, greaterThan(150));
     expect(dualGateStages, greaterThan(150));
-    expect(linkedPairStages, greaterThan(350));
-    expect(turntableStages, greaterThan(350));
+    expect(linkedPairStages, greaterThan(150));
+    expect(turntableStages, greaterThan(150));
+    expect(tunnelStages, greaterThan(350));
+    expect(glacierIceStages, greaterThan(350));
   });
 
   test('30 consecutive Global Daily Challenge seeds are 100% solvable', () {
@@ -99,7 +108,7 @@ void main() {
         (sum, gate) => sum + gate.requiredCount,
       );
       expect(
-        level.arrows.length,
+        level.totalArrowCount,
         equals(totalGateCapacity),
         reason: 'Daily ${level.dailyLabel} arrow count must match gate capacity',
       );
@@ -178,8 +187,9 @@ void main() {
         isTrue,
         reason: 'Stage $stage failed structural validation: ${validation.errors}',
       );
-      final ids = level.arrows.map((a) => a.id).toSet();
-      expect(ids.length, equals(level.arrows.length),
+      final all = level.allArrows;
+      final ids = all.map((a) => a.id).toSet();
+      expect(ids.length, equals(all.length),
           reason: 'Stage $stage has duplicate arrow IDs');
     }
   });
@@ -353,11 +363,11 @@ void main() {
     expect(s1l4.arrows.length, lessThan(s1l3.arrows.length));
     expect(s1l4.arrows.length, lessThan(s1l5.arrows.length));
 
-    // Verify Stage 5..17 blueprint mechanics match actual generated boards across all 10 mechanics!
-    for (var stage = 5; stage <= 17; stage++) {
+    // Verify Stage 5..19 blueprint mechanics match actual generated boards across all 12 mechanics!
+    for (var stage = 5; stage <= 19; stage++) {
       final globalLv = (stage - 1) * 10 + 5;
       final level = LevelGenerator.generateStage(globalLv);
-      final bp = StageBlueprint.forGlobalLevel(globalLv, arrowCount: level.arrows.length);
+      final bp = StageBlueprint.forGlobalLevel(globalLv, arrowCount: level.totalArrowCount);
       expect(bp.activeMechanics.contains(ClearLaneMechanic.stone),
           equals(level.stones.isNotEmpty),
           reason: 'Stage $stage stone parity mismatch');
@@ -365,7 +375,7 @@ void main() {
           equals(level.arrows.any((a) => a.isMystery)),
           reason: 'Stage $stage mystery parity mismatch');
       expect(bp.activeMechanics.contains(ClearLaneMechanic.ice),
-          equals(level.arrows.any((a) => a.isFrozen)),
+          equals(level.arrows.any((a) => a.iceHitsRemaining == 1)),
           reason: 'Stage $stage ice parity mismatch');
       expect(bp.activeMechanics.contains(ClearLaneMechanic.keyLock),
           equals(level.arrows.any((a) => a.isKey) && level.arrows.any((a) => a.isLocked)),
@@ -388,6 +398,12 @@ void main() {
       expect(bp.activeMechanics.contains(ClearLaneMechanic.turntable),
           equals(level.arrows.any((a) => a.isTurntable)),
           reason: 'Stage $stage turntable parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.tunnel),
+          equals(level.tunnels.isNotEmpty),
+          reason: 'Stage $stage tunnel parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.glacierIce),
+          equals(level.arrows.any((a) => a.iceHitsRemaining >= 2)),
+          reason: 'Stage $stage glacierIce parity mismatch');
     }
   });
 
@@ -395,10 +411,14 @@ void main() {
     final s2 = TrainingLevels.forStage(2).level;
     final s3 = TrainingLevels.forStage(3).level;
     final s4 = TrainingLevels.forStage(4).level;
+    final s13 = TrainingLevels.forStage(13).level;
+    final s14 = TrainingLevels.forStage(14).level;
     expect(s2.stones.isNotEmpty, isTrue, reason: 'Stage 2 practice must show Stone blockers');
     expect(s3.arrows.any((a) => a.isMystery), isTrue, reason: 'Stage 3 practice must show Mystery ? arrows');
     expect(s4.arrows.any((a) => a.isFrozen), isTrue, reason: 'Stage 4 practice must show Ice arrows');
-    for (var stage = 1; stage <= 12; stage++) {
+    expect(s13.tunnels.isNotEmpty, isTrue, reason: 'Stage 13 practice must show Dispenser Tunnels');
+    expect(s14.arrows.any((a) => a.iceHitsRemaining >= 2), isTrue, reason: 'Stage 14 practice must show Glacier Ice arrows');
+    for (var stage = 1; stage <= 14; stage++) {
       final tr = TrainingLevels.forStage(stage);
       expect(LevelSolver.validateStructure(tr.level).isValid, isTrue);
       expect(LevelSolver.isSolvable(tr.level), isTrue);

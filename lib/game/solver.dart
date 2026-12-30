@@ -99,6 +99,29 @@ class LevelSolver {
       }
     }
 
+    final seenTunnelIds = <int>{};
+    for (final t in level.tunnels) {
+      if (!seenTunnelIds.add(t.id)) {
+        errors.add('Duplicate tunnel id: ${t.id}');
+      }
+      if (t.row < 0 || t.row >= level.rows || t.col < 0 || t.col >= level.cols) {
+        errors.add('Tunnel ${t.id} out of bounds: (${t.row},${t.col})');
+      }
+      if (!occupied.add('${t.row},${t.col}')) {
+        errors.add('Tunnel ${t.id} overlaps cell (${t.row},${t.col})');
+      }
+    }
+    for (final t in level.tunnels) {
+      if (t.spawnRow < 0 ||
+          t.spawnRow >= level.rows ||
+          t.spawnCol < 0 ||
+          t.spawnCol >= level.cols) {
+        errors.add('Tunnel ${t.id} exit mouth out of bounds: (${t.spawnRow},${t.spawnCol})');
+      } else if (occupied.contains('${t.spawnRow},${t.spawnCol}')) {
+        errors.add('Tunnel ${t.id} exit mouth blocked by fixed obstacle at (${t.spawnRow},${t.spawnCol})');
+      }
+    }
+
     final arrowCounts = <ArrowColor, int>{};
     final linkGroups = <int, List<ArrowTile>>{};
     var hasKey = false;
@@ -109,6 +132,9 @@ class LevelSolver {
       }
       if (a.length < 1 || a.length > 2) {
         errors.add('Arrow ${a.id} has invalid length: ${a.length}');
+      }
+      if (a.iceHitsRemaining < 0 || a.iceHitsRemaining > 2) {
+        errors.add('Arrow ${a.id} has invalid iceHitsRemaining: ${a.iceHitsRemaining}');
       }
       if (a.isTurntable && a.length != 1) {
         errors.add('Turntable arrow ${a.id} must have length 1');
@@ -145,6 +171,29 @@ class LevelSolver {
       arrowCounts[a.arrowColor] = (arrowCounts[a.arrowColor] ?? 0) + 1;
     }
 
+    for (final t in level.tunnels) {
+      for (final q in t.queue) {
+        if (!seenIds.add(q.id)) {
+          errors.add('Duplicate queued arrow id: ${q.id} in tunnel ${t.id}');
+        }
+        if (q.length != 1) {
+          errors.add('Queued arrow ${q.id} in tunnel ${t.id} must have length 1');
+        }
+        if (q.iceHitsRemaining < 0 || q.iceHitsRemaining > 2) {
+          errors.add('Queued arrow ${q.id} has invalid iceHitsRemaining: ${q.iceHitsRemaining}');
+        }
+        if (q.isTurntable || q.isLinked || q.isKey || q.isLocked || q.isBomb) {
+          errors.add('Queued arrow ${q.id} in tunnel ${t.id} must be a standard arrow');
+        }
+        if (q.row != t.spawnRow ||
+            q.col != t.spawnCol ||
+            q.direction != t.exitDirection) {
+          errors.add('Queued arrow ${q.id} in tunnel ${t.id} must match tunnel mouth & exitDirection');
+        }
+        arrowCounts[q.arrowColor] = (arrowCounts[q.arrowColor] ?? 0) + 1;
+      }
+    }
+
     for (final entry in linkGroups.entries) {
       final members = entry.value;
       if (members.length != 2) {
@@ -176,9 +225,10 @@ class LevelSolver {
       gateCounts[g.arrowColor] =
           (gateCounts[g.arrowColor] ?? 0) + g.requiredCount;
     }
-    if (totalGates != level.arrows.length) {
+    final totalArrows = level.totalArrowCount;
+    if (totalGates != totalArrows) {
       errors.add(
-        'Gate capacity ($totalGates) != arrow count (${level.arrows.length})',
+        'Gate capacity ($totalGates) != arrow count ($totalArrows)',
       );
     }
     for (final color in ArrowColor.values) {
@@ -201,12 +251,13 @@ class LevelSolver {
   }) {
     final structure = validateStructure(level);
     if (!structure.isValid) return SolveStatus.unsolvable;
-    if (level.arrows.isEmpty) {
+    if (level.totalArrowCount == 0) {
       return level.gates.isEmpty ? SolveStatus.solvable : SolveStatus.unsolvable;
     }
 
     return _solveFromState(
       remaining: level.arrows,
+      tunnels: level.tunnels,
       buffer: const [],
       gates: level.gates,
       gateFilledCounts: List<int>.filled(level.gates.length, 0),
@@ -416,34 +467,98 @@ class LevelSolver {
     );
   }
 
+  static ({
+    List<ArrowTile> nextRem,
+    List<DispenserTunnel> nextTunnels,
+    List<ArrowTile> dispensed,
+  }) _dispenseTunnels(
+    List<ArrowTile> rem,
+    List<DispenserTunnel> tunnels,
+    List<List<bool>> grid,
+  ) {
+    if (tunnels.isEmpty) {
+      return (nextRem: rem, nextTunnels: tunnels, dispensed: const []);
+    }
+    List<ArrowTile>? nextRem;
+    List<DispenserTunnel>? nextTunnels;
+    final dispensed = <ArrowTile>[];
+    final rows = grid.length;
+    final cols = rows > 0 ? grid[0].length : 0;
+
+    for (var i = 0; i < tunnels.length; i++) {
+      final t = tunnels[i];
+      if (t.queue.isEmpty) continue;
+      if (t.spawnRow < 0 ||
+          t.spawnRow >= rows ||
+          t.spawnCol < 0 ||
+          t.spawnCol >= cols) {
+        continue;
+      }
+      if (grid[t.spawnRow][t.spawnCol]) continue;
+
+      final spawned = t.queue.first.copyWith(
+        row: t.spawnRow,
+        col: t.spawnCol,
+        direction: t.exitDirection,
+      );
+      nextRem ??= List<ArrowTile>.from(rem);
+      nextTunnels ??= List<DispenserTunnel>.from(tunnels);
+      nextRem.add(spawned);
+      nextTunnels[i] = t.copyWith(queue: t.queue.sublist(1));
+      grid[t.spawnRow][t.spawnCol] = true;
+      dispensed.add(spawned);
+    }
+
+    return (
+      nextRem: nextRem ?? rem,
+      nextTunnels: nextTunnels ?? tunnels,
+      dispensed: dispensed,
+    );
+  }
+
   /// Computes how many gates complete strictly BEFORE each arrow's move when
-  /// cleared in ascending ID order (grouping linked pairs atomically).
+  /// cleared in ascending ID order (grouping linked pairs atomically and
+  /// dispensing queued tunnel arrows whenever a mouth cell empties).
   /// Used by `LevelGenerator` to back-rotate turntable initial directions.
   static Map<int, int> gatesCompletedBeforeIdOrder(ClearLaneLevel level) {
-    final sorted = List<ArrowTile>.from(level.arrows)
-      ..sort((a, b) => a.id.compareTo(b.id));
-    final byLink = <int, List<ArrowTile>>{};
-    for (final a in sorted) {
-      if (a.linkGroupId != null) {
-        byLink.putIfAbsent(a.linkGroupId!, () => []).add(a);
+    final occupied = List.generate(
+      level.rows,
+      (_) => List<bool>.filled(level.cols, false),
+    );
+    for (final s in level.stones) {
+      if (s.row >= 0 && s.row < level.rows && s.col >= 0 && s.col < level.cols) {
+        occupied[s.row][s.col] = true;
       }
     }
-    final consumed = <int>{};
+    for (final t in level.tunnels) {
+      if (t.row >= 0 && t.row < level.rows && t.col >= 0 && t.col < level.cols) {
+        occupied[t.row][t.col] = true;
+      }
+    }
+    final alive = List<ArrowTile>.from(level.arrows);
+    for (final a in alive) {
+      _markArrow(occupied, a, true);
+    }
+    var tunnels = level.tunnels.map((t) => t.clone()).toList();
     final filled = List<int>.filled(level.gates.length, 0);
     final buf = <ArrowColor>[];
     final result = <int, int>{};
     var completedSoFar = 0;
 
-    for (final a in sorted) {
-      if (consumed.contains(a.id)) continue;
-      final move = a.linkGroupId != null
-          ? (List<ArrowTile>.from(byLink[a.linkGroupId!]!)
-            ..sort((x, y) => x.id.compareTo(y.id)))
-          : [a];
+    while (alive.isNotEmpty) {
+      alive.sort((a, b) => a.id.compareTo(b.id));
+      final first = alive.first;
+      final move = first.linkGroupId == null
+          ? [first]
+          : (alive.where((a) => a.linkGroupId == first.linkGroupId).toList()
+            ..sort((x, y) => x.id.compareTo(y.id)));
+      final moveIds = move.map((m) => m.id).toSet();
       for (final m in move) {
-        consumed.add(m.id);
         result[m.id] = completedSoFar;
+        _markArrow(occupied, m, false);
       }
+      alive.removeWhere((a) => moveIds.contains(a.id));
+
       final prev = _countCompletedGates(level.gates, filled);
       for (final m in move) {
         final open = activeGateIndicesFor(level.gates, filled, level.dualGateMode);
@@ -462,12 +577,23 @@ class LevelSolver {
       }
       _drainBufferIntoOpenGates(buf, level.gates, filled, level.dualGateMode);
       completedSoFar += _countCompletedGates(level.gates, filled) - prev;
+
+      if (tunnels.isNotEmpty) {
+        final d = _dispenseTunnels(alive, tunnels, occupied);
+        if (d.dispensed.isNotEmpty) {
+          alive
+            ..clear()
+            ..addAll(d.nextRem);
+          tunnels = d.nextTunnels;
+        }
+      }
     }
     return result;
   }
 
   static SolveStatus _solveFromState({
     required List<ArrowTile> remaining,
+    List<DispenserTunnel> tunnels = const [],
     required List<ArrowColor> buffer,
     required List<ColorGate> gates,
     required List<int> gateFilledCounts,
@@ -486,9 +612,14 @@ class LevelSolver {
     var hitNodeCap = false;
     final visitedStates = <String>{};
 
-    final hasAnyBombs = remaining.any((a) => a.isBomb);
-    final hasAnyLocks = remaining.any((a) => a.isLocked);
-    final hasAnyTurntables = remaining.any((a) => a.isTurntable);
+    final allItems = [
+      ...remaining,
+      for (final t in tunnels) ...t.queue,
+    ];
+    final hasAnyBombs = allItems.any((a) => a.isBomb);
+    final hasAnyLocks = allItems.any((a) => a.isLocked);
+    final hasAnyTurntables = allItems.any((a) => a.isTurntable);
+    final hasAnyTunnels = tunnels.isNotEmpty;
 
     // Reuse a single flat occupancy grid mutated in-place during DFS.
     final grid = List.generate(rows, (_) => List<bool>.filled(cols, false));
@@ -497,12 +628,18 @@ class LevelSolver {
         grid[s.row][s.col] = true;
       }
     }
+    for (final t in tunnels) {
+      if (t.row >= 0 && t.row < rows && t.col >= 0 && t.col < cols) {
+        grid[t.row][t.col] = true;
+      }
+    }
     for (final a in remaining) {
       _markArrow(grid, a, true);
     }
 
     bool dfs(
       List<ArrowTile> rem,
+      List<DispenserTunnel> curTunnels,
       List<ArrowColor> buf,
       List<int> filled,
     ) {
@@ -530,7 +667,8 @@ class LevelSolver {
         }
       }
 
-      if (curRem.isEmpty) {
+      final allTunnelsEmpty = curTunnels.every((t) => t.isEmpty);
+      if (curRem.isEmpty && allTunnelsEmpty) {
         return curBuffer.isEmpty &&
             activeGateIndicesFor(gates, curFilled, dualGateMode).isEmpty;
       }
@@ -545,10 +683,13 @@ class LevelSolver {
       final bombKey = hasAnyBombs
           ? '|${curRem.where((a) => a.isBomb).map((a) => '${a.id}=${a.bombMovesRemaining}').join(',')}'
           : '';
+      final tunnelKey = hasAnyTunnels
+          ? '|T:${curTunnels.map((t) => '${t.id}:${t.queue.length}').join(',')}'
+          : '';
       final remKey = hasAnyTurntables
           ? curRem.map((e) => e.isTurntable ? '${e.id}:${e.direction.index}' : '${e.id}').join(',')
           : curRem.map((e) => e.id).join(',');
-      final stateKey = '$remKey|${sortedBuf.join(',')}|$gateKey|$lockKey$bombKey';
+      final stateKey = '$remKey|${sortedBuf.join(',')}|$gateKey|$lockKey$bombKey$tunnelKey';
       if (!visitedStates.add(stateKey)) return false;
 
       final moves = _legalMoves(curRem, rows, cols, grid, portals);
@@ -584,7 +725,13 @@ class LevelSolver {
         for (final m in move) {
           _markArrow(grid, m, false);
         }
-        final ok = dfs(res.nextRem, res.nextBuf, res.nextFilled);
+        final disp = hasAnyTunnels
+            ? _dispenseTunnels(res.nextRem, curTunnels, grid)
+            : (nextRem: res.nextRem, nextTunnels: curTunnels, dispensed: const <ArrowTile>[]);
+        final ok = dfs(disp.nextRem, disp.nextTunnels, res.nextBuf, res.nextFilled);
+        for (final d in disp.dispensed) {
+          _markArrow(grid, d, false);
+        }
         for (final m in move) {
           _markArrow(grid, m, true);
         }
@@ -594,7 +741,7 @@ class LevelSolver {
       return false;
     }
 
-    if (dfs(remaining, buffer, gateFilledCounts)) {
+    if (dfs(remaining, tunnels, buffer, gateFilledCounts)) {
       return SolveStatus.solvable;
     }
 
@@ -619,7 +766,7 @@ class LevelSolver {
     ClearLaneLevel level, {
     int beamWidth = 25,
   }) {
-    final arrowCount = level.arrows.length;
+    final arrowCount = level.totalArrowCount;
     if (arrowCount == 0) {
       return const ParEstimate(parEffort: 0, parParks: 0);
     }
@@ -630,14 +777,15 @@ class LevelSolver {
       for (final a in sortedArrows) a.id: a,
     };
 
-    // Upper-bound par from reverse-construction ID order (respects linked pairs & turntables).
+    // Upper-bound par from reverse-construction ID order (respects linked pairs, turntables & tunnels).
     final idSim = _simulateIdExitOrder(level);
     var bestParks = idSim.parks;
 
-    // Beam search for classic single-gate boards without dynamic locks/bombs/links/turntables;
+    // Beam search for classic single-gate boards without dynamic locks/bombs/links/turntables/tunnels;
     // preserves exact historical par estimates on Stage 1-4 while remaining fast
     // for Phase 2 boards.
     if (level.dualGateMode ||
+        level.tunnels.isNotEmpty ||
         level.arrows.any((a) => a.isLocked || a.isBomb || a.isLinked || a.isTurntable)) {
       return ParEstimate(
         parEffort: arrowCount + bestParks,
@@ -778,7 +926,7 @@ class LevelSolver {
   }
 
   static ({bool ok, int parks}) _simulateIdExitOrder(ClearLaneLevel level) {
-    if (level.arrows.isEmpty) {
+    if (level.totalArrowCount == 0) {
       return (ok: level.gates.isEmpty, parks: 0);
     }
 
@@ -791,15 +939,20 @@ class LevelSolver {
     for (final s in level.stones) {
       occupied[s.row][s.col] = true;
     }
+    for (final t in level.tunnels) {
+      occupied[t.row][t.col] = true;
+    }
     for (final a in alive) {
       _markArrow(occupied, a, true);
     }
+    var tunnels = level.tunnels.map((t) => t.clone()).toList();
 
     var buffer = <ArrowColor>[];
     var filled = List<int>.filled(level.gates.length, 0);
     var totalParks = 0;
 
     while (alive.isNotEmpty) {
+      alive.sort((a, b) => a.id.compareTo(b.id));
       final first = alive.first;
       final move = first.linkGroupId == null
           ? [first]
@@ -836,13 +989,20 @@ class LevelSolver {
       filled = res.nextFilled;
       totalParks += res.parksAdded;
 
-      if (buffer.length >= level.bufferCapacity &&
-          !(alive.isEmpty && buffer.isEmpty)) {
+      if (tunnels.isNotEmpty) {
+        final d = _dispenseTunnels(alive, tunnels, occupied);
+        alive = d.nextRem;
+        tunnels = d.nextTunnels;
+      }
+
+      final doneAll = alive.isEmpty && tunnels.every((t) => t.isEmpty);
+      if (buffer.length >= level.bufferCapacity && !(doneAll && buffer.isEmpty)) {
         return (ok: false, parks: totalParks);
       }
     }
 
-    final ok = buffer.isEmpty &&
+    final ok = tunnels.every((t) => t.isEmpty) &&
+        buffer.isEmpty &&
         activeGateIndicesFor(level.gates, filled, level.dualGateMode).isEmpty;
     return (ok: ok, parks: totalParks);
   }
@@ -850,7 +1010,7 @@ class LevelSolver {
   static bool _verifyIdExitOrder(ClearLaneLevel level) =>
       _simulateIdExitOrder(level).ok;
 
-  /// Exposed for generator self-verification so Stage 11–12 boards prove exact solvability.
+  /// Exposed for generator self-verification so Stage 11–14 boards prove exact solvability.
   static bool verifyIdExitOrder(ClearLaneLevel level) =>
       _verifyIdExitOrder(level);
 
@@ -866,6 +1026,7 @@ class LevelSolver {
     int bufferCapacity = 5,
     List<StoneBlocker> stones = const [],
     List<PortalPair> portals = const [],
+    List<DispenserTunnel> tunnels = const [],
     bool dualGateMode = false,
     int perCandidateMaxNodes = 2500,
   }) {
@@ -876,6 +1037,11 @@ class LevelSolver {
     for (final s in stones) {
       if (s.row >= 0 && s.row < rows && s.col >= 0 && s.col < cols) {
         occupied[s.row][s.col] = true;
+      }
+    }
+    for (final t in tunnels) {
+      if (t.row >= 0 && t.row < rows && t.col >= 0 && t.col < cols) {
+        occupied[t.row][t.col] = true;
       }
     }
     for (final a in remaining) {
@@ -948,14 +1114,29 @@ class LevelSolver {
       );
       if (res.exploded) continue;
 
+      for (final m in move) {
+        _markArrow(occupied, m, false);
+      }
+      final disp = tunnels.isNotEmpty
+          ? _dispenseTunnels(res.nextRem, tunnels, occupied)
+          : (nextRem: res.nextRem, nextTunnels: tunnels, dispensed: const <ArrowTile>[]);
+
+      final allDone = disp.nextRem.isEmpty && disp.nextTunnels.every((t) => t.isEmpty);
       if (res.nextBuf.length >= bufferCapacity &&
-          !(res.nextRem.isEmpty && res.nextBuf.isEmpty)) {
+          !(allDone && res.nextBuf.isEmpty)) {
+        for (final d in disp.dispensed) {
+          _markArrow(occupied, d, false);
+        }
+        for (final m in move) {
+          _markArrow(occupied, m, true);
+        }
         continue;
       }
       nonFatalFallback ??= move;
 
       final status = _solveFromState(
-        remaining: res.nextRem,
+        remaining: disp.nextRem,
+        tunnels: disp.nextTunnels,
         buffer: res.nextBuf,
         gates: gates,
         gateFilledCounts: res.nextFilled,
@@ -967,6 +1148,12 @@ class LevelSolver {
         dualGateMode: dualGateMode,
         maxNodes: perCandidateMaxNodes,
       );
+      for (final d in disp.dispensed) {
+        _markArrow(occupied, d, false);
+      }
+      for (final m in move) {
+        _markArrow(occupied, m, true);
+      }
       if (status == SolveStatus.solvable) {
         return HintSuggestion(
           arrowId: move.first.id,
@@ -999,6 +1186,7 @@ class LevelSolver {
     int bufferCapacity = 5,
     List<StoneBlocker> stones = const [],
     List<PortalPair> portals = const [],
+    List<DispenserTunnel> tunnels = const [],
     bool dualGateMode = false,
   }) {
     return findSafeHint(
@@ -1011,6 +1199,7 @@ class LevelSolver {
       bufferCapacity: bufferCapacity,
       stones: stones,
       portals: portals,
+      tunnels: tunnels,
       dualGateMode: dualGateMode,
     )?.arrowId;
   }

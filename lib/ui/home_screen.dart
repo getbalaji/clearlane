@@ -21,6 +21,7 @@ class PausedRunSnapshot {
   final bool isDaily;
   final ClearLaneLevel level;
   final List<ArrowTile> activeArrows;
+  final List<DispenserTunnel> activeTunnels;
   final List<ArrowColor> buffer;
   final List<ColorGate> gates;
   final int activeGateIndex;
@@ -40,6 +41,7 @@ class PausedRunSnapshot {
     required this.isDaily,
     required this.level,
     required this.activeArrows,
+    this.activeTunnels = const [],
     required this.buffer,
     required this.gates,
     required this.activeGateIndex,
@@ -2870,7 +2872,9 @@ class _SettingsRoadmapSheetState extends State<SettingsRoadmapSheet> {
     (10, 91, 100, 'rmDesc10', true, false),
     (11, 101, 110, 'rmDesc11', true, false),
     (12, 111, 120, 'rmDesc12', true, false),
-    (13, 121, 0, 'rmDesc13', true, true),
+    (13, 121, 130, 'rmDesc13', true, false),
+    (14, 131, 140, 'rmDesc14', true, false),
+    (15, 141, 0, 'rmDesc15', true, true),
   ];
 
   @override
@@ -3470,6 +3474,10 @@ class _ActiveMechanicsStrip extends StatelessWidget {
           items.add((Icons.link_rounded, l10n.t('mechLinkedPair'), const Color(0xFF38BDF8)));
         case ClearLaneMechanic.turntable:
           items.add((Icons.rotate_right_rounded, l10n.t('mechTurntable'), const Color(0xFFFBBF24)));
+        case ClearLaneMechanic.tunnel:
+          items.add((Icons.garage_rounded, l10n.t('mechTunnel'), const Color(0xFF22D3EE)));
+        case ClearLaneMechanic.glacierIce:
+          items.add((Icons.severe_cold_rounded, l10n.t('mechGlacierIce'), const Color(0xFF0EA5E9)));
       }
     }
     if (items.isEmpty) return const SizedBox.shrink();

@@ -24,6 +24,8 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
   final void Function(ArrowTile bombArrow)? onBombExploded;
 
   late List<ArrowTile> activeArrows;
+  late List<DispenserTunnel> activeTunnels;
+  final Map<int, double> _tunnelPulseTimers = {};
   final Map<int, _ArrowVisual> _visuals = {};
   final Map<int, _StoneVisual> _stoneVisuals = {};
   final List<_BurstParticle> _particles = [];
@@ -79,6 +81,7 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     this.onBombExploded,
   }) {
     activeArrows = List<ArrowTile>.from(level.arrows);
+    activeTunnels = level.tunnels.map((t) => t.clone()).toList();
   }
 
   void _invalidateBoardCache() {
@@ -101,6 +104,8 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     level = newLevel;
     if (newTheme != null) theme = newTheme;
     activeArrows = List<ArrowTile>.from(newLevel.arrows);
+    activeTunnels = newLevel.tunnels.map((t) => t.clone()).toList();
+    _tunnelPulseTimers.clear();
     hintedArrowId = null;
     guidedArrowId = null;
     lastTappedCol = null;
@@ -129,8 +134,15 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     _revealNewlyUnblockedMysteries(silent: true);
   }
 
-  void restoreArrows(List<ArrowTile> arrows) {
+  void restoreArrows(
+    List<ArrowTile> arrows, {
+    List<DispenserTunnel>? tunnels,
+  }) {
     activeArrows = List<ArrowTile>.from(arrows);
+    if (tunnels != null) {
+      activeTunnels = tunnels.map((t) => t.clone()).toList();
+    }
+    _tunnelPulseTimers.clear();
     hintedArrowId = null;
     guidedArrowId = null;
     lastTappedCol = null;
@@ -466,6 +478,27 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         return;
       }
     }
+    // Direct tap on a Stage 13 Dispenser Tunnel knocks the steel arch with no penalty
+    for (final t in activeTunnels) {
+      final center = _cellCenter(t.row, t.col);
+      final rect = Rect.fromCenter(
+        center: center,
+        width: _cellSize * 0.90,
+        height: _cellSize * 0.90,
+      );
+      if (rect.contains(tapOffset)) {
+        lastTappedCol = t.col;
+        _tunnelPulseTimers[t.id] = 0.30;
+        _rings.add(_ShockwaveRing(
+          center: center,
+          color: const Color(0xFF22D3EE),
+          maxRadius: _cellSize * 0.72,
+          life: 0.24,
+        ));
+        onStoneBump?.call();
+        return;
+      }
+    }
   }
 
   ({
@@ -482,6 +515,10 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     final stoneMap = <int, StoneBlocker>{};
     for (final s in level.stones) {
       stoneMap[s.row * level.cols + s.col] = s;
+    }
+    final tunnelMap = <int, DispenserTunnel>{};
+    for (final t in activeTunnels) {
+      tunnelMap[t.row * level.cols + t.col] = t;
     }
 
     var nr = arrow.row;
@@ -533,6 +570,14 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       final hitStone = stoneMap[key];
       if (hitStone != null) {
         return (arrow: null, stone: hitStone, warps: warps);
+      }
+      final hitTunnel = tunnelMap[key];
+      if (hitTunnel != null) {
+        return (
+          arrow: null,
+          stone: StoneBlocker(row: hitTunnel.row, col: hitTunnel.col),
+          warps: warps,
+        );
       }
       final hitArrow = arrowMap[key];
       if (hitArrow != null) {
@@ -860,6 +905,73 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     return rotatedCount;
   }
 
+  /// Dispenses the front queued arrow from every Stage 13 Dispenser Tunnel whose
+  /// exit-mouth cell is currently empty. Called by `main.dart` right after saving
+  /// the pre-move Undo snapshot so Undo cleanly pulls dispensed arrows back inside.
+  List<ArrowTile> dispenseReadyTunnels() {
+    if (activeTunnels.isEmpty) return const [];
+    final occupied = <int>{};
+    for (final s in level.stones) {
+      occupied.add(s.row * level.cols + s.col);
+    }
+    for (final t in activeTunnels) {
+      occupied.add(t.row * level.cols + t.col);
+    }
+    for (final a in activeArrows) {
+      for (final cell in a.occupiedCells) {
+        occupied.add(cell.$1 * level.cols + cell.$2);
+      }
+    }
+
+    final spawned = <ArrowTile>[];
+    for (var i = 0; i < activeTunnels.length; i++) {
+      final t = activeTunnels[i];
+      if (t.queue.isEmpty) continue;
+      final sr = t.spawnRow;
+      final sc = t.spawnCol;
+      if (sr < 0 || sr >= level.rows || sc < 0 || sc >= level.cols) continue;
+      if (occupied.contains(sr * level.cols + sc)) continue;
+
+      final arrow = t.queue.first.copyWith(
+        row: sr,
+        col: sc,
+        direction: t.exitDirection,
+      );
+      activeTunnels[i] = t.copyWith(queue: t.queue.sublist(1));
+      activeArrows.add(arrow);
+      occupied.add(sr * level.cols + sc);
+      spawned.add(arrow);
+      _tunnelPulseTimers[t.id] = 0.34;
+
+      if (hasLayout) {
+        final tunnelPos = _cellCenter(t.row, t.col);
+        final spawnPos = _cellCenter(sr, sc);
+        _visuals[arrow.id] = _ArrowVisual(
+          tile: arrow,
+          pos: reducedAnimations ? spawnPos : tunnelPos,
+          originPos: spawnPos,
+          slideFromPos: reducedAnimations ? null : tunnelPos,
+          slideProgress: reducedAnimations ? 1.0 : 0.0,
+          spawnProgress: 1.0,
+        )..flashTimer = 0.30;
+        _rings.add(_ShockwaveRing(
+          center: spawnPos,
+          color: const Color(0xFF22D3EE),
+          maxRadius: _cellSize * 0.80,
+          life: 0.28,
+        ));
+        _spawnParticles(
+          spawnPos,
+          arrow.arrowColor.color,
+          count: 6,
+          speedScale: 0.65,
+          shape: _ParticleShape.shard,
+        );
+      }
+    }
+    return spawned;
+  }
+
   void _spawnLockedFeedback(
     ArrowTile lockedArrow,
     _ArrowVisual vis, {
@@ -1009,6 +1121,20 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           color: const Color(0xFFE2E8F0),
           targetRingCenter: sv.pos,
         ));
+      } else {
+        for (final t in activeTunnels) {
+          if (t.row == blocker.stone!.row && t.col == blocker.stone!.col) {
+            _tunnelPulseTimers[t.id] = 0.42;
+            final tCenter = _cellCenter(t.row, t.col);
+            _blockedRays.add(_BlockedRay(
+              start: vis.pos + unit * (_cellSize * 0.34),
+              end: tCenter - unit * (_cellSize * 0.34),
+              color: const Color(0xFF22D3EE),
+              targetRingCenter: tCenter,
+            ));
+            break;
+          }
+        }
       }
     }
     final sparkPos = vis.pos + unit * (_cellSize * 0.42);
@@ -1237,6 +1363,21 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       if (sv.wobbleTimer > 0) sv.wobbleTimer = max(0, sv.wobbleTimer - safeDt);
     }
 
+    if (_tunnelPulseTimers.isNotEmpty) {
+      final done = <int>[];
+      _tunnelPulseTimers.forEach((id, val) {
+        final next = val - safeDt;
+        if (next <= 0) {
+          done.add(id);
+        } else {
+          _tunnelPulseTimers[id] = next;
+        }
+      });
+      for (final id in done) {
+        _tunnelPulseTimers.remove(id);
+      }
+    }
+
     final toRemove = <int>[];
     for (final entry in _visuals.entries) {
       final vis = entry.value;
@@ -1246,6 +1387,16 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           vis.spawnDelay = max(0, vis.spawnDelay - safeDt);
         } else {
           vis.spawnProgress = min(1.0, vis.spawnProgress + safeDt * 4.8);
+        }
+      }
+
+      if (vis.slideProgress < 1.0 && vis.slideFromPos != null && !vis.isExiting) {
+        vis.slideProgress = min(1.0, vis.slideProgress + safeDt / 0.22);
+        final eased = _easeOutBack(vis.slideProgress);
+        vis.pos = Offset.lerp(vis.slideFromPos!, vis.originPos, eased)!;
+        if (vis.slideProgress >= 1.0) {
+          vis.pos = vis.originPos;
+          vis.slideFromPos = null;
         }
       }
 
@@ -1604,6 +1755,11 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       _drawStoneTile(canvas, sv);
     }
 
+    // One-Way Dispenser Tunnels (Stage 13+ mechanic)
+    for (final t in activeTunnels) {
+      _drawTunnelBlock(canvas, t);
+    }
+
     // Turntable Compass Dial plates beneath stationary turntable arrows (Stage 12+)
     for (final vis in _visuals.values) {
       if (!vis.isExiting && vis.tile.isTurntable) {
@@ -1877,6 +2033,246 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
           ..strokeWidth = 3.2,
       );
     }
+
+    canvas.restore();
+  }
+
+  void _drawTunnelBlock(Canvas canvas, DispenserTunnel t) {
+    final center = _cellCenter(t.row, t.col);
+    final tileSize = _cellSize * 0.86;
+    final radius = Radius.circular(tileSize * 0.20);
+    final depth = tileSize * 0.10;
+    final cy = -depth * 0.35;
+    final dirUnit = _directionUnit(t.exitDirection);
+    final pulseRaw = (_tunnelPulseTimers[t.id] ?? 0.0).clamp(0.0, 0.42);
+    final pulseT = pulseRaw / 0.42;
+    final active = !t.isEmpty;
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    if (pulseT > 0 && !reducedAnimations) {
+      final s = 1.0 + sin(pulseT * pi) * 0.06;
+      canvas.scale(s, s);
+    }
+
+    final faceRect = Rect.fromCenter(
+      center: Offset(0, cy),
+      width: tileSize,
+      height: tileSize - depth * 0.4,
+    );
+    final faceRRect = RRect.fromRectAndRadius(faceRect, radius);
+    final lipRRect = RRect.fromRectAndRadius(
+      faceRect.shift(Offset(0, depth)),
+      radius,
+    );
+
+    // Shadow & heavy steel base lip
+    canvas.drawRRect(
+      lipRRect.shift(const Offset(0, 3.0)),
+      Paint()..color = Colors.black.withAlpha(theme.isDark ? 140 : 72),
+    );
+    canvas.drawRRect(
+      lipRRect,
+      Paint()..color = const Color(0xFF0F172A),
+    );
+
+    // Gunmetal steel housing gradient
+    canvas.drawRRect(
+      faceRRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF52637A),
+            Color(0xFF334155),
+            Color(0xFF1E293B),
+          ],
+        ).createShader(faceRect),
+    );
+
+    // Inner recessed bay window
+    final baySize = tileSize * 0.56;
+    final bayCenter = Offset(0, cy);
+    final bayRect = Rect.fromCenter(
+      center: bayCenter,
+      width: baySize,
+      height: baySize,
+    );
+    final bayRRect = RRect.fromRectAndRadius(
+      bayRect,
+      Radius.circular(tileSize * 0.12),
+    );
+    canvas.drawRRect(
+      bayRRect,
+      Paint()..color = const Color(0xFF0B1120),
+    );
+    canvas.drawRRect(
+      bayRRect,
+      Paint()
+        ..color = (active ? const Color(0xFF22D3EE) : const Color(0xFF475569))
+            .withAlpha(active ? 150 : 120)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+
+    // Directional exit mouth lip + glowing chevron track facing exitDirection
+    final perp = Offset(-dirUnit.dy, dirUnit.dx);
+    final mouthCenter = Offset(
+      dirUnit.dx * (faceRect.width * 0.43),
+      cy + dirUnit.dy * (faceRect.height * 0.43),
+    );
+    final mouthWidth = tileSize * 0.46;
+    final mouthStroke = max(3.0, tileSize * 0.085);
+    canvas.drawLine(
+      mouthCenter - perp * (mouthWidth * 0.5),
+      mouthCenter + perp * (mouthWidth * 0.5),
+      Paint()
+        ..color = active ? const Color(0xFF22D3EE) : const Color(0xFF475569)
+        ..strokeWidth = mouthStroke
+        ..strokeCap = StrokeCap.round,
+    );
+    if (active) {
+      final glowBreath = reducedAnimations ? 0.6 : (0.45 + 0.55 * sin(_elapsed * 4.5));
+      canvas.drawLine(
+        mouthCenter - perp * (mouthWidth * 0.45),
+        mouthCenter + perp * (mouthWidth * 0.45),
+        Paint()
+          ..color = const Color(0xFF67E8F9).withAlpha((110 + 95 * glowBreath).round())
+          ..strokeWidth = mouthStroke * 0.5
+          ..strokeCap = StrokeCap.round,
+      );
+      // Outward chevron arrow at exit mouth
+      final chevTip = mouthCenter + dirUnit * (tileSize * 0.06);
+      final chevBase = mouthCenter - dirUnit * (tileSize * 0.08);
+      final chevPath = Path()
+        ..moveTo(chevBase.dx - perp.dx * (tileSize * 0.095), chevBase.dy - perp.dy * (tileSize * 0.095))
+        ..lineTo(chevTip.dx, chevTip.dy)
+        ..lineTo(chevBase.dx + perp.dx * (tileSize * 0.095), chevBase.dy + perp.dy * (tileSize * 0.095));
+      canvas.drawPath(
+        chevPath,
+        Paint()
+          ..color = const Color(0xFFE0FCFF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(1.8, tileSize * 0.042)
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    if (active) {
+      // Preview next queued arrow's color + colorblind shape inside bay
+      final next = t.nextArrow!;
+      final previewR = tileSize * 0.165;
+      final previewColor = next.arrowColor.color;
+      canvas.drawCircle(
+        bayCenter,
+        previewR * 1.18,
+        Paint()..color = previewColor.withAlpha(72),
+      );
+      canvas.drawCircle(
+        bayCenter,
+        previewR,
+        Paint()..color = previewColor,
+      );
+      canvas.drawCircle(
+        bayCenter,
+        previewR,
+        Paint()
+          ..color = Colors.white.withAlpha(185)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+      if (showColorBlindSymbols) {
+        _drawColorblindShape(
+          canvas,
+          bayCenter,
+          previewR * 0.56,
+          next.arrowColor.shape,
+        );
+      }
+    } else {
+      // Closed steel garage shutter slats when dispenser is empty
+      final slatPaint = Paint()
+        ..color = const Color(0xFF475569).withAlpha(180)
+        ..strokeWidth = max(1.6, tileSize * 0.038)
+        ..strokeCap = StrokeCap.round;
+      for (var s = -1; s <= 1; s++) {
+        final y = bayCenter.dy + s * (baySize * 0.24);
+        canvas.drawLine(
+          Offset(bayRect.left + baySize * 0.16, y),
+          Offset(bayRect.right - baySize * 0.16, y),
+          slatPaint,
+        );
+      }
+    }
+
+    // 4 subtle steel corner rivets
+    final rivetOffset = tileSize * 0.34;
+    final rivetPaint = Paint()..color = const Color(0xFF94A3B8).withAlpha(175);
+    for (final dx in [-rivetOffset, rivetOffset]) {
+      for (final dy in [-rivetOffset, rivetOffset]) {
+        canvas.drawCircle(
+          Offset(dx, cy + dy),
+          max(1.5, tileSize * 0.032),
+          rivetPaint,
+        );
+      }
+    }
+
+    // Crisp rim border & pulse flash
+    canvas.drawRRect(
+      faceRRect.deflate(0.8),
+      Paint()
+        ..color = (active ? const Color(0xFF67E8F9) : Colors.white)
+            .withAlpha(active ? 105 : 65)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+    if (pulseT > 0) {
+      canvas.drawRRect(
+        faceRRect.inflate(2.2),
+        Paint()
+          ..color = const Color(0xFF22D3EE).withAlpha((230 * pulseT).round())
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2,
+      );
+    }
+
+    // High-contrast queue counter badge placed on top-right corner
+    // (or top-left if exitDirection is right/up so it never sits over the mouth chevron)
+    final badgeOffset = switch (t.exitDirection) {
+      ArrowDirection.right => Offset(-tileSize * 0.31, cy - tileSize * 0.31),
+      ArrowDirection.up => Offset(tileSize * 0.31, cy + tileSize * 0.31),
+      _ => Offset(tileSize * 0.31, cy - tileSize * 0.31),
+    };
+    final br = tileSize * 0.165;
+    canvas.drawCircle(
+      badgeOffset,
+      br,
+      Paint()..color = active ? const Color(0xFF0B1120) : const Color(0xFF1E293B),
+    );
+    canvas.drawCircle(
+      badgeOffset,
+      br,
+      Paint()
+        ..color = active ? const Color(0xFF22D3EE) : const Color(0xFF64748B)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '${t.remaining}',
+        style: TextStyle(
+          fontFamily: 'Lato',
+          fontSize: tileSize * 0.19,
+          fontWeight: FontWeight.w900,
+          color: active ? const Color(0xFFE0FCFF) : const Color(0xFF94A3B8),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(badgeOffset.dx - tp.width / 2, badgeOffset.dy - tp.height / 2));
 
     canvas.restore();
   }
@@ -2290,9 +2686,15 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       );
     }
 
-    // Ice 2-Tap Frost Shell Overlay (Stage 4+ mechanic)
+    // Ice 2-Tap & Reinforced Glacier 3-Tap Frost Shell Overlay (Stage 4+ / 14+)
     if (vis.tile.isFrozen && !vis.isExiting) {
-      _drawIceShellOverlay(canvas, faceRect, faceRRect, tileSize);
+      _drawIceShellOverlay(
+        canvas,
+        faceRect,
+        faceRRect,
+        tileSize,
+        iceHits: vis.tile.iceHitsRemaining,
+      );
     }
 
     // Lock Overlay with crossed metallic chains & brass padlock (Stage 5+ mechanic)
@@ -2666,8 +3068,10 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
     Canvas canvas,
     Rect faceRect,
     RRect faceRRect,
-    double tileSize,
-  ) {
+    double tileSize, {
+    int iceHits = 1,
+  }) {
+    final isGlacier = iceHits >= 2;
     // Translucent frost glaze keeping underlying color & arrow clearly readable
     canvas.drawRRect(
       faceRRect,
@@ -2675,20 +3079,26 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            const Color(0xFFE0FCFF).withAlpha(118),
-            const Color(0xFF7CE8FF).withAlpha(64),
-            const Color(0xFFC8F7FF).withAlpha(104),
-          ],
+          colors: isGlacier
+              ? [
+                  const Color(0xFFBAE6FD).withAlpha(158),
+                  const Color(0xFF0284C7).withAlpha(108),
+                  const Color(0xFF0369A1).withAlpha(132),
+                ]
+              : [
+                  const Color(0xFFE0FCFF).withAlpha(118),
+                  const Color(0xFF7CE8FF).withAlpha(64),
+                  const Color(0xFFC8F7FF).withAlpha(104),
+                ],
         ).createShader(faceRect),
     );
 
-    // Crystalline diagonal ice facet lines
+    // Crystalline diagonal ice facet lines (& jagged fracture seams on Glacier Ice)
     canvas.save();
     canvas.clipRRect(faceRRect);
     final crystalPaint = Paint()
-      ..color = Colors.white.withAlpha(155)
-      ..strokeWidth = max(1.3, tileSize * 0.032)
+      ..color = Colors.white.withAlpha(isGlacier ? 195 : 155)
+      ..strokeWidth = max(1.3, tileSize * (isGlacier ? 0.038 : 0.032))
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(
       Offset(faceRect.left + tileSize * 0.14, faceRect.top + tileSize * 0.42),
@@ -2700,41 +3110,102 @@ class ClearLaneGame extends FlameGame with TapCallbacks {
       Offset(faceRect.right - tileSize * 0.12, faceRect.bottom - tileSize * 0.36),
       crystalPaint,
     );
+    if (isGlacier) {
+      final fracPaint = Paint()
+        ..color = const Color(0xFFE0F2FE).withAlpha(205)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(1.2, tileSize * 0.026)
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round;
+      final fracPath = Path()
+        ..moveTo(faceRect.left + tileSize * 0.08, faceRect.bottom - tileSize * 0.24)
+        ..lineTo(faceRect.left + tileSize * 0.28, faceRect.bottom - tileSize * 0.34)
+        ..lineTo(faceRect.left + tileSize * 0.34, faceRect.bottom - tileSize * 0.14);
+      canvas.drawPath(fracPath, fracPaint);
+      final fracPath2 = Path()
+        ..moveTo(faceRect.right - tileSize * 0.08, faceRect.top + tileSize * 0.26)
+        ..lineTo(faceRect.right - tileSize * 0.26, faceRect.top + tileSize * 0.30)
+        ..lineTo(faceRect.right - tileSize * 0.32, faceRect.top + tileSize * 0.10);
+      canvas.drawPath(fracPath2, fracPaint);
+    }
     canvas.restore();
 
-    // Thick frosted crystal rim
-    canvas.drawRRect(
-      faceRRect.deflate(0.9),
-      Paint()
-        ..color = const Color(0xFFE6FDFF).withAlpha(235)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = max(2.2, tileSize * 0.055),
-    );
+    // Thick frosted crystal rim (double-bevel sapphire shell when iceHits >= 2)
+    if (isGlacier) {
+      canvas.drawRRect(
+        faceRRect.inflate(1.2),
+        Paint()
+          ..color = const Color(0xFF0C4A6E).withAlpha(220)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(2.8, tileSize * 0.070),
+      );
+      canvas.drawRRect(
+        faceRRect.deflate(2.0),
+        Paint()
+          ..color = const Color(0xFF7DD3FC).withAlpha(235)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(1.8, tileSize * 0.042),
+      );
+    } else {
+      canvas.drawRRect(
+        faceRRect.deflate(0.9),
+        Paint()
+          ..color = const Color(0xFFE6FDFF).withAlpha(235)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(2.2, tileSize * 0.055),
+      );
+    }
 
-    // Top-left 6-point snowflake emblem (colorblind-safe "2-tap frost" indicator)
+    // Top-left emblem: snowflake (1 hit left) or crisp '2' Glacier badge (2 hits left)
     final flakePos = Offset(
       faceRect.left + tileSize * 0.19,
       faceRect.top + tileSize * 0.19,
     );
-    final fr = tileSize * 0.115;
+    final fr = tileSize * (isGlacier ? 0.145 : 0.115);
     canvas.drawCircle(
       flakePos,
-      fr * 1.18,
-      Paint()..color = const Color(0xFF0B3A53).withAlpha(175),
+      fr * (isGlacier ? 1.08 : 1.18),
+      Paint()
+        ..color = (isGlacier ? const Color(0xFF0C4A6E) : const Color(0xFF0B3A53))
+            .withAlpha(isGlacier ? 235 : 175),
     );
-    final fp = Paint()
-      ..color = const Color(0xFFE0FCFF)
-      ..strokeWidth = max(1.2, tileSize * 0.028)
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 3; i++) {
-      final a = i * pi / 3;
-      final dx = cos(a) * fr * 0.85;
-      final dy = sin(a) * fr * 0.85;
-      canvas.drawLine(
-        Offset(flakePos.dx - dx, flakePos.dy - dy),
-        Offset(flakePos.dx + dx, flakePos.dy + dy),
-        fp,
+    if (isGlacier) {
+      canvas.drawCircle(
+        flakePos,
+        fr * 1.08,
+        Paint()
+          ..color = const Color(0xFFBAE6FD)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
       );
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$iceHits',
+          style: TextStyle(
+            fontFamily: 'Lato',
+            fontSize: tileSize * 0.19,
+            fontWeight: FontWeight.w900,
+            color: const Color(0xFFE0F2FE),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(flakePos.dx - tp.width / 2, flakePos.dy - tp.height / 2));
+    } else {
+      final fp = Paint()
+        ..color = const Color(0xFFE0FCFF)
+        ..strokeWidth = max(1.2, tileSize * 0.028)
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i < 3; i++) {
+        final a = i * pi / 3;
+        final dx = cos(a) * fr * 0.85;
+        final dy = sin(a) * fr * 0.85;
+        canvas.drawLine(
+          Offset(flakePos.dx - dx, flakePos.dy - dy),
+          Offset(flakePos.dx + dx, flakePos.dy + dy),
+          fp,
+        );
+      }
     }
   }
 
@@ -2827,6 +3298,8 @@ class _ArrowVisual {
   double wobbleTimer = 0;
   double spinStartAngle = 0;
   double spinProgress = 1.0;
+  Offset? slideFromPos;
+  double slideProgress;
   double spawnDelay;
   double spawnProgress;
   double scaleAlong = 1.0;
@@ -2838,6 +3311,8 @@ class _ArrowVisual {
     required this.tile,
     required this.pos,
     required this.originPos,
+    this.slideFromPos,
+    this.slideProgress = 1.0,
     this.spawnDelay = 0,
     this.spawnProgress = 1.0,
   });

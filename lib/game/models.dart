@@ -202,6 +202,58 @@ class ColorGate {
       );
 }
 
+/// One-way dispenser tunnel occupying a fixed grid cell (Stage 13+ mechanic).
+/// Acts as an immovable obstacle on `(row, col)`. Whenever the single exit-mouth
+/// cell `(spawnRow, spawnCol)` becomes empty, the front queued arrow slides out
+/// facing `exitDirection`.
+class DispenserTunnel {
+  final int id;
+  final int row;
+  final int col;
+  final ArrowDirection exitDirection;
+  final List<ArrowTile> queue;
+
+  const DispenserTunnel({
+    required this.id,
+    required this.row,
+    required this.col,
+    required this.exitDirection,
+    required this.queue,
+  });
+
+  bool get isEmpty => queue.isEmpty;
+  int get remaining => queue.length;
+  ArrowTile? get nextArrow => queue.isEmpty ? null : queue.first;
+
+  int get spawnRow => switch (exitDirection) {
+        ArrowDirection.up => row - 1,
+        ArrowDirection.down => row + 1,
+        ArrowDirection.left || ArrowDirection.right => row,
+      };
+
+  int get spawnCol => switch (exitDirection) {
+        ArrowDirection.left => col - 1,
+        ArrowDirection.right => col + 1,
+        ArrowDirection.up || ArrowDirection.down => col,
+      };
+
+  DispenserTunnel clone() => DispenserTunnel(
+        id: id,
+        row: row,
+        col: col,
+        exitDirection: exitDirection,
+        queue: List<ArrowTile>.from(queue),
+      );
+
+  DispenserTunnel copyWith({List<ArrowTile>? queue}) => DispenserTunnel(
+        id: id,
+        row: row,
+        col: col,
+        exitDirection: exitDirection,
+        queue: queue ?? this.queue,
+      );
+}
+
 class ClearLaneLevel {
   final int seed;
   final int stageNumber;
@@ -216,6 +268,7 @@ class ClearLaneLevel {
   final List<StoneBlocker> stones;
   final List<PortalPair> portals;
   final bool dualGateMode;
+  final List<DispenserTunnel> tunnels;
 
   const ClearLaneLevel({
     required this.seed,
@@ -231,7 +284,16 @@ class ClearLaneLevel {
     this.stones = const [],
     this.portals = const [],
     this.dualGateMode = false,
+    this.tunnels = const [],
   });
+
+  int get totalArrowCount =>
+      arrows.length + tunnels.fold<int>(0, (sum, t) => sum + t.queue.length);
+
+  List<ArrowTile> get allArrows => [
+        ...arrows,
+        for (final t in tunnels) ...t.queue,
+      ];
 }
 
 class ParEstimate {

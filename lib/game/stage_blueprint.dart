@@ -12,6 +12,8 @@ enum ClearLaneMechanic {
   dualGate,
   linkedPair,
   turntable,
+  tunnel,
+  glacierIce,
 }
 
 enum LevelRole {
@@ -485,33 +487,54 @@ class StageBlueprint {
                     ClearLaneMechanic.turntable,
                     ClearLaneMechanic.linkedPair,
                   ]);
+      case 13:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.tunnel]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.tunnel, ClearLaneMechanic.stone]
+                : const [
+                    ClearLaneMechanic.tunnel,
+                    ClearLaneMechanic.linkedPair,
+                  ]);
+      case 14:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.glacierIce]
+            : (levelInStage.isOdd
+                ? const [
+                    ClearLaneMechanic.glacierIce,
+                    ClearLaneMechanic.tunnel,
+                  ]
+                : const [
+                    ClearLaneMechanic.glacierIce,
+                    ClearLaneMechanic.turntable,
+                  ]);
       default:
-        return switch ((stage - 13) % 5) {
+        return switch ((stage - 15) % 5) {
           0 => const [
-              ClearLaneMechanic.linkedPair,
+              ClearLaneMechanic.tunnel,
               ClearLaneMechanic.long2,
               ClearLaneMechanic.stone,
             ],
           1 => const [
-              ClearLaneMechanic.turntable,
+              ClearLaneMechanic.glacierIce,
               ClearLaneMechanic.mystery,
               ClearLaneMechanic.dualGate,
             ],
           2 => const [
-              ClearLaneMechanic.linkedPair,
+              ClearLaneMechanic.tunnel,
               ClearLaneMechanic.bomb,
-              ClearLaneMechanic.ice,
+              ClearLaneMechanic.linkedPair,
             ],
           3 => const [
-              ClearLaneMechanic.turntable,
+              ClearLaneMechanic.glacierIce,
               ClearLaneMechanic.keyLock,
               ClearLaneMechanic.portal,
             ],
           _ => const [
-              ClearLaneMechanic.linkedPair,
+              ClearLaneMechanic.tunnel,
+              ClearLaneMechanic.glacierIce,
               ClearLaneMechanic.turntable,
               ClearLaneMechanic.dualGate,
-              ClearLaneMechanic.stone,
             ],
         };
     }

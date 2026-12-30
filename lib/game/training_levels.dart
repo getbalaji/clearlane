@@ -375,23 +375,109 @@ class TrainingLevels {
       );
     }
 
-    // Stages 3, 4, 10, and 13+: 4x4, 8-arrow chain-drain warm-up, deterministically
+    if (safeStage == 13) {
+      // Stage 13: One-Way Dispenser Tunnel — clearing #1 slides #2 then #3 out of the steel garage arch!
+      const arrows = [
+        ArrowTile(id: 1, row: 1, col: 1, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 4, row: 0, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean),
+        ArrowTile(id: 5, row: 3, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 6, row: 3, col: 3, direction: ArrowDirection.down, arrowColor: ArrowColor.emerald),
+      ];
+      const tunnels = [
+        DispenserTunnel(
+          id: 0,
+          row: 1,
+          col: 0,
+          exitDirection: ArrowDirection.right,
+          queue: [
+            ArrowTile(id: 2, row: 1, col: 1, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean),
+            ArrowTile(id: 3, row: 1, col: 1, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+          ],
+        ),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 13,
+        introKey: 'trainIntroTunnel',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainIntroTunnel'),
+          TrainingStep(arrowId: 2, tipKey: 'trainStepDock'),
+          TrainingStep(arrowId: 3, tipKey: 'trainStepAutoFill'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1013,
+          stageNumber: 121,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+          tunnels: tunnels,
+        ),
+      );
+    }
+
+    if (safeStage == 14) {
+      // Stage 14: Reinforced Glacier Ice — 2 cracks (0 penalty) shatter the sapphire shell; 3rd tap launches!
+      const arrows = [
+        ArrowTile(id: 1, row: 0, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral, iceHitsRemaining: 2),
+        ArrowTile(id: 2, row: 1, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 3, row: 2, col: 3, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean, iceHitsRemaining: 2),
+        ArrowTile(id: 4, row: 2, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.ocean),
+        ArrowTile(id: 5, row: 3, col: 0, direction: ArrowDirection.left, arrowColor: ArrowColor.emerald),
+        ArrowTile(id: 6, row: 0, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.emerald),
+      ];
+      final gates = [
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 2),
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 2),
+      ];
+      return StageTrainingLevel(
+        stage: 14,
+        introKey: 'trainIntroGlacierIce',
+        guidedSteps: const [
+          TrainingStep(arrowId: 1, tipKey: 'trainIntroGlacierIce'),
+          TrainingStep(arrowId: 2, tipKey: 'trainStepMatch'),
+        ],
+        level: ClearLaneLevel(
+          seed: 1014,
+          stageNumber: 131,
+          isDaily: false,
+          rows: 4,
+          cols: 4,
+          bufferCapacity: 5,
+          difficulty: LevelDifficulty.flow,
+          arrows: arrows,
+          gates: gates,
+        ),
+      );
+    }
+
+    // Stages 3, 4, 10, and 15+: 4x4, 8-arrow chain-drain warm-up, deterministically
     // rotated & recolored per stage, featuring real mechanics introduced on that stage.
     final rot = (safeStage - 3) % 4;
     final shift = (safeStage - 3) % ArrowColor.values.length;
     ArrowColor c(int idx) =>
         ArrowColor.values[(idx + shift) % ArrowColor.values.length];
 
-    final hasStone = safeStage == 10 ||
-        (safeStage >= 13 && ((safeStage - 13) % 5 == 0 || (safeStage - 13) % 5 == 4));
+    final hasStone = safeStage == 10 || (safeStage >= 15 && (safeStage - 15) % 5 == 0);
     final hasMystery =
-        safeStage == 3 || (safeStage >= 13 && (safeStage - 13) % 5 == 1);
-    final hasIce =
-        safeStage == 4 || (safeStage >= 13 && (safeStage - 13) % 5 == 2);
+        safeStage == 3 || (safeStage >= 15 && (safeStage - 15) % 5 == 1);
+    final hasIce = safeStage == 4;
+    final hasGlacierIce = safeStage >= 15 &&
+        ((safeStage - 15) % 5 == 1 ||
+            (safeStage - 15) % 5 == 3 ||
+            (safeStage - 15) % 5 == 4);
     final hasKeyLock =
-        safeStage == 10 || (safeStage >= 13 && (safeStage - 13) % 5 == 3);
-    final hasDualGate = safeStage >= 13 &&
-        ((safeStage - 13) % 5 == 1 || (safeStage - 13) % 5 == 4);
+        safeStage == 10 || (safeStage >= 15 && (safeStage - 15) % 5 == 3);
+    final hasDualGate = safeStage >= 15 &&
+        ((safeStage - 15) % 5 == 1 || (safeStage - 15) % 5 == 4);
 
     final baseArrows = [
       (1, 0, 2, ArrowDirection.up, c(4)),
@@ -423,7 +509,9 @@ class TrainingLevels {
         dir = _rotateCw(dir);
       }
       final isMysteryTile = hasMystery && (e.$1 == 3 || e.$1 == 4);
-      final iceHits = hasIce && (e.$1 == 2 || e.$1 == 6) ? 1 : 0;
+      final iceHits = hasGlacierIce && (e.$1 == 2 || e.$1 == 6)
+          ? 2
+          : (hasIce && (e.$1 == 2 || e.$1 == 6) ? 1 : 0);
       return ArrowTile(
         id: e.$1,
         row: pos.$1,

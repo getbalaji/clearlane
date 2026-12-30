@@ -272,20 +272,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('Stage training puzzles (Stages 1-12) are 100% solvable and every guided step is unblocked', () {
-    for (var stage = 1; stage <= 12; stage++) {
+  test('Stage training puzzles (Stages 1-14) are 100% solvable and every guided step is unblocked', () {
+    for (var stage = 1; stage <= 14; stage++) {
       final tr = TrainingLevels.forStage(stage);
       final lvl = tr.level;
       expect(LevelSolver.isSolvable(lvl), isTrue,
           reason: 'Stage $stage training must be solvable');
 
       final alive = {for (final a in lvl.arrows) a.id: a};
+      final tunnels = lvl.tunnels.map((t) => t.clone()).toList();
       final occupied = List.generate(
         lvl.rows,
         (_) => List<bool>.filled(lvl.cols, false),
       );
       for (final s in lvl.stones) {
         occupied[s.row][s.col] = true;
+      }
+      for (final t in tunnels) {
+        occupied[t.row][t.col] = true;
       }
       for (final a in lvl.arrows) {
         for (final cell in a.occupiedCells) {
@@ -320,6 +324,18 @@ void main() {
             occupied[cell.$1][cell.$2] = false;
           }
           alive.remove(m.id);
+        }
+        for (var ti = 0; ti < tunnels.length; ti++) {
+          final tu = tunnels[ti];
+          if (tu.queue.isEmpty) continue;
+          final sr = tu.spawnRow;
+          final sc = tu.spawnCol;
+          if (sr >= 0 && sr < lvl.rows && sc >= 0 && sc < lvl.cols && !occupied[sr][sc]) {
+            final next = tu.queue.first.copyWith(row: sr, col: sc, direction: tu.exitDirection);
+            tunnels[ti] = tu.copyWith(queue: tu.queue.sublist(1));
+            alive[next.id] = next;
+            occupied[sr][sc] = true;
+          }
         }
         if (unlockedKey) {
           for (final id in alive.keys.toList()) {
@@ -1961,7 +1977,7 @@ void main() {
     expect(redDelta + blueDelta, greaterThan(0.55));
   });
 
-  testWidgets('SettingsRoadmapSheet shows all 13 stage rows live with zero Coming Soon badges', (tester) async {
+  testWidgets('SettingsRoadmapSheet shows all 15 stage rows live with zero Coming Soon badges', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final progress = ProgressService();
     await progress.load();
@@ -1978,7 +1994,7 @@ void main() {
         home: Scaffold(
           body: SettingsRoadmapSheet(
             progress: progress,
-            activeStage: 12,
+            activeStage: 14,
             onLanguageChanged: (_) {},
             onStartPractice: () {},
             onStateChanged: () {},
@@ -1988,7 +2004,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Coming Soon'), findsNothing);
-    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(13));
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(15));
   });
 
   test('SoundService music backend serializes cold-launch calls, enforces pauseForLifecycle, and guards dispose', () async {

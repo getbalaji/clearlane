@@ -612,6 +612,20 @@ class SoundService {
     if (hapticsEnabled) HapticFeedback.selectionClick();
   }
 
+  /// Mechanical slide-out chime when a Stage 13 Dispenser Tunnel spawns an arrow.
+  void playTunnelDispense({double pan = 0.0}) {
+    _playAsset('dock_park.wav', volume: 0.60, pan: pan);
+    _playAsset('ui_click.wav', volume: 0.44, pan: pan);
+    if (hapticsEnabled) HapticFeedback.lightImpact();
+  }
+
+  /// Deeper double-layered frost shatter cue for Stage 14 Reinforced Glacier Ice (2 -> 1).
+  void playGlacierCrack({double pan = 0.0}) {
+    _playAsset('ice_crack.wav', volume: 0.90, pan: pan);
+    _playAsset('stone_bump.wav', volume: 0.42, pan: pan);
+    if (hapticsEnabled) HapticFeedback.heavyImpact();
+  }
+
   void playCoinFly() {
     _playAsset('coin_fly.wav', volume: 0.72);
     if (hapticsEnabled) HapticFeedback.selectionClick();

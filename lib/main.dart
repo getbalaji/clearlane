@@ -408,6 +408,7 @@ class _ClearLaneAppState extends State<ClearLaneApp>
 
 class _MoveSnapshot {
   final List<ArrowTile> arrows;
+  final List<DispenserTunnel> tunnels;
   final List<ArrowColor> buffer;
   final List<ColorGate> gates;
   final int activeGateIndex;
@@ -417,6 +418,7 @@ class _MoveSnapshot {
 
   _MoveSnapshot({
     required this.arrows,
+    this.tunnels = const [],
     required this.buffer,
     required this.gates,
     required this.activeGateIndex,
@@ -535,7 +537,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _level = LevelGenerator.generateStage(_playingGlobalLevel);
     _address = StageBlueprint.forGlobalLevel(
       _playingGlobalLevel,
-      arrowCount: _level.arrows.length,
+      arrowCount: _level.totalArrowCount,
       lifetimeStars: widget.progress.lifetimeStars,
     );
     _par = LevelSolver.calculateParEffort(_level);
@@ -609,7 +611,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     );
     final nextAddress = StageBlueprint.forGlobalLevel(
       1,
-      arrowCount: nextLevel.arrows.length,
+      arrowCount: nextLevel.totalArrowCount,
       lifetimeStars: widget.progress.lifetimeStars,
     );
     _isDailyMode = false;
@@ -662,7 +664,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _clockTimer?.cancel();
     final addr = StageBlueprint.forGlobalLevel(
       snap.isDaily ? 1 : snap.globalLevel,
-      arrowCount: snap.level.arrows.length,
+      arrowCount: snap.level.totalArrowCount,
       lifetimeStars: widget.progress.lifetimeStars,
     );
     final par = LevelSolver.calculateParEffort(snap.level);
@@ -700,8 +702,10 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       address: addr,
       bestStars: widget.progress.bestStars,
     );
+    final remainingNow = snap.activeArrows.length +
+        snap.activeTunnels.fold<int>(0, (s, t) => s + t.queue.length);
     _blindStartRevealed = snap.elapsedSeconds > 0 ||
-        snap.activeArrows.length < snap.level.arrows.length ||
+        remainingNow < snap.level.totalArrowCount ||
         snap.blockedTaps > 0;
     _undoStack.clear();
 
@@ -710,7 +714,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       reduceMotion: widget.progress.reducedAnimations,
     );
     _game.loadLevel(snap.level, newTheme: _theme);
-    _game.restoreArrows(snap.activeArrows);
+    _game.restoreArrows(snap.activeArrows, tunnels: snap.activeTunnels);
     _syncBoardGateRim();
     _game.setInputLocked(false);
 
@@ -726,6 +730,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       isDaily: _isDailyMode,
       level: _level,
       activeArrows: List<ArrowTile>.from(_game.activeArrows),
+      activeTunnels: _game.activeTunnels.map((t) => t.clone()).toList(),
       buffer: List<ArrowColor>.from(_buffer),
       gates: _gates.map((g) => g.clone()).toList(),
       activeGateIndex: _activeGateIndex,
@@ -814,7 +819,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     final training = TrainingLevels.forStage(stage);
     final addr = StageBlueprint.forGlobalLevel(
       (stage - 1) * 10 + 1,
-      arrowCount: training.level.arrows.length,
+      arrowCount: training.level.totalArrowCount,
       lifetimeStars: widget.progress.lifetimeStars,
     );
     _isDailyMode = false;
@@ -827,7 +832,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _bufferCapacity = training.level.bufferCapacity;
     _level = training.level;
     _address = addr;
-    _par = ParEstimate(parEffort: training.level.arrows.length, parParks: 0);
+    _par = ParEstimate(parEffort: training.level.totalArrowCount, parParks: 0);
     _difficulty = DifficultyAssessor.assess(training.level);
     _gates = training.level.gates.map((g) => g.clone()).toList();
     _activeGateIndex = 0;
@@ -892,7 +897,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         : LevelGenerator.generateStage(globalLevel);
     final nextAddress = StageBlueprint.forGlobalLevel(
       daily ? 1 : globalLevel,
-      arrowCount: nextLevel.arrows.length,
+      arrowCount: nextLevel.totalArrowCount,
       lifetimeStars: widget.progress.lifetimeStars,
     );
     if (!daily) {
@@ -1152,7 +1157,9 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                 onPressed: () {
                   Navigator.of(dialogCtx).pop();
                   _clockTimer?.cancel();
-                  final hasProgress = _game.activeArrows.length < _level.arrows.length ||
+                  final remainingTotal = _game.activeArrows.length +
+                      _game.activeTunnels.fold<int>(0, (sum, t) => sum + t.queue.length);
+                  final hasProgress = remainingTotal < _level.totalArrowCount ||
                       _elapsedSeconds > 0;
                   widget.onReturnHome(
                     (_isEndlessMode || !hasProgress) ? null : _buildPausedSnapshot(),
@@ -1269,7 +1276,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
                     _bufferParks = snap.bufferParks;
                     _trainingStepIndex = snap.trainingStepIndex;
                   });
-                  _game.restoreArrows(snap.arrows);
+                  _game.restoreArrows(snap.arrows, tunnels: snap.tunnels);
                   _syncBoardGateRim();
                   _game.setInputLocked(false);
                 },
@@ -1323,6 +1330,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     _undoStack.add(
       _MoveSnapshot(
         arrows: prevArrows,
+        tunnels: _game.activeTunnels.map((t) => t.clone()).toList(),
         buffer: List<ArrowColor>.from(_buffer),
         gates: _gates.map((g) => g.clone()).toList(),
         activeGateIndex: _activeGateIndex,
@@ -1331,7 +1339,12 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         trainingStepIndex: _trainingStepIndex,
       ),
     );
-    SoundService.instance.playIceCrack(pan: _panForCol(beforeCrackArrow.col));
+    final pan = _panForCol(beforeCrackArrow.col);
+    if (beforeCrackArrow.iceHitsRemaining >= 2) {
+      SoundService.instance.playGlacierCrack(pan: pan);
+    } else {
+      SoundService.instance.playIceCrack(pan: pan);
+    }
     if (mounted) setState(() {});
   }
 
@@ -1384,11 +1397,13 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     if (_levelEnded || batch.isEmpty) return;
     _ensureTimerStarted();
 
-    // Capture full pre-move state (both linked arrows + pre-rotation turntable directions) in ONE snapshot!
+    // Capture full pre-move state (linked arrows + pre-rotation turntables + tunnel queues) in ONE snapshot!
     final prevArrows = [...batch, ..._game.activeArrows];
+    final prevTunnels = _game.activeTunnels.map((t) => t.clone()).toList();
     _undoStack.add(
       _MoveSnapshot(
         arrows: prevArrows,
+        tunnels: prevTunnels,
         buffer: List<ArrowColor>.from(_buffer),
         gates: _gates.map((g) => g.clone()).toList(),
         activeGateIndex: _activeGateIndex,
@@ -1448,6 +1463,14 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       if (spunCount > 0) {
         SoundService.instance.playTurntableSpin();
       }
+    }
+
+    // Stage 13+: dispense next queued arrow from any Dispenser Tunnel whose exit mouth just emptied!
+    final dispensed = _game.dispenseReadyTunnels();
+    if (dispensed.isNotEmpty) {
+      SoundService.instance.playTunnelDispense(
+        pan: _panForCol(dispensed.first.col),
+      );
     }
 
     // Studio SFX + spatial stereo panning + synchronized haptics!
@@ -1530,7 +1553,8 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
       }
     }
 
-    if (_game.activeArrows.isEmpty && _buffer.isEmpty) {
+    final allTunnelsEmpty = _game.activeTunnels.every((t) => t.isEmpty);
+    if (_game.activeArrows.isEmpty && allTunnelsEmpty && _buffer.isEmpty) {
       _levelEnded = true;
       _game.setInputLocked(true);
       _clockTimer?.cancel();
@@ -1726,7 +1750,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         _bufferParks = snap.bufferParks;
         _trainingStepIndex = snap.trainingStepIndex;
       });
-      _game.restoreArrows(snap.arrows);
+      _game.restoreArrows(snap.arrows, tunnels: snap.tunnels);
       _syncBoardGateRim();
       if (_isTrainingMode && _activeTraining != null) {
         final steps = _activeTraining!.guidedSteps;
@@ -1757,6 +1781,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         stones: _level.stones,
         portals: _level.portals,
         dualGateMode: _level.dualGateMode,
+        tunnels: _game.activeTunnels,
       );
       if (hint == null) return;
 
@@ -1966,7 +1991,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         : null;
 
     final telemetry = RunTelemetry(
-      arrowCount: _level.arrows.length,
+      arrowCount: _level.totalArrowCount,
       bufferParks: _bufferParks,
       blockedTaps: _blockedTaps,
       undosUsed: _undosUsed,
@@ -1987,7 +2012,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
     );
     final isGenius = telemetry.playerEffort < _par.parEffort;
     final score = StageBlueprint.calculateCompositeScore(
-      arrowCount: _level.arrows.length,
+      arrowCount: _level.totalArrowCount,
       parEffort: _par.parEffort,
       playerEffort: telemetry.playerEffort,
       elapsedSeconds: telemetry.elapsedSeconds,
@@ -2092,7 +2117,7 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         : null;
 
     final benchmarks = StageBlueprint.targetBenchmarks(
-      arrowCount: _level.arrows.length,
+      arrowCount: _level.totalArrowCount,
       parEffort: _par.parEffort,
       role: _isDailyMode ? LevelRole.hard : _address.role,
     );
@@ -2430,8 +2455,9 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
         ? const Color(0xFFFF595E)
         : const Color(0xFFFFB347);
     final liveMetrics = LiveMoveTrackerLogic.computeMetrics(
-      totalArrows: _level.arrows.length,
-      activeArrows: _game.activeArrows.length,
+      totalArrows: _level.totalArrowCount,
+      activeArrows: _game.activeArrows.length +
+          _game.activeTunnels.fold<int>(0, (sum, t) => sum + t.queue.length),
       bufferParks: _bufferParks,
       blockedTaps: _blockedTaps,
       undosUsed: _undosUsed,
