@@ -11,6 +11,15 @@ void main() {
     var stoneStages = 0;
     var mysteryStages = 0;
     var iceStages = 0;
+    var keyLockStages = 0;
+    var long2Stages = 0;
+    var portalStages = 0;
+    var bombStages = 0;
+    var dualGateStages = 0;
+    var linkedPairStages = 0;
+    var turntableStages = 0;
+    var tunnelStages = 0;
+    var glacierIceStages = 0;
 
     for (var stage = 1; stage <= 1000; stage++) {
       final level = LevelGenerator.generateStage(stage);
@@ -19,7 +28,7 @@ void main() {
         (sum, gate) => sum + gate.requiredCount,
       );
       expect(
-        level.arrows.length,
+        level.totalArrowCount,
         equals(totalGateCapacity),
         reason: 'Stage $stage arrow count must match gate capacity',
       );
@@ -29,7 +38,7 @@ void main() {
         reason: 'Stage $stage (seed ${level.seed}) must be mathematically solvable',
       );
 
-      // Verify Milestone 4 stage progression rules
+      // Verify Stage 1-4 onboarding progression rules
       if (stage <= 10) {
         expect(level.stones, isEmpty, reason: 'Stage 1 onboarding should have no stones');
         expect(level.arrows.any((a) => a.isMystery), isFalse);
@@ -50,18 +59,43 @@ void main() {
       if (level.stones.isNotEmpty) stoneStages++;
       if (level.arrows.any((a) => a.isHiddenMystery)) mysteryStages++;
       if (level.arrows.any((a) => a.isFrozen)) iceStages++;
+      if (level.arrows.any((a) => a.isKey) && level.arrows.any((a) => a.isLocked)) keyLockStages++;
+      if (level.arrows.any((a) => a.length == 2)) long2Stages++;
+      if (level.portals.isNotEmpty) portalStages++;
+      if (level.arrows.any((a) => a.isBomb)) bombStages++;
+      if (level.dualGateMode) dualGateStages++;
+      if (level.arrows.any((a) => a.isLinked)) linkedPairStages++;
+      if (level.arrows.any((a) => a.isTurntable)) turntableStages++;
+      if (level.tunnels.isNotEmpty) tunnelStages++;
+      if (level.arrows.any((a) => a.iceHitsRemaining >= 2)) glacierIceStages++;
 
-      // Ensure no arrow shares a cell with any Stone Blocker
-      final stoneCoords = {for (final s in level.stones) '${s.row}:${s.col}'};
+      // Ensure no arrow head or 2-tile tail shares a cell with any Stone Blocker or Tunnel body
+      final blockedCoords = {
+        for (final s in level.stones) '${s.row}:${s.col}',
+        for (final t in level.tunnels) '${t.row}:${t.col}',
+      };
       for (final a in level.arrows) {
-        expect(stoneCoords.contains('${a.row}:${a.col}'), isFalse,
-            reason: 'Stage $stage arrow overlaps a Stone Blocker');
+        for (final cell in a.occupiedCells) {
+          expect(blockedCoords.contains('${cell.$1}:${cell.$2}'), isFalse,
+              reason: 'Stage $stage arrow overlaps a Stone Blocker or Tunnel');
+        }
       }
     }
 
-    expect(stoneStages, greaterThan(500));
-    expect(mysteryStages, greaterThan(500));
-    expect(iceStages, greaterThan(500));
+    // With 12 mechanics rotating across 5 uncrowded Stage 15+ combo slots,
+    // every mechanic appears in >15% of the 1,000-level campaign (and Batch B in >35%).
+    expect(stoneStages, greaterThan(150));
+    expect(mysteryStages, greaterThan(150));
+    expect(iceStages, greaterThan(150));
+    expect(keyLockStages, greaterThan(150));
+    expect(long2Stages, greaterThan(150));
+    expect(portalStages, greaterThan(150));
+    expect(bombStages, greaterThan(150));
+    expect(dualGateStages, greaterThan(150));
+    expect(linkedPairStages, greaterThan(150));
+    expect(turntableStages, greaterThan(150));
+    expect(tunnelStages, greaterThan(350));
+    expect(glacierIceStages, greaterThan(350));
   });
 
   test('30 consecutive Global Daily Challenge seeds are 100% solvable', () {
@@ -74,7 +108,7 @@ void main() {
         (sum, gate) => sum + gate.requiredCount,
       );
       expect(
-        level.arrows.length,
+        level.totalArrowCount,
         equals(totalGateCapacity),
         reason: 'Daily ${level.dailyLabel} arrow count must match gate capacity',
       );
@@ -153,8 +187,9 @@ void main() {
         isTrue,
         reason: 'Stage $stage failed structural validation: ${validation.errors}',
       );
-      final ids = level.arrows.map((a) => a.id).toSet();
-      expect(ids.length, equals(level.arrows.length),
+      final all = level.allArrows;
+      final ids = all.map((a) => a.id).toSet();
+      expect(ids.length, equals(all.length),
           reason: 'Stage $stage has duplicate arrow IDs');
     }
   });
@@ -328,11 +363,11 @@ void main() {
     expect(s1l4.arrows.length, lessThan(s1l3.arrows.length));
     expect(s1l4.arrows.length, lessThan(s1l5.arrows.length));
 
-    // Verify Stage 5..12 blueprint mechanics match actual generated boards (no phantom mechanics).
-    for (var stage = 5; stage <= 12; stage++) {
+    // Verify Stage 5..19 blueprint mechanics match actual generated boards across all 12 mechanics!
+    for (var stage = 5; stage <= 19; stage++) {
       final globalLv = (stage - 1) * 10 + 5;
       final level = LevelGenerator.generateStage(globalLv);
-      final bp = StageBlueprint.forGlobalLevel(globalLv, arrowCount: level.arrows.length);
+      final bp = StageBlueprint.forGlobalLevel(globalLv, arrowCount: level.totalArrowCount);
       expect(bp.activeMechanics.contains(ClearLaneMechanic.stone),
           equals(level.stones.isNotEmpty),
           reason: 'Stage $stage stone parity mismatch');
@@ -340,13 +375,35 @@ void main() {
           equals(level.arrows.any((a) => a.isMystery)),
           reason: 'Stage $stage mystery parity mismatch');
       expect(bp.activeMechanics.contains(ClearLaneMechanic.ice),
-          equals(level.arrows.any((a) => a.isFrozen)),
+          equals(level.arrows.any((a) => a.iceHitsRemaining == 1)),
           reason: 'Stage $stage ice parity mismatch');
-      expect(bp.activeMechanics.contains(ClearLaneMechanic.bomb), isFalse);
-      expect(bp.activeMechanics.contains(ClearLaneMechanic.keyLock), isFalse);
-      expect(bp.activeMechanics.contains(ClearLaneMechanic.portal), isFalse);
-      expect(bp.activeMechanics.contains(ClearLaneMechanic.long2), isFalse);
-      expect(bp.activeMechanics.contains(ClearLaneMechanic.dualGate), isFalse);
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.keyLock),
+          equals(level.arrows.any((a) => a.isKey) && level.arrows.any((a) => a.isLocked)),
+          reason: 'Stage $stage keyLock parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.long2),
+          equals(level.arrows.any((a) => a.length == 2)),
+          reason: 'Stage $stage long2 parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.portal),
+          equals(level.portals.isNotEmpty),
+          reason: 'Stage $stage portal parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.bomb),
+          equals(level.arrows.any((a) => a.isBomb)),
+          reason: 'Stage $stage bomb parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.dualGate),
+          equals(level.dualGateMode),
+          reason: 'Stage $stage dualGate parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.linkedPair),
+          equals(level.arrows.any((a) => a.isLinked)),
+          reason: 'Stage $stage linkedPair parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.turntable),
+          equals(level.arrows.any((a) => a.isTurntable)),
+          reason: 'Stage $stage turntable parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.tunnel),
+          equals(level.tunnels.isNotEmpty),
+          reason: 'Stage $stage tunnel parity mismatch');
+      expect(bp.activeMechanics.contains(ClearLaneMechanic.glacierIce),
+          equals(level.arrows.any((a) => a.iceHitsRemaining >= 2)),
+          reason: 'Stage $stage glacierIce parity mismatch');
     }
   });
 
@@ -354,10 +411,14 @@ void main() {
     final s2 = TrainingLevels.forStage(2).level;
     final s3 = TrainingLevels.forStage(3).level;
     final s4 = TrainingLevels.forStage(4).level;
+    final s13 = TrainingLevels.forStage(13).level;
+    final s14 = TrainingLevels.forStage(14).level;
     expect(s2.stones.isNotEmpty, isTrue, reason: 'Stage 2 practice must show Stone blockers');
     expect(s3.arrows.any((a) => a.isMystery), isTrue, reason: 'Stage 3 practice must show Mystery ? arrows');
     expect(s4.arrows.any((a) => a.isFrozen), isTrue, reason: 'Stage 4 practice must show Ice arrows');
-    for (var stage = 1; stage <= 12; stage++) {
+    expect(s13.tunnels.isNotEmpty, isTrue, reason: 'Stage 13 practice must show Dispenser Tunnels');
+    expect(s14.arrows.any((a) => a.iceHitsRemaining >= 2), isTrue, reason: 'Stage 14 practice must show Glacier Ice arrows');
+    for (var stage = 1; stage <= 14; stage++) {
       final tr = TrainingLevels.forStage(stage);
       expect(LevelSolver.validateStructure(tr.level).isValid, isTrue);
       expect(LevelSolver.isSolvable(tr.level), isTrue);
@@ -410,5 +471,163 @@ void main() {
       ),
       3,
     );
+  });
+
+  test('All 5 Phase 2 mechanics generate, validate, and stay solvable across Stages 5-12', () {
+    final s5 = LevelGenerator.generateStage(41);
+    expect(s5.arrows.any((a) => a.isKey), isTrue);
+    expect(s5.arrows.any((a) => a.isLocked), isTrue);
+    expect(LevelSolver.validateStructure(s5).isValid, isTrue);
+    expect(LevelSolver.isSolvable(s5), isTrue);
+
+    final s6 = LevelGenerator.generateStage(51);
+    expect(s6.arrows.any((a) => a.length == 2), isTrue);
+    expect(LevelSolver.validateStructure(s6).isValid, isTrue);
+    expect(LevelSolver.isSolvable(s6), isTrue);
+
+    final s7 = LevelGenerator.generateStage(61);
+    expect(s7.portals, isNotEmpty);
+    expect(LevelSolver.validateStructure(s7).isValid, isTrue);
+    expect(LevelSolver.isSolvable(s7), isTrue);
+
+    final s8 = LevelGenerator.generateStage(71);
+    expect(s8.arrows.any((a) => a.isBomb), isTrue);
+    expect(LevelSolver.validateStructure(s8).isValid, isTrue);
+    expect(LevelSolver.isSolvable(s8), isTrue);
+
+    final s9 = LevelGenerator.generateStage(81);
+    expect(s9.dualGateMode, isTrue);
+    expect(LevelSolver.validateStructure(s9).isValid, isTrue);
+    expect(LevelSolver.isSolvable(s9), isTrue);
+
+    for (var lvl = 41; lvl <= 120; lvl++) {
+      final board = LevelGenerator.generateStage(lvl);
+      final struct = LevelSolver.validateStructure(board);
+      expect(struct.isValid, isTrue, reason: 'L$lvl invalid: ${struct.errors}');
+      expect(LevelSolver.isSolvable(board), isTrue, reason: 'L$lvl unsolvable');
+    }
+  });
+
+  test('Key & Lock validation rejects locked boards without a key arrow', () {
+    final badBoard = ClearLaneLevel(
+      seed: 1,
+      stageNumber: 41,
+      isDaily: false,
+      rows: 3,
+      cols: 3,
+      bufferCapacity: 5,
+      difficulty: LevelDifficulty.flow,
+      arrows: const [
+        ArrowTile(id: 1, row: 0, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.coral, isLocked: true),
+      ],
+      gates: [ColorGate(arrowColor: ArrowColor.coral, requiredCount: 1)],
+    );
+    expect(LevelSolver.validateStructure(badBoard).isValid, isFalse);
+  });
+
+  test('2-Tile Long Arrow detects tail overlap and tail ray blocking', () {
+    final overlap = ClearLaneLevel(
+      seed: 2,
+      stageNumber: 51,
+      isDaily: false,
+      rows: 3,
+      cols: 3,
+      bufferCapacity: 5,
+      difficulty: LevelDifficulty.flow,
+      arrows: const [
+        ArrowTile(id: 1, row: 1, col: 1, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean, length: 2),
+        ArrowTile(id: 2, row: 1, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.coral),
+      ],
+      gates: [
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 1),
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 1),
+      ],
+    );
+    expect(LevelSolver.validateStructure(overlap).isValid, isFalse);
+
+    final grid = List.generate(3, (_) => List<bool>.filled(3, false));
+    const longArrow = ArrowTile(id: 1, row: 1, col: 2, direction: ArrowDirection.right, arrowColor: ArrowColor.ocean, length: 2);
+    for (final cell in longArrow.occupiedCells) {
+      grid[cell.$1][cell.$2] = true;
+    }
+    const blockedByTail = ArrowTile(id: 2, row: 2, col: 1, direction: ArrowDirection.up, arrowColor: ArrowColor.coral);
+    expect(LevelSolver.isArrowUnblocked(blockedByTail, 3, 3, grid), isFalse);
+  });
+
+  test('Portal raycast warps cleanly and cycle guard stops infinite portal loops', () {
+    final grid = List.generate(4, (_) => List<bool>.filled(4, false));
+    const pair = PortalPair(id: 0, rowA: 1, colA: 2, rowB: 1, colB: 0);
+    // Arrow points right into A(1,2) -> exits B(1,0) going right -> hits A(1,2) again!
+    const looping = ArrowTile(id: 1, row: 1, col: 1, direction: ArrowDirection.right, arrowColor: ArrowColor.violet);
+    final trace = LevelSolver.traceArrowRay(looping, 4, 4, grid, portals: const [pair]);
+    expect(trace.isClear, isFalse);
+    expect(trace.usedPortal, isTrue);
+
+    const warpOut = PortalPair(id: 0, rowA: 0, colA: 2, rowB: 3, colB: 1);
+    const warping = ArrowTile(id: 2, row: 0, col: 0, direction: ArrowDirection.right, arrowColor: ArrowColor.violet);
+    grid[0][3] = true; // stone blocks straight path past A
+    final okTrace = LevelSolver.traceArrowRay(warping, 4, 4, grid, portals: const [warpOut]);
+    expect(okTrace.isClear, isTrue);
+    expect(okTrace.usedPortal, isTrue);
+  });
+
+  test('Countdown Bomb solver rejects detonating board and hint prioritizes urgent bomb', () {
+    final doomed = ClearLaneLevel(
+      seed: 3,
+      stageNumber: 71,
+      isDaily: false,
+      rows: 3,
+      cols: 3,
+      bufferCapacity: 5,
+      difficulty: LevelDifficulty.flow,
+      arrows: const [
+        ArrowTile(id: 1, row: 0, col: 1, direction: ArrowDirection.up, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 2, row: 1, col: 1, direction: ArrowDirection.up, arrowColor: ArrowColor.ocean, bombMovesRemaining: 1),
+      ],
+      gates: [
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 1),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 1),
+      ],
+    );
+    expect(LevelSolver.isSolvable(doomed), isFalse);
+
+    final hint = LevelSolver.findSafeHint(
+      remaining: const [
+        ArrowTile(id: 1, row: 0, col: 0, direction: ArrowDirection.up, arrowColor: ArrowColor.coral),
+        ArrowTile(id: 2, row: 0, col: 2, direction: ArrowDirection.up, arrowColor: ArrowColor.ocean, bombMovesRemaining: 1),
+      ],
+      buffer: const [],
+      gates: [
+        ColorGate(arrowColor: ArrowColor.coral, requiredCount: 1),
+        ColorGate(arrowColor: ArrowColor.ocean, requiredCount: 1),
+      ],
+      activeGateIndex: 0,
+      rows: 3,
+      cols: 3,
+    );
+    expect(hint?.arrowId, equals(2));
+  });
+
+  test('Dual Exit Gates allow clearing gate 2 before gate 1 without parking in buffer', () {
+    final board = ClearLaneLevel(
+      seed: 4,
+      stageNumber: 81,
+      isDaily: false,
+      rows: 3,
+      cols: 3,
+      bufferCapacity: 1,
+      difficulty: LevelDifficulty.flow,
+      dualGateMode: true,
+      arrows: const [
+        ArrowTile(id: 1, row: 0, col: 1, direction: ArrowDirection.up, arrowColor: ArrowColor.tangerine),
+        ArrowTile(id: 2, row: 1, col: 1, direction: ArrowDirection.up, arrowColor: ArrowColor.emerald),
+      ],
+      gates: [
+        ColorGate(arrowColor: ArrowColor.emerald, requiredCount: 1),
+        ColorGate(arrowColor: ArrowColor.tangerine, requiredCount: 1),
+      ],
+    );
+    // With bufferCapacity=1 and single gate this would jam on #1; Dual Gate solves cleanly!
+    expect(LevelSolver.isSolvable(board), isTrue);
   });
 }
