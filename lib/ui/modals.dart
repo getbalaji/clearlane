@@ -5,6 +5,7 @@ import '../game/stage_blueprint.dart';
 import '../l10n/app_strings.dart';
 import '../services/progress_service.dart';
 import '../services/sound_service.dart';
+import 'free_coins_sheet.dart';
 
 /// Testing-only tier preview switcher is enabled in debug builds or when built
 /// with `--dart-define=ENABLE_TIER_PREVIEW=true`, and hidden in production release builds.
@@ -153,7 +154,11 @@ class ThemeShopSheet extends StatefulWidget {
   State<ThemeShopSheet> createState() => _ThemeShopSheetState();
 }
 
+enum _ThemeFilter { all, owned, dark, light }
+
 class _ThemeShopSheetState extends State<ThemeShopSheet> {
+  _ThemeFilter _filter = _ThemeFilter.all;
+
   static const _iapPreview = [
     ('packStarterName', '\$1.99', 'packStarterDesc', false),
     ('packNoAdsName', '\$2.99', 'packNoAdsDesc', false),
@@ -163,10 +168,161 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
     ('packChestName', '\$2.99', 'packChestDesc', false),
   ];
 
+  void _openFreeCoins() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(top: MediaQuery.of(ctx).padding.top + 36),
+        child: FreeCoinsSheet(
+          progress: widget.progress,
+          onChanged: () {
+            if (mounted) setState(() {});
+            widget.onChanged();
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmAndUnlockTheme(ClearLaneTheme item, int cost) async {
+    final l10n = AppStrings.of(context);
+    final activeTheme = ThemeCatalog.byId(widget.progress.selectedThemeId);
+    final originalCost = item.coinCost;
+    final hasDiscount = cost < originalCost;
+    final canAfford = widget.progress.coins >= cost;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: activeTheme.cardBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: item.accent.withAlpha(140), width: 1.5),
+        ),
+        title: Row(
+          children: [
+            Icon(
+              item.isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+              size: 20,
+              color: item.accent,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                l10n.themeNameById(item.id, item.name),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: activeTheme.textPrimary,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 112,
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [item.bgTop, item.bgBottom],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: item.accent, width: 1.6),
+              ),
+              child: _MiniThemeBoardPreview(theme: item, compact: false),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (hasDiscount) ...[
+                  Text(
+                    '$originalCost',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: activeTheme.textMuted,
+                      decoration: TextDecoration.lineThrough,
+                      decorationColor: activeTheme.textMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                const ClearLaneCoinIcon(size: 18, spin: false),
+                const SizedBox(width: 5),
+                Text(
+                  '$cost',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: canAfford ? activeTheme.goldText : activeTheme.dangerColor,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              MaterialLocalizations.of(ctx).cancelButtonLabel,
+              style: TextStyle(color: activeTheme.textMuted),
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: activeTheme.accent,
+              foregroundColor: activeTheme.onAccent,
+            ),
+            icon: Icon(
+              canAfford ? Icons.lock_open_rounded : Icons.add_circle_outline_rounded,
+              size: 17,
+            ),
+            label: Text(l10n.t('unlock')),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    final ok = widget.progress.unlockAndSelectTheme(item);
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.t('notEnoughCoins'))),
+      );
+      return;
+    }
+    SoundService.instance.playChestPop();
+    setState(() {});
+    widget.onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppStrings.of(context);
     final activeTheme = ThemeCatalog.byId(widget.progress.selectedThemeId);
+    final ownedCount = ThemeCatalog.all
+        .where((item) => widget.progress.isThemeUnlocked(item))
+        .length;
+    final filtered = ThemeCatalog.all.where((item) {
+      return switch (_filter) {
+        _ThemeFilter.all => true,
+        _ThemeFilter.owned => widget.progress.isThemeUnlocked(item),
+        _ThemeFilter.dark => item.isDark,
+        _ThemeFilter.light => !item.isDark,
+      };
+    }).toList();
 
     return Material(
       color: activeTheme.cardBg,
@@ -185,13 +341,40 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        l10n.t('themesShop'),
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          color: activeTheme.textPrimary,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            l10n.t('themesShop'),
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              color: activeTheme.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: activeTheme.boardBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: activeTheme.surfaceBorder,
+                              ),
+                            ),
+                            child: Text(
+                              '$ownedCount/${ThemeCatalog.all.length}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: activeTheme.cyanText,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -199,7 +382,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                   RollingCoinPill(
                     coins: widget.progress.coins,
                     theme: activeTheme,
-                    onTap: () {},
+                    onTap: _openFreeCoins,
                   ),
                   IconButton(
                     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -208,7 +391,47 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final entry in [
+                      (_ThemeFilter.all, l10n.t('themeFilterAll')),
+                      (_ThemeFilter.owned, l10n.t('themeFilterOwned')),
+                      (_ThemeFilter.dark, l10n.t('themeFilterDark')),
+                      (_ThemeFilter.light, l10n.t('themeFilterLight')),
+                    ])
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: ChoiceChip(
+                          label: Text(
+                            entry.$2,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: _filter == entry.$1
+                                  ? activeTheme.onAccent
+                                  : activeTheme.textPrimary,
+                            ),
+                          ),
+                          selected: _filter == entry.$1,
+                          selectedColor: activeTheme.accent,
+                          backgroundColor: activeTheme.boardBg,
+                          showCheckmark: false,
+                          side: BorderSide(
+                            color: _filter == entry.$1
+                                ? activeTheme.accent
+                                : activeTheme.surfaceBorder,
+                          ),
+                          onSelected: (_) => setState(() => _filter = entry.$1),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
@@ -217,20 +440,24 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                       GridView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
-                        itemCount: ThemeCatalog.all.length,
+                        itemCount: filtered.length,
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
                           mainAxisSpacing: 10,
                           crossAxisSpacing: 10,
-                          childAspectRatio: 1.36,
+                          childAspectRatio: 1.08,
                         ),
                         itemBuilder: (context, index) {
-                          final item = ThemeCatalog.all[index];
+                          final item = filtered[index];
                           final unlocked = widget.progress.isThemeUnlocked(item);
                           final equipped =
                               widget.progress.selectedThemeId == item.id;
                           final cost = widget.progress.effectiveThemeCost(item);
+                          final hasDiscount =
+                              !unlocked &&
+                              item.unlockType == ThemeUnlockType.coins &&
+                              cost < item.coinCost;
 
                           String badgeText;
                           if (equipped) {
@@ -243,7 +470,7 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                           } else if (item.unlockType == ThemeUnlockType.vip) {
                             badgeText = l10n.t('vipOnly');
                           } else {
-                            badgeText = '🪙 $cost';
+                            badgeText = '$cost';
                           }
 
                           return InkWell(
@@ -257,21 +484,19 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                 );
                                 return;
                               }
+                              if (!unlocked) {
+                                _confirmAndUnlockTheme(item, cost);
+                                return;
+                              }
                               final ok =
                                   widget.progress.unlockAndSelectTheme(item);
-                              if (!ok) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(l10n.t('notEnoughCoins')),
-                                  ),
-                                );
-                              } else {
+                              if (ok) {
                                 setState(() {});
                                 widget.onChanged();
                               }
                             },
                             child: Container(
-                              padding: const EdgeInsets.all(10),
+                              padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
                                   begin: Alignment.topLeft,
@@ -282,40 +507,54 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                 border: Border.all(
                                   color: equipped
                                       ? item.accent
-                                      : item.textMuted.withAlpha(65),
-                                  width: equipped ? 2.2 : 1.0,
+                                      : item.textMuted.withAlpha(unlocked ? 90 : 65),
+                                  width: equipped ? 2.4 : 1.0,
                                 ),
                               ),
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Row(
                                     children: [
-                                      Container(
-                                        width: 14,
-                                        height: 14,
-                                        decoration: BoxDecoration(
-                                          color: item.accent,
-                                          shape: BoxShape.circle,
-                                        ),
+                                      Icon(
+                                        item.isDark
+                                            ? Icons.dark_mode_rounded
+                                            : Icons.light_mode_rounded,
+                                        size: 12,
+                                        color: item.accent,
                                       ),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 4),
                                       Expanded(
                                         child: Text(
                                           l10n.themeNameById(item.id, item.name),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 13,
+                                            fontSize: 11.5,
                                             fontWeight: FontWeight.w800,
                                             color: item.textPrimary,
                                           ),
                                         ),
                                       ),
+                                      if (!unlocked)
+                                        Icon(
+                                          Icons.lock_rounded,
+                                          size: 12,
+                                          color: item.textMuted,
+                                        ),
                                     ],
                                   ),
+                                  const SizedBox(height: 6),
+                                  Expanded(
+                                    child: Opacity(
+                                      opacity: unlocked ? 1.0 : 0.88,
+                                      child: _MiniThemeBoardPreview(
+                                        theme: item,
+                                        compact: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
                                   Align(
                                     alignment: AlignmentDirectional.bottomEnd,
                                     child: Container(
@@ -326,23 +565,50 @@ class _ThemeShopSheetState extends State<ThemeShopSheet> {
                                       decoration: BoxDecoration(
                                         color: equipped
                                             ? item.accent
-                                            : Colors.black.withAlpha(110),
+                                            : Colors.black.withAlpha(130),
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          badgeText,
-                                          maxLines: 1,
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: equipped
-                                                ? (item.isDark
-                                                    ? Colors.black
-                                                    : Colors.white)
-                                                : Colors.white,
-                                          ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (!unlocked &&
+                                                item.unlockType ==
+                                                    ThemeUnlockType.coins) ...[
+                                              if (hasDiscount) ...[
+                                                Text(
+                                                  '${item.coinCost}',
+                                                  maxLines: 1,
+                                                  style: const TextStyle(
+                                                    fontSize: 9.5,
+                                                    color: Colors.white70,
+                                                    decoration: TextDecoration
+                                                        .lineThrough,
+                                                    decorationColor:
+                                                        Colors.white70,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 4),
+                                              ],
+                                              const ClearLaneCoinIcon(
+                                                size: 12,
+                                                spin: false,
+                                              ),
+                                              const SizedBox(width: 3),
+                                            ],
+                                            Text(
+                                              badgeText,
+                                              maxLines: 1,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                                color: equipped
+                                                    ? item.onAccent
+                                                    : Colors.white,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
@@ -603,13 +869,13 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
       clipBehavior: Clip.antiAlias,
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+              child: Row(
                 children: [
                   Expanded(
                     child: FittedBox(
@@ -626,11 +892,21 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                     ),
                   ),
                   IconButton(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close_rounded, color: t.textMuted),
                   ),
                 ],
               ),
+            ),
+            Divider(height: 1, color: t.surfaceBorder),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -706,6 +982,7 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                                   maxLines: 1,
                                   style: TextStyle(
                                     fontSize: 12,
+                                    fontWeight: FontWeight.w700,
                                     color: t.textMuted,
                                   ),
                                 ),
@@ -713,6 +990,53 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
                               ],
                             ),
                           ),
+                          if (tier.bonusHints > 0 || tier.bonusUndos > 0 || tier.bonusRetries > 0) ...[
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (tier.bonusHints > 0) ...[
+                                    Icon(Icons.lightbulb_rounded, size: 11, color: t.cyanText),
+                                    Text(
+                                      '+${tier.bonusHints}',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: t.cyanText,
+                                      ),
+                                    ),
+                                  ],
+                                  if (tier.bonusUndos > 0) ...[
+                                    if (tier.bonusHints > 0) const SizedBox(width: 4),
+                                    Icon(Icons.undo_rounded, size: 11, color: t.goldText),
+                                    Text(
+                                      '+${tier.bonusUndos}',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: t.goldText,
+                                      ),
+                                    ),
+                                  ],
+                                  if (tier.bonusRetries > 0) ...[
+                                    if (tier.bonusHints > 0 || tier.bonusUndos > 0)
+                                      const SizedBox(width: 4),
+                                    Icon(Icons.replay_rounded, size: 11, color: t.accent),
+                                    Text(
+                                      '+${tier.bonusRetries}',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: t.accent,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 6),
                           SizedBox(
                             width: double.infinity,
@@ -908,6 +1232,9 @@ class _ProfileVaultsSheetState extends State<ProfileVaultsSheet> {
           ),
         ),
       ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -998,6 +1325,69 @@ class _StyleBar extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniThemeBoardPreview extends StatelessWidget {
+  final ClearLaneTheme theme;
+  final bool compact;
+
+  const _MiniThemeBoardPreview({
+    required this.theme,
+    required this.compact,
+  });
+
+  static const _tileColors = [
+    Color(0xFFFF4F64),
+    Color(0xFF1F96F5),
+    Color(0xFF00C996),
+    Color(0xFFFFD02C),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final cols = compact ? 3 : 4;
+    final rows = 2;
+    return Container(
+      padding: EdgeInsets.all(compact ? 5 : 7),
+      decoration: BoxDecoration(
+        color: theme.boardBg,
+        borderRadius: BorderRadius.circular(compact ? 10 : 12),
+        border: Border.all(
+          color: theme.accent.withAlpha(theme.isDark ? 95 : 110),
+          width: 1.0,
+        ),
+      ),
+      child: Column(
+        children: [
+          for (var r = 0; r < rows; r++)
+            Expanded(
+              child: Row(
+                children: [
+                  for (var c = 0; c < cols; c++)
+                    Expanded(
+                      child: Container(
+                        margin: EdgeInsets.all(compact ? 2.0 : 3.0),
+                        decoration: BoxDecoration(
+                          color: (r == 0 && c == cols - 1) || (r == 1 && c == 0 && !compact)
+                              ? theme.slotBg
+                              : _tileColors[(r * cols + c) % _tileColors.length],
+                          borderRadius: BorderRadius.circular(compact ? 4 : 6),
+                          border: Border.all(
+                            color: theme.isDark
+                                ? Colors.white.withAlpha(32)
+                                : Colors.black.withAlpha(24),
+                            width: 0.7,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );

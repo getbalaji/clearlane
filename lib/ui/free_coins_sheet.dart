@@ -550,7 +550,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
 
                         const SizedBox(height: 12),
 
-                        // 6. Daily Mini-Quests (Option A: 15+20+25+40 = 100/day + FIXED 5★ counter!)
+                        // 6. Daily Mini-Quests (Economy v2: 10+10+15+25 = 60/day)
                         _buildSectionCard(
                           t: t,
                           accent: const Color(0xFF38E8D8),
@@ -566,7 +566,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                 }),
                                 progressFraction:
                                     (p.dailyLevelsCleared / 3.0).clamp(0.0, 1.0),
-                                rewardText: '+15',
+                                rewardText: '+10',
                                 ready: p.isDailyQuestReady('levels'),
                                 claimed: p.dailyClaimedQuests.contains('levels'),
                                 onClaim: (pos) {
@@ -586,7 +586,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                 }),
                                 progressFraction:
                                     (p.dailyMaxCombo / 6.0).clamp(0.0, 1.0),
-                                rewardText: '+20',
+                                rewardText: '+10',
                                 ready: p.isDailyQuestReady('combo'),
                                 claimed: p.dailyClaimedQuests.contains('combo'),
                                 onClaim: (pos) {
@@ -605,7 +605,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                 label:
                                     '${l10n.t('questFiveStar')} (${p.dailyFiveStarEarned ? 1 : 0}/1)',
                                 progressFraction: p.dailyFiveStarEarned ? 1.0 : 0.0,
-                                rewardText: '+25',
+                                rewardText: '+15',
                                 ready: p.isDailyQuestReady('five_star'),
                                 claimed: p.dailyClaimedQuests.contains('five_star'),
                                 onClaim: (pos) {
@@ -624,7 +624,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                 progressFraction:
                                     (p.dailyClaimedQuests.intersection(const {'levels', 'combo', 'five_star'}).length / 3.0)
                                         .clamp(0.0, 1.0),
-                                rewardText: '+40',
+                                rewardText: '+25',
                                 ready: p.isDailyQuestReady('all_bonus'),
                                 claimed: p.dailyClaimedQuests.contains('all_bonus'),
                                 onClaim: (pos) {
@@ -642,7 +642,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
 
                         const SizedBox(height: 12),
 
-                        // 7. One-Time Starter Bonuses (Option A: 20 + 40 + 15)
+                        // 7. One-Time Starter Bonuses (Economy v2: 15 + 25 + 10)
                         _buildSectionCard(
                           t: t,
                           accent: const Color(0xFFFF6B6B),
@@ -656,7 +656,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                 label: l10n.t('starterPractice'),
                                 progressFraction:
                                     p.starterDone.contains('practice') ? 1.0 : 0.0,
-                                rewardText: '+20',
+                                rewardText: '+15',
                                 ready: p.isStarterQuestReady('practice'),
                                 claimed: p.starterClaimed.contains('practice'),
                                 onClaim: (pos) {
@@ -674,7 +674,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                 label: l10n.t('starterDaily'),
                                 progressFraction:
                                     p.starterDone.contains('daily') ? 1.0 : 0.0,
-                                rewardText: '+40',
+                                rewardText: '+25',
                                 ready: p.isStarterQuestReady('daily'),
                                 claimed: p.starterClaimed.contains('daily'),
                                 onClaim: (pos) {
@@ -692,7 +692,7 @@ class _FreeCoinsSheetState extends State<FreeCoinsSheet>
                                 label: l10n.t('starterTheme'),
                                 progressFraction:
                                     p.starterDone.contains('theme') ? 1.0 : 0.0,
-                                rewardText: '+15',
+                                rewardText: '+10',
                                 ready: p.isStarterQuestReady('theme'),
                                 claimed: p.starterClaimed.contains('theme'),
                                 onClaim: (pos) {

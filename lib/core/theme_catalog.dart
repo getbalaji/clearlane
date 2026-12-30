@@ -14,6 +14,10 @@ enum ThemePattern {
   aurora,
   weave,
   arcade,
+  petals,
+  hex,
+  terrazzo,
+  starfield,
   none,
 }
 
@@ -94,22 +98,22 @@ class ClearLaneTheme {
 
 class ThemeCatalog {
   static const List<ClearLaneTheme> all = [
-    // Jewel Sapphire 2.0 Default: Deep royal indigo backdrop + elevated glass cards + bullion gold
+    // Jewel Sapphire 3.0 Default: Deep studio indigo stage + luminous cyan/gold rims
     ClearLaneTheme(
       id: 'arcade_cobalt',
       name: 'Jewel Sapphire',
       isDark: true,
       unlockType: ThemeUnlockType.free,
-      bgTop: Color(0xFF0B1536),
-      bgBottom: Color(0xFF162C6E),
-      glowColor: Color(0xFF38E8D8),
-      boardBg: Color(0xFF193173),
-      slotBg: Color(0xFF0E1D4B),
-      cardBg: Color(0xFF162B66),
-      accent: Color(0xFF38E8D8),
+      bgTop: Color(0xFF070F2B),
+      bgBottom: Color(0xFF132863),
+      glowColor: Color(0xFF3EF2E4),
+      boardBg: Color(0xFF132864),
+      slotBg: Color(0xFF09163B),
+      cardBg: Color(0xFF122354),
+      accent: Color(0xFF3EF2E4),
       secondaryAccent: Color(0xFFFFD84D),
       textPrimary: Color(0xFFFFFFFF),
-      textMuted: Color(0xFFC6D8FA),
+      textMuted: Color(0xFFBED3FA),
       pattern: ThemePattern.arcade,
     ),
     ClearLaneTheme(
@@ -117,16 +121,16 @@ class ThemeCatalog {
       name: 'Daylight Linen',
       isDark: false,
       unlockType: ThemeUnlockType.free,
-      bgTop: Color(0xFFFFF8EE),
-      bgBottom: Color(0xFFEDE2CE),
-      glowColor: Color(0xFF1D9A8F),
-      boardBg: Color(0xFFF3EBDD),
-      slotBg: Color(0xFFE1D5C0),
-      cardBg: Color(0xFFFFFCF7),
-      accent: Color(0xFF0E746C),
-      secondaryAccent: Color(0xFFB35900),
-      textPrimary: Color(0xFF1B2430),
-      textMuted: Color(0xFF4F5C6E),
+      bgTop: Color(0xFFFBF5EB),
+      bgBottom: Color(0xFFE7DAC3),
+      glowColor: Color(0xFF138F85),
+      boardBg: Color(0xFFF0E6D6),
+      slotBg: Color(0xFFDDD0BA),
+      cardBg: Color(0xFFFFFDF9),
+      accent: Color(0xFF0D7169),
+      secondaryAccent: Color(0xFFB35700),
+      textPrimary: Color(0xFF182230),
+      textMuted: Color(0xFF4A586B),
       pattern: ThemePattern.linen,
     ),
     ClearLaneTheme(
@@ -134,16 +138,16 @@ class ThemeCatalog {
       name: 'Midnight Slate',
       isDark: true,
       unlockType: ThemeUnlockType.free,
-      bgTop: Color(0xFF0D1326),
-      bgBottom: Color(0xFF17223B),
-      glowColor: Color(0xFF2EC4B6),
-      boardBg: Color(0xFF151C30),
-      slotBg: Color(0xFF202A45),
-      cardBg: Color(0xFF141B2D),
-      accent: Color(0xFF6EE7D8),
-      secondaryAccent: Color(0xFFFFCA3A),
-      textPrimary: Color(0xFFF4F7FB),
-      textMuted: Color(0xFF9BA8C2),
+      bgTop: Color(0xFF090E1D),
+      bgBottom: Color(0xFF16223D),
+      glowColor: Color(0xFF4FE8DC),
+      boardBg: Color(0xFF121A2E),
+      slotBg: Color(0xFF1C2742),
+      cardBg: Color(0xFF111829),
+      accent: Color(0xFF5CF2E2),
+      secondaryAccent: Color(0xFFFFCE3D),
+      textPrimary: Color(0xFFF5F8FD),
+      textMuted: Color(0xFF9EB0CC),
       pattern: ThemePattern.dots,
     ),
     ClearLaneTheme(
@@ -169,16 +173,16 @@ class ThemeCatalog {
       isDark: false,
       unlockType: ThemeUnlockType.coins,
       coinCost: 600,
-      bgTop: Color(0xFFE0F3FF),
-      bgBottom: Color(0xFFFFE5DC),
+      bgTop: Color(0xFFDDF1FF),
+      bgBottom: Color(0xFFFFE1D6),
       glowColor: Color(0xFFE86F54),
-      boardBg: Color(0xFFF4F0FA),
-      slotBg: Color(0xFFE3DCEF),
+      boardBg: Color(0xFFF4EFFB),
+      slotBg: Color(0xFFE1D8EE),
       cardBg: Color(0xFFFFFCFB),
       accent: Color(0xFFC1432A),
-      secondaryAccent: Color(0xFF1D786C),
-      textPrimary: Color(0xFF212436),
-      textMuted: Color(0xFF535A70),
+      secondaryAccent: Color(0xFF1B776B),
+      textPrimary: Color(0xFF1F2336),
+      textMuted: Color(0xFF515870),
       pattern: ThemePattern.rings,
     ),
     ClearLaneTheme(
@@ -187,16 +191,16 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 800,
-      bgTop: Color(0xFF0F2E23),
-      bgBottom: Color(0xFF1F4F3E),
-      glowColor: Color(0xFF7BE0A8),
-      boardBg: Color(0xFF163A2D),
-      slotBg: Color(0xFF225442),
-      cardBg: Color(0xFF143529),
-      accent: Color(0xFF8BE5B3),
-      secondaryAccent: Color(0xFFF4C95D),
+      bgTop: Color(0xFF0A241B),
+      bgBottom: Color(0xFF194536),
+      glowColor: Color(0xFF6EF0AC),
+      boardBg: Color(0xFF123327),
+      slotBg: Color(0xFF1C4838),
+      cardBg: Color(0xFF102D23),
+      accent: Color(0xFF7DF2B2),
+      secondaryAccent: Color(0xFFF7CD5E),
       textPrimary: Color(0xFFF2FAF5),
-      textMuted: Color(0xFFA2CEB8),
+      textMuted: Color(0xFF9ECDB5),
       pattern: ThemePattern.rings,
     ),
     ClearLaneTheme(
@@ -205,14 +209,14 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 1200,
-      bgTop: Color(0xFF3A1C3E),
-      bgBottom: Color(0xFF6B2F37),
-      glowColor: Color(0xFFF4A261),
-      boardBg: Color(0xFF422138),
-      slotBg: Color(0xFF5B3148),
-      cardBg: Color(0xFF3B1E32),
-      accent: Color(0xFFF6AD6E),
-      secondaryAccent: Color(0xFFFFD166),
+      bgTop: Color(0xFF2E1436),
+      bgBottom: Color(0xFF662933),
+      glowColor: Color(0xFFFFAE6B),
+      boardBg: Color(0xFF3A1B33),
+      slotBg: Color(0xFF522742),
+      cardBg: Color(0xFF33182C),
+      accent: Color(0xFFFFB270),
+      secondaryAccent: Color(0xFFFFD566),
       textPrimary: Color(0xFFFFF5EE),
       textMuted: Color(0xFFE0B4B4),
       pattern: ThemePattern.waves,
@@ -223,16 +227,16 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 1500,
-      bgTop: Color(0xFF07253C),
-      bgBottom: Color(0xFF115173),
-      glowColor: Color(0xFF4EE0D6),
-      boardBg: Color(0xFF0C3450),
-      slotBg: Color(0xFF164D72),
-      cardBg: Color(0xFF0A2E47),
-      accent: Color(0xFF56EFE5),
-      secondaryAccent: Color(0xFFFFD166),
+      bgTop: Color(0xFF041C30),
+      bgBottom: Color(0xFF0D4669),
+      glowColor: Color(0xFF4CF2E6),
+      boardBg: Color(0xFF092B45),
+      slotBg: Color(0xFF103F61),
+      cardBg: Color(0xFF08263C),
+      accent: Color(0xFF52F5EA),
+      secondaryAccent: Color(0xFFFFD466),
       textPrimary: Color(0xFFF0FAFF),
-      textMuted: Color(0xFF9AC6DB),
+      textMuted: Color(0xFF9AC8DE),
       pattern: ThemePattern.waves,
     ),
     ClearLaneTheme(
@@ -241,16 +245,16 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 2000,
-      bgTop: Color(0xFF281442),
-      bgBottom: Color(0xFF472170),
-      glowColor: Color(0xFFE7C067),
-      boardBg: Color(0xFF311952),
-      slotBg: Color(0xFF462770),
-      cardBg: Color(0xFF2B1648),
-      accent: Color(0xFFF0C96D),
-      secondaryAccent: Color(0xFFD5A6FF),
+      bgTop: Color(0xFF1E0D36),
+      bgBottom: Color(0xFF421C6C),
+      glowColor: Color(0xFFF3CB68),
+      boardBg: Color(0xFF2A1449),
+      slotBg: Color(0xFF3E2066),
+      cardBg: Color(0xFF24103F),
+      accent: Color(0xFFF5CE6C),
+      secondaryAccent: Color(0xFFDDAEFF),
       textPrimary: Color(0xFFFAF5FF),
-      textMuted: Color(0xFFC6B2DE),
+      textMuted: Color(0xFFCBB6E4),
       pattern: ThemePattern.diamonds,
     ),
     ClearLaneTheme(
@@ -277,7 +281,7 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 3500,
-      prestigeStarDiscountAt: 500,
+      prestigeStarDiscountAt: 1000,
       prestigeDiscountCost: 1000,
       bgTop: Color(0xFF0E1B42),
       bgBottom: Color(0xFF2E226E),
@@ -290,6 +294,187 @@ class ThemeCatalog {
       textPrimary: Color(0xFFF5F8FF),
       textMuted: Color(0xFFB1C0E2),
       pattern: ThemePattern.aurora,
+    ),
+    // 10 Studio-Grade Themes (Economy v2 Showcase: 6 Dark + 4 Light)
+    ClearLaneTheme(
+      id: 'espresso_bronze',
+      name: 'Espresso Bronze',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 900,
+      bgTop: Color(0xFF1D1410),
+      bgBottom: Color(0xFF36241B),
+      glowColor: Color(0xFFE6A96B),
+      boardBg: Color(0xFF261913),
+      slotBg: Color(0xFF160E0A),
+      cardBg: Color(0xFF221712),
+      accent: Color(0xFFE6A96B),
+      secondaryAccent: Color(0xFFF5D4A6),
+      textPrimary: Color(0xFFFFF6EE),
+      textMuted: Color(0xFFCBB39F),
+      pattern: ThemePattern.weave,
+    ),
+    ClearLaneTheme(
+      id: 'sakura_mist',
+      name: 'Sakura Mist',
+      isDark: false,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1100,
+      bgTop: Color(0xFFFFF0F5),
+      bgBottom: Color(0xFFF7DCE7),
+      glowColor: Color(0xFFE56B94),
+      boardBg: Color(0xFFFCEEF3),
+      slotBg: Color(0xFFE8CFD9),
+      cardBg: Color(0xFFFFF9FB),
+      accent: Color(0xFFB83260),
+      secondaryAccent: Color(0xFF1E6B5E),
+      textPrimary: Color(0xFF2D1420),
+      textMuted: Color(0xFF6E4556),
+      pattern: ThemePattern.petals,
+    ),
+    ClearLaneTheme(
+      id: 'nordic_fjord',
+      name: 'Nordic Fjord',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1300,
+      bgTop: Color(0xFF0C1B2A),
+      bgBottom: Color(0xFF1D3C57),
+      glowColor: Color(0xFF7DD3FC),
+      boardBg: Color(0xFF142A3E),
+      slotBg: Color(0xFF0B1825),
+      cardBg: Color(0xFF102336),
+      accent: Color(0xFF7DD3FC),
+      secondaryAccent: Color(0xFFFDE047),
+      textPrimary: Color(0xFFF0F9FF),
+      textMuted: Color(0xFFA6C4DB),
+      pattern: ThemePattern.waves,
+    ),
+    ClearLaneTheme(
+      id: 'matcha_ceramics',
+      name: 'Matcha Ceramics',
+      isDark: false,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1400,
+      bgTop: Color(0xFFF6F3EA),
+      bgBottom: Color(0xFFE2E8D5),
+      glowColor: Color(0xFF3E8E68),
+      boardBg: Color(0xFFECF0E4),
+      slotBg: Color(0xFFD3DAC6),
+      cardBg: Color(0xFFFCFBF7),
+      accent: Color(0xFF2D6A4F),
+      secondaryAccent: Color(0xFFA04A2A),
+      textPrimary: Color(0xFF1B2A22),
+      textMuted: Color(0xFF4F6156),
+      pattern: ThemePattern.linen,
+    ),
+    ClearLaneTheme(
+      id: 'copper_foundry',
+      name: 'Copper Foundry',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1600,
+      bgTop: Color(0xFF121518),
+      bgBottom: Color(0xFF2B1E1A),
+      glowColor: Color(0xFFF59E63),
+      boardBg: Color(0xFF1E2126),
+      slotBg: Color(0xFF121417),
+      cardBg: Color(0xFF1A1C21),
+      accent: Color(0xFFF59E63),
+      secondaryAccent: Color(0xFF5EEAD4),
+      textPrimary: Color(0xFFFAF5F0),
+      textMuted: Color(0xFFC4B3A7),
+      pattern: ThemePattern.hex,
+    ),
+    ClearLaneTheme(
+      id: 'terrazzo_sun',
+      name: 'Terrazzo Sun',
+      isDark: false,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1800,
+      bgTop: Color(0xFFFAF6F0),
+      bgBottom: Color(0xFFEDE2D2),
+      glowColor: Color(0xFFD97706),
+      boardBg: Color(0xFFF3ECE1),
+      slotBg: Color(0xFFDFD3C1),
+      cardBg: Color(0xFFFFFDFA),
+      accent: Color(0xFFC2410C),
+      secondaryAccent: Color(0xFF0F766E),
+      textPrimary: Color(0xFF241B15),
+      textMuted: Color(0xFF5C4E44),
+      pattern: ThemePattern.terrazzo,
+    ),
+    ClearLaneTheme(
+      id: 'jade_pavilion',
+      name: 'Jade Pavilion',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 2200,
+      bgTop: Color(0xFF061F1E),
+      bgBottom: Color(0xFF103C3A),
+      glowColor: Color(0xFF34D399),
+      boardBg: Color(0xFF0B2B29),
+      slotBg: Color(0xFF051918),
+      cardBg: Color(0xFF082523),
+      accent: Color(0xFF34D399),
+      secondaryAccent: Color(0xFFFCD34D),
+      textPrimary: Color(0xFFECFDF5),
+      textMuted: Color(0xFF9ED1C3),
+      pattern: ThemePattern.diamonds,
+    ),
+    ClearLaneTheme(
+      id: 'crimson_lacquer',
+      name: 'Crimson Lacquer',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 2600,
+      bgTop: Color(0xFF1F0B10),
+      bgBottom: Color(0xFF4A1520),
+      glowColor: Color(0xFFFF8A96),
+      boardBg: Color(0xFF2D1017),
+      slotBg: Color(0xFF19080C),
+      cardBg: Color(0xFF240D13),
+      accent: Color(0xFFFF9BA6),
+      secondaryAccent: Color(0xFFFACC15),
+      textPrimary: Color(0xFFFFF5F6),
+      textMuted: Color(0xFFDFB2B8),
+      pattern: ThemePattern.reeds,
+    ),
+    ClearLaneTheme(
+      id: 'marble_museum',
+      name: 'Marble Museum',
+      isDark: false,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 3000,
+      bgTop: Color(0xFFF7F9FC),
+      bgBottom: Color(0xFFDFE6F0),
+      glowColor: Color(0xFF2563EB),
+      boardBg: Color(0xFFEDF1F7),
+      slotBg: Color(0xFFD3DCE8),
+      cardBg: Color(0xFFFFFFFF),
+      accent: Color(0xFF1E3A8A),
+      secondaryAccent: Color(0xFF92400E),
+      textPrimary: Color(0xFF0F172A),
+      textMuted: Color(0xFF475569),
+      pattern: ThemePattern.rings,
+    ),
+    ClearLaneTheme(
+      id: 'nebula_cosmos',
+      name: 'Nebula Cosmos',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 3800,
+      bgTop: Color(0xFF070516),
+      bgBottom: Color(0xFF1C1242),
+      glowColor: Color(0xFF67E8F9),
+      boardBg: Color(0xFF110D2B),
+      slotBg: Color(0xFF08061A),
+      cardBg: Color(0xFF0E0A24),
+      accent: Color(0xFF67E8F9),
+      secondaryAccent: Color(0xFFF9A8D4),
+      textPrimary: Color(0xFFF5F3FF),
+      textMuted: Color(0xFFB8B1DE),
+      pattern: ThemePattern.starfield,
     ),
     ClearLaneTheme(
       id: 'cyber_neon',
@@ -610,6 +795,128 @@ class _ThemeBackdropPainter extends CustomPainter {
             goldStroke,
           );
         }
+      case ThemePattern.petals:
+        final petalPaint = Paint()
+          ..color = theme.glowColor.withAlpha(theme.isDark ? 24 : 34);
+        final accentPetal = Paint()
+          ..color = theme.accent.withAlpha(theme.isDark ? 18 : 24);
+        for (var i = 0; i < 16; i++) {
+          final px = ((i * 89.0 + phase * 18.0) % (size.width + 60)) - 30;
+          final py = ((i * 137.0 + phase * 26.0) % (size.height + 60)) - 30;
+          canvas.save();
+          canvas.translate(px, py);
+          canvas.rotate(phase * 0.6 + i * 0.8);
+          canvas.drawOval(
+            const Rect.fromLTWH(-7, -3.5, 14, 7),
+            i.isEven ? petalPaint : accentPetal,
+          );
+          canvas.restore();
+        }
+      case ThemePattern.hex:
+        final hp = Paint()
+          ..color = theme.accent.withAlpha(18)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.9;
+        const r = 28.0;
+        const dx = r * 1.5;
+        const dy = r * 1.732;
+        for (double x = -r; x < size.width + r; x += dx) {
+          final colIdx = (x / dx).round();
+          final yOffset = colIdx.isOdd ? dy * 0.5 : 0.0;
+          for (double y = -dy + yOffset; y < size.height + dy; y += dy) {
+            final path = Path();
+            for (var k = 0; k < 6; k++) {
+              final a = k * pi / 3;
+              final vx = x + cos(a) * r * 0.88;
+              final vy = y + sin(a) * r * 0.88;
+              if (k == 0) {
+                path.moveTo(vx, vy);
+              } else {
+                path.lineTo(vx, vy);
+              }
+            }
+            path.close();
+            canvas.drawPath(path, hp);
+          }
+        }
+      case ThemePattern.terrazzo:
+        final colors = [
+          theme.accent.withAlpha(24),
+          theme.secondaryAccent.withAlpha(22),
+          theme.glowColor.withAlpha(20),
+        ];
+        for (var i = 0; i < 24; i++) {
+          final cx = ((i * 73.0 + 19.0) % size.width);
+          final cy = ((i * 113.0 + 29.0) % size.height);
+          final s = 6.0 + (i % 4) * 3.0;
+          canvas.save();
+          canvas.translate(cx, cy);
+          canvas.rotate(i * 1.1);
+          final chip = Path()
+            ..moveTo(-s, -s * 0.4)
+            ..lineTo(s * 0.8, -s * 0.7)
+            ..lineTo(s * 0.9, s * 0.6)
+            ..lineTo(-s * 0.5, s * 0.8)
+            ..close();
+          canvas.drawPath(chip, Paint()..color = colors[i % colors.length]);
+          canvas.restore();
+        }
+      case ThemePattern.starfield:
+        for (var i = 0; i < 36; i++) {
+          final sx = ((i * 97.0 + 13.0) % size.width);
+          final sy = ((i * 151.0 + 7.0) % size.height);
+          final twinkle = 0.5 + 0.5 * sin(phase * 2.4 + i * 1.7);
+          final rad = (i % 5 == 0 ? 2.1 : 1.15);
+          final starColor = i % 7 == 0
+              ? theme.secondaryAccent
+              : (i % 5 == 0 ? theme.accent : Colors.white);
+          canvas.drawCircle(
+            Offset(sx, sy),
+            rad,
+            Paint()..color = starColor.withAlpha((45 + 115 * twinkle).round()),
+          );
+        }
+    }
+
+    // 2.5. Studio Overhead Spotlight & Drifting Ambient Light Motes
+    final spotlightPaint = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0.0, -0.78),
+        radius: 1.05,
+        colors: [
+          (theme.isDark ? Colors.white : theme.accent)
+              .withAlpha((theme.isDark ? 26 : 18) + (comboBoost ~/ 2)),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.72],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, spotlightPaint);
+
+    if (phase > 0.0 || comboLevel >= 2) {
+      const motes = [
+        (0.11, 0.24, 2.0, 0.13),
+        (0.28, 0.62, 1.5, 0.37),
+        (0.41, 0.16, 2.2, 0.61),
+        (0.58, 0.79, 1.7, 0.83),
+        (0.73, 0.29, 2.1, 0.29),
+        (0.87, 0.56, 1.6, 0.47),
+        (0.19, 0.86, 1.8, 0.71),
+        (0.65, 0.11, 1.4, 0.91),
+        (0.92, 0.18, 2.0, 0.05),
+        (0.47, 0.43, 1.5, 0.53),
+      ];
+      final moteColor = theme.isDark ? theme.accent : theme.glowColor;
+      final motePaint = Paint();
+      for (var i = 0; i < motes.length; i++) {
+        final m = motes[i];
+        final t = (phase + m.$4) % 1.0;
+        final mx = size.width * m.$1 + sin(t * pi * 2 + i) * 14.0;
+        final my = (size.height * (m.$2 - t * 0.26) + size.height) % size.height;
+        final twinkle = 0.45 + 0.55 * sin(t * pi * 4 + i * 1.3);
+        final alpha = ((theme.isDark ? 68 : 42) + comboBoost) * twinkle;
+        motePaint.color = moteColor.withAlpha(alpha.round().clamp(0, 140));
+        canvas.drawCircle(Offset(mx, my), m.$3, motePaint);
+      }
     }
 
     // 3. Soft Coral Danger Vignette when waiting dock is 1 slot from jamming
@@ -682,6 +989,7 @@ class Arcade3DButton extends StatefulWidget {
   final double height;
   final double radius;
   final bool shimmer;
+  final bool reducedAnimations;
 
   const Arcade3DButton({
     super.key,
@@ -693,6 +1001,7 @@ class Arcade3DButton extends StatefulWidget {
     this.height = 52,
     this.radius = 16,
     this.shimmer = false,
+    this.reducedAnimations = false,
   });
 
   @override
@@ -703,8 +1012,6 @@ class _Arcade3DButtonState extends State<Arcade3DButton>
     with SingleTickerProviderStateMixin {
   bool _pressed = false;
   AnimationController? _shimmerCtrl;
-
-  bool _shimmerChecked = false;
 
   @override
   void initState() {
@@ -717,29 +1024,38 @@ class _Arcade3DButtonState extends State<Arcade3DButton>
     }
   }
 
+  void _syncShimmer() {
+    final ctrl = _shimmerCtrl;
+    if (ctrl == null) return;
+    final reduce = widget.reducedAnimations ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    if (reduce || widget.onPressed == null || !widget.shimmer) {
+      ctrl.stop();
+      ctrl.value = 0.0;
+    } else if (!ctrl.isAnimating) {
+      ctrl.repeat();
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_shimmerCtrl != null && !_shimmerChecked) {
-      _shimmerChecked = true;
-      final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-      if (!reduce && widget.onPressed != null) {
-        _shimmerCtrl!.repeat();
-      }
-    }
+    _syncShimmer();
   }
 
   @override
   void didUpdateWidget(covariant Arcade3DButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_shimmerCtrl != null) {
-      final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-      if (reduce || widget.onPressed == null) {
-        _shimmerCtrl!.stop();
-      } else if (!_shimmerCtrl!.isAnimating) {
-        _shimmerCtrl!.repeat();
-      }
+    if (widget.shimmer && _shimmerCtrl == null) {
+      _shimmerCtrl = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 2800),
+      );
+    } else if (!widget.shimmer && _shimmerCtrl != null) {
+      _shimmerCtrl!.dispose();
+      _shimmerCtrl = null;
     }
+    _syncShimmer();
   }
 
   @override
@@ -899,12 +1215,14 @@ class ClearLaneCoinIcon extends StatefulWidget {
   final double size;
   final bool spin;
   final Duration spinPeriod;
+  final bool reducedAnimations;
 
   const ClearLaneCoinIcon({
     super.key,
     this.size = 20,
     this.spin = false,
     this.spinPeriod = const Duration(milliseconds: 2400),
+    this.reducedAnimations = false,
   });
 
   @override
@@ -943,7 +1261,8 @@ class _ClearLaneCoinIconState extends State<ClearLaneCoinIcon>
 
   void _syncAnimation() {
     if (_ctrl == null) return;
-    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduce = widget.reducedAnimations ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
     if (reduce || !widget.spin) {
       _ctrl!.stop();
       _ctrl!.value = 0.0;
@@ -1108,12 +1427,14 @@ class RollingCoinPill extends StatefulWidget {
   final int coins;
   final ClearLaneTheme theme;
   final VoidCallback onTap;
+  final bool reducedAnimations;
 
   const RollingCoinPill({
     super.key,
     required this.coins,
     required this.theme,
     required this.onTap,
+    this.reducedAnimations = false,
   });
 
   @override
@@ -1151,11 +1472,12 @@ class _RollingCoinPillState extends State<RollingCoinPill>
     ]).animate(_popCtrl);
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (reduce) {
+  bool get _shouldReduce =>
+      widget.reducedAnimations ||
+      (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+
+  void _syncPulse() {
+    if (_shouldReduce) {
       _pulseCtrl.stop();
       _pulseCtrl.value = 0.0;
     } else if (!_pulseCtrl.isAnimating) {
@@ -1164,10 +1486,16 @@ class _RollingCoinPillState extends State<RollingCoinPill>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulse();
+  }
+
+  @override
   void didUpdateWidget(covariant RollingCoinPill oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (!reduce && widget.coins > oldWidget.coins) {
+    _syncPulse();
+    if (!_shouldReduce && widget.coins > oldWidget.coins) {
       _popCtrl.forward(from: 0.0);
     }
   }
@@ -1182,6 +1510,7 @@ class _RollingCoinPillState extends State<RollingCoinPill>
   @override
   Widget build(BuildContext context) {
     final isDark = widget.theme.isDark;
+    final reduce = _shouldReduce;
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: Listenable.merge([_pulseCtrl, _popCtrl]),
@@ -1195,39 +1524,53 @@ class _RollingCoinPillState extends State<RollingCoinPill>
 
           return Transform.scale(
             scale: totalScale,
-            child: InkWell(
-              onTap: widget.onTap,
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: isDark
-                        ? [
-                            Color.lerp(const Color(0xFF281F06), const Color(0xFF6B4C08), flash * 0.65)!,
-                            Color.lerp(const Color(0xFF15204B), const Color(0xFF4A3104), flash * 0.5)!,
-                          ]
-                        : [
-                            const Color(0xFFFFF7D1),
-                            const Color(0xFFFFE694),
-                          ],
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFFFB703).withAlpha(glowAlpha),
+                    blurRadius: glowBlur,
+                    spreadRadius: 0.4 + 1.0 * flash,
                   ),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Color.lerp(const Color(0xFFFFD84D), const Color(0xFFFFF5B8), pulse * 0.5 + flash * 0.5)!,
-                    width: 1.6,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFFFB703).withAlpha(glowAlpha),
-                      blurRadius: glowBlur,
-                      spreadRadius: 0.4 + 1.0 * flash,
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(20),
+                clipBehavior: Clip.antiAlias,
+                child: Ink(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: isDark
+                          ? [
+                              Color.lerp(const Color(0xFF281F06), const Color(0xFF6B4C08), flash * 0.65)!,
+                              Color.lerp(const Color(0xFF15204B), const Color(0xFF4A3104), flash * 0.5)!,
+                            ]
+                          : [
+                              const Color(0xFFFFF7D1),
+                              const Color(0xFFFFE694),
+                            ],
                     ),
-                  ],
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Color.lerp(const Color(0xFFFFD84D), const Color(0xFFFFF5B8), pulse * 0.5 + flash * 0.5)!,
+                      width: 1.6,
+                    ),
+                  ),
+                  child: InkWell(
+                    onTap: widget.onTap,
+                    borderRadius: BorderRadius.circular(20),
+                    splashColor: const Color(0xFFFFDF6B).withAlpha(65),
+                    highlightColor: const Color(0xFFFFDF6B).withAlpha(30),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      child: child,
+                    ),
+                  ),
                 ),
-                child: child,
               ),
             ),
           );
@@ -1239,7 +1582,7 @@ class _RollingCoinPillState extends State<RollingCoinPill>
             const SizedBox(width: 5),
             TweenAnimationBuilder<double>(
               tween: Tween<double>(end: widget.coins.toDouble()),
-              duration: (MediaQuery.maybeOf(context)?.disableAnimations ?? false)
+              duration: reduce
                   ? Duration.zero
                   : const Duration(milliseconds: 420),
               curve: Curves.easeOutCubic,

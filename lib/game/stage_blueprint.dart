@@ -10,6 +10,10 @@ enum ClearLaneMechanic {
   portal,
   bomb,
   dualGate,
+  linkedPair,
+  turntable,
+  tunnel,
+  glacierIce,
 }
 
 enum LevelRole {
@@ -31,9 +35,9 @@ enum SkillHighlightType {
 }
 
 enum StageVaultTier {
-  bronze(requiredStars: 25, bonusCoins: 50, bonusHints: 1, bonusUndos: 0, bonusRetries: 0),
-  silver(requiredStars: 38, bonusCoins: 100, bonusHints: 0, bonusUndos: 1, bonusRetries: 1),
-  gold(requiredStars: 48, bonusCoins: 200, bonusHints: 2, bonusUndos: 1, bonusRetries: 1);
+  bronze(requiredStars: 25, bonusCoins: 25, bonusHints: 0, bonusUndos: 0, bonusRetries: 0),
+  silver(requiredStars: 38, bonusCoins: 50, bonusHints: 1, bonusUndos: 0, bonusRetries: 0),
+  gold(requiredStars: 48, bonusCoins: 90, bonusHints: 0, bonusUndos: 1, bonusRetries: 0);
 
   final int requiredStars;
   final int bonusCoins;
@@ -99,18 +103,23 @@ class StageAddress {
 class EconomyConfig {
   static const int undoCost = 45;
   static const int hintCost = 60;
+  /// Reserved for Phase 3 Time Attack booster (not yet surfaced in UI).
   static const int timeFreeze15sCost = 90;
   static const int extraSlotCost = 100;
+  /// Reserved for Phase 3 precision-remove booster (not yet surfaced in UI).
   static const int hammerCost = 120;
 
   static const int retrySingleCoinCost = 50;
   static const int retryPack3CoinCost = 90;
   static const int retryAdGrantCount = 2;
 
-  static const int geniusBonusCoins = 20;
+  static const int geniusBonusCoins = 10;
+  static const int dailyChallengeBaseCoins = 40;
+  static const int endlessDailyCoinWaveCap = 5;
+  static const int maxAutoGrantedHints = 2;
   static const int timeoutExtraSeconds = 30;
   static const int timeoutContinueCoinCost = 90;
-  static const int initialCoins = 150;
+  static const int initialCoins = 75;
 
   /// Shared free retries per 10-level Stage (unused retries expire each Stage).
   /// Stages 1–4 (L1–40): 5 free retries per Stage.
@@ -123,12 +132,12 @@ class EconomyConfig {
   static int totalStarBonus(LevelRole role, int stars) {
     final s = stars.clamp(1, 5).toInt();
     if (role == LevelRole.boss) {
-      return const [0, 0, 12, 25, 40, 60][s];
+      return const [0, 0, 5, 12, 20, 30][s];
     }
     if (role == LevelRole.hard || role == LevelRole.sprint) {
-      return const [0, 0, 8, 18, 30, 45][s];
+      return const [0, 0, 4, 8, 14, 22][s];
     }
-    return const [0, 0, 5, 12, 20, 30][s];
+    return const [0, 0, 2, 5, 9, 14][s];
   }
 
   static int starBonusDelta({
@@ -176,8 +185,7 @@ class StageBlueprint {
     final coinReward = _baseCoins(stage, role);
     final isChest = levelInStage == 10;
     final chestCoins = isChest ? _stageChestCoins(stage) : 0;
-    final chestBoosters =
-        !isChest ? 0 : (stage % 10 == 0 ? 2 : (stage % 5 == 0 ? 1 : 0));
+    final chestBoosters = !isChest ? 0 : (stage % 5 == 0 ? 1 : 0);
 
     return StageAddress(
       globalLevel: safeLevel,
@@ -430,17 +438,105 @@ class StageBlueprint {
                 ? const [ClearLaneMechanic.ice, ClearLaneMechanic.stone]
                 : const [ClearLaneMechanic.ice, ClearLaneMechanic.mystery]);
       case 5:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.keyLock]
+            : const [ClearLaneMechanic.keyLock, ClearLaneMechanic.stone];
+      case 6:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.long2]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.long2, ClearLaneMechanic.ice]
+                : const [ClearLaneMechanic.long2, ClearLaneMechanic.stone]);
+      case 7:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.portal]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.portal, ClearLaneMechanic.mystery]
+                : const [ClearLaneMechanic.portal, ClearLaneMechanic.stone]);
+      case 8:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.bomb]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.bomb, ClearLaneMechanic.keyLock]
+                : const [ClearLaneMechanic.bomb, ClearLaneMechanic.ice]);
+      case 9:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.dualGate]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.dualGate, ClearLaneMechanic.long2]
+                : const [ClearLaneMechanic.dualGate, ClearLaneMechanic.portal]);
+      case 10:
+        return const [
+          ClearLaneMechanic.keyLock,
+          ClearLaneMechanic.long2,
+          ClearLaneMechanic.stone,
+        ];
+      case 11:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.linkedPair]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.linkedPair, ClearLaneMechanic.stone]
+                : const [
+                    ClearLaneMechanic.linkedPair,
+                    ClearLaneMechanic.dualGate,
+                  ]);
+      case 12:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.turntable]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.turntable, ClearLaneMechanic.stone]
+                : const [
+                    ClearLaneMechanic.turntable,
+                    ClearLaneMechanic.linkedPair,
+                  ]);
+      case 13:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.tunnel]
+            : (levelInStage.isOdd
+                ? const [ClearLaneMechanic.tunnel, ClearLaneMechanic.stone]
+                : const [
+                    ClearLaneMechanic.tunnel,
+                    ClearLaneMechanic.linkedPair,
+                  ]);
+      case 14:
+        return levelInStage <= 2
+            ? const [ClearLaneMechanic.glacierIce]
+            : (levelInStage.isOdd
+                ? const [
+                    ClearLaneMechanic.glacierIce,
+                    ClearLaneMechanic.tunnel,
+                  ]
+                : const [
+                    ClearLaneMechanic.glacierIce,
+                    ClearLaneMechanic.turntable,
+                  ]);
       default:
-        // Matches LevelGenerator._activeM4Mechanics until Phase 2 mechanics ship
-        // (prevents phantom mechanics from skewing Sprint timers or Boss rules).
-        return switch ((stage - 5) % 4) {
-          0 => const [ClearLaneMechanic.stone, ClearLaneMechanic.ice],
-          1 => const [ClearLaneMechanic.mystery, ClearLaneMechanic.ice],
-          2 => const [ClearLaneMechanic.stone, ClearLaneMechanic.mystery],
-          _ => const [
+        return switch ((stage - 15) % 5) {
+          0 => const [
+              ClearLaneMechanic.tunnel,
+              ClearLaneMechanic.long2,
               ClearLaneMechanic.stone,
+            ],
+          1 => const [
+              ClearLaneMechanic.glacierIce,
               ClearLaneMechanic.mystery,
-              ClearLaneMechanic.ice,
+              ClearLaneMechanic.dualGate,
+            ],
+          2 => const [
+              ClearLaneMechanic.tunnel,
+              ClearLaneMechanic.bomb,
+              ClearLaneMechanic.linkedPair,
+            ],
+          3 => const [
+              ClearLaneMechanic.glacierIce,
+              ClearLaneMechanic.keyLock,
+              ClearLaneMechanic.portal,
+            ],
+          _ => const [
+              ClearLaneMechanic.tunnel,
+              ClearLaneMechanic.glacierIce,
+              ClearLaneMechanic.turntable,
+              ClearLaneMechanic.dualGate,
             ],
         };
     }
@@ -459,18 +555,18 @@ class StageBlueprint {
   static int _baseCoins(int stage, LevelRole role) {
     final inc = stage - 1;
     return switch (role) {
-      LevelRole.onboarding => 20,
-      LevelRole.flow => 20 + min(15, inc * 2),
-      LevelRole.relief => 15 + min(10, inc),
-      LevelRole.sprint => 40 + min(25, inc * 3),
-      LevelRole.hard => 50 + min(30, inc * 4),
-      LevelRole.boss => 75 + min(45, inc * 5),
+      LevelRole.onboarding => 10,
+      LevelRole.flow => 10 + min(8, inc),
+      LevelRole.relief => 8 + min(5, inc ~/ 2),
+      LevelRole.sprint => 18 + min(12, inc),
+      LevelRole.hard => 22 + min(15, inc * 2),
+      LevelRole.boss => 32 + min(20, inc * 2),
     };
   }
 
   static int _stageChestCoins(int stage) {
-    if (stage % 10 == 0) return 350;
-    if (stage % 5 == 0) return 200;
-    return min(450, 120 + (stage - 1) * 10);
+    final base = min(220, 60 + (stage - 1) * 10);
+    final milestone = stage % 10 == 0 ? 80 : (stage % 5 == 0 ? 40 : 0);
+    return base + milestone;
   }
 }
