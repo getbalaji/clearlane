@@ -120,14 +120,14 @@ void main() {
       equals(3),
     );
 
-    // Anti-farming delta: 3★ -> 5★ on Flow pays 30 - 12 = 18; 5★ -> 5★ pays 0
+    // Anti-farming delta: 3★ -> 5★ on Flow pays 14 - 5 = 9; 5★ -> 5★ pays 0
     expect(
       EconomyConfig.starBonusDelta(
         role: LevelRole.flow,
         previousBestStars: 3,
         newStars: 5,
       ),
-      equals(18),
+      equals(9),
     );
     expect(
       EconomyConfig.starBonusDelta(
@@ -557,43 +557,43 @@ void main() {
     await progress.load();
     final startCoins = progress.coins;
 
-    // Option A ("Sweet Spot") — 7-day check-in Day 1 (+15) + 2x ad (+15)
+    // Economy v2 — 7-day check-in Day 1 (+10) + 2x ad (+10)
     expect(progress.canClaimDailyCheckIn, isTrue);
     final d1 = progress.claimDailyCheckIn();
-    expect(d1?.coins, equals(15));
+    expect(d1?.coins, equals(10));
     expect(progress.canClaimDailyCheckIn, isFalse);
-    expect(progress.doubleTodayCheckInViaAd(), equals(15));
+    expect(progress.doubleTodayCheckInViaAd(), equals(10));
     expect(progress.canDoubleTodayCheckIn, isFalse);
 
     // Lucky Arrow Lanes (free + Golden 2x ad launch doubles coins only)
     expect(progress.canUseFreeSpin, isTrue);
-    final freeWin = progress.applySpinReward(0, isAdSpin: false); // +10
-    expect(freeWin.coins, equals(10));
+    final freeWin = progress.applySpinReward(0, isAdSpin: false); // +5
+    expect(freeWin.coins, equals(5));
     expect(progress.canUseFreeSpin, isFalse);
     expect(progress.canUseAdSpin, isTrue);
-    final adWin = progress.applySpinReward(3, isAdSpin: true); // +15 * 2 = +30
-    expect(adWin.coins, equals(30));
+    final adWin = progress.applySpinReward(3, isAdSpin: true); // +8 * 2 = +16
+    expect(adWin.coins, equals(16));
     expect(progress.canUseAdSpin, isFalse);
 
-    // 5/day video ad cap (+60 each) + 5th video +50 milestone chest = 350
+    // 5/day video ad cap (+25 each) + 5th video +25 milestone chest = 150
     var adTotal = 0;
     for (var i = 0; i < 5; i++) {
       adTotal += progress.claimRewardedVideoCoins();
     }
-    expect(adTotal, equals(5 * 60 + 50));
+    expect(adTotal, equals(5 * 25 + 25));
     expect(progress.canWatchRewardedCoins, isFalse);
     expect(progress.claimRewardedVideoCoins(), equals(0));
 
-    // Gift box (+10) + cooldown kicks in immediately
+    // Gift box (+5) + cooldown kicks in immediately
     expect(progress.canClaimGiftBox, isTrue);
-    expect(progress.claimGiftBox(), equals(10));
+    expect(progress.claimGiftBox(), equals(5));
     expect(progress.canClaimGiftBox, isFalse);
 
-    // Weekly share bonus (+25 once per 7 days)
-    expect(progress.recordSocialShareAndMaybeGrantWeeklyBonus(), equals(25));
+    // Weekly share bonus (+20 once per 7 days)
+    expect(progress.recordSocialShareAndMaybeGrantWeeklyBonus(), equals(20));
     expect(progress.recordSocialShareAndMaybeGrantWeeklyBonus(), equals(0));
 
-    expect(progress.coins, equals(startCoins + 15 + 15 + 10 + 30 + 350 + 10 + 25));
+    expect(progress.coins, equals(startCoins + 10 + 10 + 5 + 16 + 150 + 5 + 20));
   });
 
   test('Visual Share Poster generator produces valid 1080x1350 PNG bytes', () async {

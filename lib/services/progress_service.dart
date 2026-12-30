@@ -132,38 +132,40 @@ class ProgressService {
   static const _kEndlessBestWave = 'endless_best_wave';
   static const _kEndlessBestScore = 'endless_best_score';
   static const _kEndlessBestStreak = 'endless_best_streak';
-  static const int currentSchemaVersion = 1;
+  static const _kEndlessCoinsDate = 'endless_coins_utc_date';
+  static const _kEndlessCoinsWavesToday = 'endless_coins_waves_today';
+  static const int currentSchemaVersion = 2;
 
-  // Option A ("Sweet Spot") 7-day check-in: 280 coins/week (avg 40/day) + 2 Hints + 1 Undo
+  // Economy v2 7-day check-in: 155 coins/week (~22/day avg) + 1 Hint on Day 7
   static const List<CheckInReward> sevenDayRewards = [
-    CheckInReward(day: 1, coins: 15),
-    CheckInReward(day: 2, coins: 20),
-    CheckInReward(day: 3, coins: 25),
-    CheckInReward(day: 4, coins: 30, hints: 1),
-    CheckInReward(day: 5, coins: 40),
-    CheckInReward(day: 6, coins: 50),
-    CheckInReward(day: 7, coins: 100, hints: 1, undos: 1),
+    CheckInReward(day: 1, coins: 10),
+    CheckInReward(day: 2, coins: 12),
+    CheckInReward(day: 3, coins: 15),
+    CheckInReward(day: 4, coins: 18),
+    CheckInReward(day: 5, coins: 22),
+    CheckInReward(day: 6, coins: 28),
+    CheckInReward(day: 7, coins: 50, hints: 1),
   ];
 
-  // Fair 8-outcome pool for Lucky Arrow Lanes (12.5% each; pure-coin EV = 18.125/day free!)
+  // Economy v2 8-outcome pool for Lucky Arrow Lanes (12.5% each; pure-coin EV = 9.125/day free)
   static const List<SpinReward> spinWheelSlices = [
-    SpinReward(label: '+10', coins: 10),
-    SpinReward(label: '+25', coins: 25),
+    SpinReward(label: '+5', coins: 5),
+    SpinReward(label: '+12', coins: 12),
     SpinReward(label: '1 Hint', hints: 1),
-    SpinReward(label: '+15', coins: 15),
-    SpinReward(label: '+60', coins: 60),
+    SpinReward(label: '+8', coins: 8),
+    SpinReward(label: '+30', coins: 30),
     SpinReward(label: '1 Undo', undos: 1),
-    SpinReward(label: '+35', coins: 35),
+    SpinReward(label: '+18', coins: 18),
     SpinReward(label: '+1 Retry', retries: 1),
   ];
 
   static const int dailyAdWatchCap = 5;
-  static const int adWatchCoinReward = 60;
-  static const int adWatchMilestoneBonus = 50;
+  static const int adWatchCoinReward = 25;
+  static const int adWatchMilestoneBonus = 25;
   static const int giftBoxDailyCap = 3;
-  static const int giftBoxCoinReward = 10;
+  static const int giftBoxCoinReward = 5;
   static const Duration giftBoxCooldown = Duration(hours: 4);
-  static const int weeklyShareBonusCoins = 25;
+  static const int weeklyShareBonusCoins = 20;
   static const int freeDailyRetryAllowance = 5;
   static const int vipDailySkipAdTickets = 3;
 
@@ -172,6 +174,8 @@ class ProgressService {
   int endlessBestWave = 0;
   int endlessBestScore = 0;
   int endlessBestStreak = 0;
+  String endlessCoinsDate = '';
+  int endlessCoinsWavesToday = 0;
   Map<int, int> bestStars = {};
   Set<int> geniusLevels = {};
   Set<int> claimedStageChests = {};
@@ -223,11 +227,16 @@ class ProgressService {
     required int runScore,
     required int streak,
   }) {
+    _syncDailyBuckets();
     final safeWave = max(1, wave);
     final safeStreak = max(1, streak);
-    final int bonusCoins =
-        10 + min<int>(15, (safeWave - 1) * 2) + (safeStreak % 3 == 0 ? 10 : 0);
-    coins += bonusCoins;
+    var bonusCoins = 0;
+    if (endlessCoinsWavesToday < EconomyConfig.endlessDailyCoinWaveCap) {
+      bonusCoins =
+          8 + min<int>(10, safeWave - 1) + (safeStreak % 3 == 0 ? 5 : 0);
+      coins += bonusCoins;
+      endlessCoinsWavesToday++;
+    }
     if (safeWave > endlessBestWave) endlessBestWave = safeWave;
     if (runScore > endlessBestScore) endlessBestScore = runScore;
     if (safeStreak > endlessBestStreak) endlessBestStreak = safeStreak;
@@ -353,7 +362,13 @@ class ProgressService {
           1;
     } else {
       freeRetryDate = _utcDateKey(DateTime.now().toUtc());
-      retryPoolRemaining = min(retryPoolRemaining, freeDailyRetryAllowance);
+      retryPoolRemaining = min(
+        retryPoolRemaining,
+        EconomyConfig.freeRetriesForStage(
+          currentStage,
+          lifetimeStars: lifetimeStars,
+        ),
+      );
     }
     save();
   }
@@ -424,7 +439,15 @@ class ProgressService {
     }
     if (playerTier == PlayerTier.free && freeRetryDate != today) {
       freeRetryDate = today;
-      retryPoolRemaining = max(retryPoolRemaining, freeDailyRetryAllowance);
+      final allowance = EconomyConfig.freeRetriesForStage(
+        currentStage,
+        lifetimeStars: lifetimeStars,
+      );
+      retryPoolRemaining = max(retryPoolRemaining, allowance);
+    }
+    if (endlessCoinsDate != today) {
+      endlessCoinsDate = today;
+      endlessCoinsWavesToday = 0;
     }
     if (skipAdDate != today) {
       skipAdDate = today;
@@ -604,10 +627,10 @@ class ProgressService {
   int claimDailyQuest(String id) {
     if (!isDailyQuestReady(id)) return 0;
     final reward = switch (id) {
-      'levels' => 15,
-      'combo' => 20,
-      'five_star' => 25,
-      'all_bonus' => 40,
+      'levels' => 10,
+      'combo' => 10,
+      'five_star' => 15,
+      'all_bonus' => 25,
       _ => 0,
     };
     if (reward <= 0) return 0;
@@ -643,9 +666,9 @@ class ProgressService {
   int claimStarterQuest(String id) {
     if (!isStarterQuestReady(id)) return 0;
     final reward = switch (id) {
-      'practice' => 20,
-      'daily' => 40,
-      'theme' => 15,
+      'practice' => 15,
+      'daily' => 25,
+      'theme' => 10,
       _ => 0,
     };
     if (reward <= 0) return 0;
@@ -719,6 +742,8 @@ class ProgressService {
     endlessBestWave = max(0, _readInt(prefs, _kEndlessBestWave, 0));
     endlessBestScore = max(0, _readInt(prefs, _kEndlessBestScore, 0));
     endlessBestStreak = max(0, _readInt(prefs, _kEndlessBestStreak, 0));
+    endlessCoinsDate = _readString(prefs, _kEndlessCoinsDate, '');
+    endlessCoinsWavesToday = max(0, _readInt(prefs, _kEndlessCoinsWavesToday, 0));
     hapticsEnabled = _readBool(prefs, _kHaptics, true);
     sfxEnabled = _readBool(prefs, _kSfx, true);
     musicEnabled = _readBool(prefs, _kMusicEnabled, true);
@@ -927,14 +952,18 @@ class ProgressService {
     if (playerTier == PlayerTier.free) {
       retryPoolStage = max(activeStage, savedStage);
       final today = _utcDateKey(DateTime.now().toUtc());
+      final allowance = EconomyConfig.freeRetriesForStage(
+        activeStage,
+        lifetimeStars: lifetimeStars,
+      );
       if (freeRetryDate == today && prefs.containsKey(_kRetryPoolRemaining)) {
         retryPoolRemaining = max(
           0,
-          _readInt(prefs, _kRetryPoolRemaining, freeDailyRetryAllowance),
+          _readInt(prefs, _kRetryPoolRemaining, allowance),
         );
       } else {
         freeRetryDate = today;
-        retryPoolRemaining = freeDailyRetryAllowance;
+        retryPoolRemaining = allowance;
         needsSave = true;
       }
     } else if (savedStage >= activeStage && savedStage > 0) {
@@ -960,10 +989,12 @@ class ProgressService {
       needsSave = true;
     }
 
-    // 50★ Prestige Perk: +1 Free Daily Hint once per UTC day
+    // 50★ Prestige Perk: +1 Free Daily Hint once per UTC day (capped at 2 auto-granted freebies)
     final today = _utcDateKey(DateTime.now().toUtc());
     if (lifetimeStars >= 50 && lastDailyHintDate != today) {
-      freeHints++;
+      if (freeHints < EconomyConfig.maxAutoGrantedHints) {
+        freeHints++;
+      }
       lastDailyHintDate = today;
       needsSave = true;
     }
@@ -992,7 +1023,7 @@ class ProgressService {
             ) +
             (playerTier == PlayerTier.adFree ? 1 : 0);
       }
-      if (lifetimeStars >= 300) {
+      if (lifetimeStars >= 300 && freeHints < EconomyConfig.maxAutoGrantedHints) {
         freeHints++;
       }
     }
@@ -1075,7 +1106,7 @@ class ProgressService {
     coins += tier.bonusCoins;
     freeHints += tier.bonusHints;
     freeUndos += tier.bonusUndos;
-    if (stage == retryPoolStage && tier.bonusRetries > 0) {
+    if (tier.bonusRetries > 0) {
       retryPoolRemaining += tier.bonusRetries;
     }
     save();
@@ -1106,12 +1137,12 @@ class ProgressService {
     final isFirstClear = isDaily ? !isRepeatDaily : prevStars == 0;
 
     final baseCoins = isFirstClear
-        ? (isDaily ? 80 : address.baseCoinReward)
+        ? (isDaily ? EconomyConfig.dailyChallengeBaseCoins : address.baseCoinReward)
         : 0;
     final starDelta = isDaily
         ? (isRepeatDaily
             ? 0
-            : EconomyConfig.totalStarBonus(LevelRole.hard, clampedStars))
+            : EconomyConfig.totalStarBonus(LevelRole.flow, clampedStars))
         : EconomyConfig.starBonusDelta(
             role: address.role,
             previousBestStars: prevStars,
@@ -1244,6 +1275,8 @@ class ProgressService {
         await prefs.setInt(_kEndlessBestWave, max(0, endlessBestWave)),
         await prefs.setInt(_kEndlessBestScore, max(0, endlessBestScore)),
         await prefs.setInt(_kEndlessBestStreak, max(0, endlessBestStreak)),
+        await prefs.setString(_kEndlessCoinsDate, endlessCoinsDate),
+        await prefs.setInt(_kEndlessCoinsWavesToday, max(0, endlessCoinsWavesToday)),
         await prefs.setBool(_kHaptics, hapticsEnabled),
         await prefs.setBool(_kSfx, sfxEnabled),
         await prefs.setBool(_kMusicEnabled, musicEnabled),
@@ -1350,6 +1383,8 @@ class ProgressService {
     endlessBestWave = 0;
     endlessBestScore = 0;
     endlessBestStreak = 0;
+    endlessCoinsDate = '';
+    endlessCoinsWavesToday = 0;
     bestStars = {};
     geniusLevels = {};
     claimedStageChests = {};

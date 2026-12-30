@@ -2219,11 +2219,11 @@ class _HubTileState extends State<_HubTile>
           ),
         );
       case _HubTileKind.themes:
-        // 3 overlapping theme color swatches
+        // 3 overlapping swatches reflecting the currently equipped theme
         final swatches = [
-          const Color(0xFF4CF4E0),
-          const Color(0xFFFFCF40),
-          widget.accent,
+          widget.theme.glowColor,
+          widget.theme.secondaryAccent,
+          widget.theme.accent,
         ];
         final shift = 1.2 * sin(phase);
         return SizedBox(

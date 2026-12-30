@@ -35,9 +35,9 @@ enum SkillHighlightType {
 }
 
 enum StageVaultTier {
-  bronze(requiredStars: 25, bonusCoins: 50, bonusHints: 1, bonusUndos: 0, bonusRetries: 0),
-  silver(requiredStars: 38, bonusCoins: 100, bonusHints: 0, bonusUndos: 1, bonusRetries: 1),
-  gold(requiredStars: 48, bonusCoins: 200, bonusHints: 2, bonusUndos: 1, bonusRetries: 1);
+  bronze(requiredStars: 25, bonusCoins: 25, bonusHints: 0, bonusUndos: 0, bonusRetries: 0),
+  silver(requiredStars: 38, bonusCoins: 50, bonusHints: 1, bonusUndos: 0, bonusRetries: 0),
+  gold(requiredStars: 48, bonusCoins: 90, bonusHints: 0, bonusUndos: 1, bonusRetries: 0);
 
   final int requiredStars;
   final int bonusCoins;
@@ -113,10 +113,13 @@ class EconomyConfig {
   static const int retryPack3CoinCost = 90;
   static const int retryAdGrantCount = 2;
 
-  static const int geniusBonusCoins = 20;
+  static const int geniusBonusCoins = 10;
+  static const int dailyChallengeBaseCoins = 40;
+  static const int endlessDailyCoinWaveCap = 5;
+  static const int maxAutoGrantedHints = 2;
   static const int timeoutExtraSeconds = 30;
   static const int timeoutContinueCoinCost = 90;
-  static const int initialCoins = 150;
+  static const int initialCoins = 75;
 
   /// Shared free retries per 10-level Stage (unused retries expire each Stage).
   /// Stages 1–4 (L1–40): 5 free retries per Stage.
@@ -129,12 +132,12 @@ class EconomyConfig {
   static int totalStarBonus(LevelRole role, int stars) {
     final s = stars.clamp(1, 5).toInt();
     if (role == LevelRole.boss) {
-      return const [0, 0, 12, 25, 40, 60][s];
+      return const [0, 0, 5, 12, 20, 30][s];
     }
     if (role == LevelRole.hard || role == LevelRole.sprint) {
-      return const [0, 0, 8, 18, 30, 45][s];
+      return const [0, 0, 4, 8, 14, 22][s];
     }
-    return const [0, 0, 5, 12, 20, 30][s];
+    return const [0, 0, 2, 5, 9, 14][s];
   }
 
   static int starBonusDelta({
@@ -182,8 +185,7 @@ class StageBlueprint {
     final coinReward = _baseCoins(stage, role);
     final isChest = levelInStage == 10;
     final chestCoins = isChest ? _stageChestCoins(stage) : 0;
-    final chestBoosters =
-        !isChest ? 0 : (stage % 10 == 0 ? 2 : (stage % 5 == 0 ? 1 : 0));
+    final chestBoosters = !isChest ? 0 : (stage % 5 == 0 ? 1 : 0);
 
     return StageAddress(
       globalLevel: safeLevel,
@@ -553,18 +555,18 @@ class StageBlueprint {
   static int _baseCoins(int stage, LevelRole role) {
     final inc = stage - 1;
     return switch (role) {
-      LevelRole.onboarding => 20,
-      LevelRole.flow => 20 + min(15, inc * 2),
-      LevelRole.relief => 15 + min(10, inc),
-      LevelRole.sprint => 40 + min(25, inc * 3),
-      LevelRole.hard => 50 + min(30, inc * 4),
-      LevelRole.boss => 75 + min(45, inc * 5),
+      LevelRole.onboarding => 10,
+      LevelRole.flow => 10 + min(8, inc),
+      LevelRole.relief => 8 + min(5, inc ~/ 2),
+      LevelRole.sprint => 18 + min(12, inc),
+      LevelRole.hard => 22 + min(15, inc * 2),
+      LevelRole.boss => 32 + min(20, inc * 2),
     };
   }
 
   static int _stageChestCoins(int stage) {
-    if (stage % 10 == 0) return 350;
-    if (stage % 5 == 0) return 200;
-    return min(450, 120 + (stage - 1) * 10);
+    final base = min(220, 60 + (stage - 1) * 10);
+    final milestone = stage % 10 == 0 ? 80 : (stage % 5 == 0 ? 40 : 0);
+    return base + milestone;
   }
 }

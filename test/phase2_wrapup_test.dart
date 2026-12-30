@@ -53,8 +53,8 @@ void main() {
     final earned3 = p.recordEndlessWaveClear(wave: 3, runScore: 2800, streak: 3);
     await p.save();
 
-    expect(earned1, equals(10));
-    expect(earned3, equals(24)); // 10 + 4 wave bonus + 10 streak milestone
+    expect(earned1, equals(8));
+    expect(earned3, equals(15)); // 8 + 2 wave bonus + 5 streak milestone
     expect(p.currentGlobalLevel, equals(initialLevel), reason: 'Endless must not alter Stage progression');
     expect(p.bestStars, isEmpty, reason: 'Endless must not alter 5-star bestStars map');
     expect(p.coins, equals(initialCoins + earned1 + earned3));

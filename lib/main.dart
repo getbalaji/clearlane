@@ -1262,8 +1262,25 @@ class _ClearLaneScreenState extends State<ClearLaneScreen>
           actions: [
             if (_undoStack.isNotEmpty)
               TextButton(
-                onPressed: () {
+                onPressed: () async {
                   Navigator.of(ctx).pop();
+                  final allowed = await _authorizeBooster(
+                    coinCost: EconomyConfig.undoCost,
+                    hasFreeToken: widget.progress.freeUndos > 0,
+                    consumeFreeToken: () {
+                      widget.progress.freeUndos--;
+                    },
+                  );
+                  if (!mounted || !allowed || _undoStack.isEmpty) {
+                    if (mounted && !allowed) {
+                      if (_isTrainingMode) {
+                        _startTrainingForStage(_activeTraining?.stage ?? _address.stage);
+                      } else {
+                        _handleSoftFail();
+                      }
+                    }
+                    return;
+                  }
                   final snap = _undoStack.removeLast();
                   setState(() {
                     _levelEnded = false;

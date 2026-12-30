@@ -14,6 +14,10 @@ enum ThemePattern {
   aurora,
   weave,
   arcade,
+  petals,
+  hex,
+  terrazzo,
+  starfield,
   none,
 }
 
@@ -277,7 +281,7 @@ class ThemeCatalog {
       isDark: true,
       unlockType: ThemeUnlockType.coins,
       coinCost: 3500,
-      prestigeStarDiscountAt: 500,
+      prestigeStarDiscountAt: 1000,
       prestigeDiscountCost: 1000,
       bgTop: Color(0xFF0E1B42),
       bgBottom: Color(0xFF2E226E),
@@ -290,6 +294,187 @@ class ThemeCatalog {
       textPrimary: Color(0xFFF5F8FF),
       textMuted: Color(0xFFB1C0E2),
       pattern: ThemePattern.aurora,
+    ),
+    // 10 Studio-Grade Themes (Economy v2 Showcase: 6 Dark + 4 Light)
+    ClearLaneTheme(
+      id: 'espresso_bronze',
+      name: 'Espresso Bronze',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 900,
+      bgTop: Color(0xFF1D1410),
+      bgBottom: Color(0xFF36241B),
+      glowColor: Color(0xFFE6A96B),
+      boardBg: Color(0xFF261913),
+      slotBg: Color(0xFF160E0A),
+      cardBg: Color(0xFF221712),
+      accent: Color(0xFFE6A96B),
+      secondaryAccent: Color(0xFFF5D4A6),
+      textPrimary: Color(0xFFFFF6EE),
+      textMuted: Color(0xFFCBB39F),
+      pattern: ThemePattern.weave,
+    ),
+    ClearLaneTheme(
+      id: 'sakura_mist',
+      name: 'Sakura Mist',
+      isDark: false,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1100,
+      bgTop: Color(0xFFFFF0F5),
+      bgBottom: Color(0xFFF7DCE7),
+      glowColor: Color(0xFFE56B94),
+      boardBg: Color(0xFFFCEEF3),
+      slotBg: Color(0xFFE8CFD9),
+      cardBg: Color(0xFFFFF9FB),
+      accent: Color(0xFFB83260),
+      secondaryAccent: Color(0xFF1E6B5E),
+      textPrimary: Color(0xFF2D1420),
+      textMuted: Color(0xFF6E4556),
+      pattern: ThemePattern.petals,
+    ),
+    ClearLaneTheme(
+      id: 'nordic_fjord',
+      name: 'Nordic Fjord',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1300,
+      bgTop: Color(0xFF0C1B2A),
+      bgBottom: Color(0xFF1D3C57),
+      glowColor: Color(0xFF7DD3FC),
+      boardBg: Color(0xFF142A3E),
+      slotBg: Color(0xFF0B1825),
+      cardBg: Color(0xFF102336),
+      accent: Color(0xFF7DD3FC),
+      secondaryAccent: Color(0xFFFDE047),
+      textPrimary: Color(0xFFF0F9FF),
+      textMuted: Color(0xFFA6C4DB),
+      pattern: ThemePattern.waves,
+    ),
+    ClearLaneTheme(
+      id: 'matcha_ceramics',
+      name: 'Matcha Ceramics',
+      isDark: false,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1400,
+      bgTop: Color(0xFFF6F3EA),
+      bgBottom: Color(0xFFE2E8D5),
+      glowColor: Color(0xFF3E8E68),
+      boardBg: Color(0xFFECF0E4),
+      slotBg: Color(0xFFD3DAC6),
+      cardBg: Color(0xFFFCFBF7),
+      accent: Color(0xFF2D6A4F),
+      secondaryAccent: Color(0xFFA04A2A),
+      textPrimary: Color(0xFF1B2A22),
+      textMuted: Color(0xFF4F6156),
+      pattern: ThemePattern.linen,
+    ),
+    ClearLaneTheme(
+      id: 'copper_foundry',
+      name: 'Copper Foundry',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1600,
+      bgTop: Color(0xFF121518),
+      bgBottom: Color(0xFF2B1E1A),
+      glowColor: Color(0xFFF59E63),
+      boardBg: Color(0xFF1E2126),
+      slotBg: Color(0xFF121417),
+      cardBg: Color(0xFF1A1C21),
+      accent: Color(0xFFF59E63),
+      secondaryAccent: Color(0xFF5EEAD4),
+      textPrimary: Color(0xFFFAF5F0),
+      textMuted: Color(0xFFC4B3A7),
+      pattern: ThemePattern.hex,
+    ),
+    ClearLaneTheme(
+      id: 'terrazzo_sun',
+      name: 'Terrazzo Sun',
+      isDark: false,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 1800,
+      bgTop: Color(0xFFFAF6F0),
+      bgBottom: Color(0xFFEDE2D2),
+      glowColor: Color(0xFFD97706),
+      boardBg: Color(0xFFF3ECE1),
+      slotBg: Color(0xFFDFD3C1),
+      cardBg: Color(0xFFFFFDFA),
+      accent: Color(0xFFC2410C),
+      secondaryAccent: Color(0xFF0F766E),
+      textPrimary: Color(0xFF241B15),
+      textMuted: Color(0xFF5C4E44),
+      pattern: ThemePattern.terrazzo,
+    ),
+    ClearLaneTheme(
+      id: 'jade_pavilion',
+      name: 'Jade Pavilion',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 2200,
+      bgTop: Color(0xFF061F1E),
+      bgBottom: Color(0xFF103C3A),
+      glowColor: Color(0xFF34D399),
+      boardBg: Color(0xFF0B2B29),
+      slotBg: Color(0xFF051918),
+      cardBg: Color(0xFF082523),
+      accent: Color(0xFF34D399),
+      secondaryAccent: Color(0xFFFCD34D),
+      textPrimary: Color(0xFFECFDF5),
+      textMuted: Color(0xFF9ED1C3),
+      pattern: ThemePattern.diamonds,
+    ),
+    ClearLaneTheme(
+      id: 'crimson_lacquer',
+      name: 'Crimson Lacquer',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 2600,
+      bgTop: Color(0xFF1F0B10),
+      bgBottom: Color(0xFF4A1520),
+      glowColor: Color(0xFFFF8A96),
+      boardBg: Color(0xFF2D1017),
+      slotBg: Color(0xFF19080C),
+      cardBg: Color(0xFF240D13),
+      accent: Color(0xFFFF9BA6),
+      secondaryAccent: Color(0xFFFACC15),
+      textPrimary: Color(0xFFFFF5F6),
+      textMuted: Color(0xFFDFB2B8),
+      pattern: ThemePattern.reeds,
+    ),
+    ClearLaneTheme(
+      id: 'marble_museum',
+      name: 'Marble Museum',
+      isDark: false,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 3000,
+      bgTop: Color(0xFFF7F9FC),
+      bgBottom: Color(0xFFDFE6F0),
+      glowColor: Color(0xFF2563EB),
+      boardBg: Color(0xFFEDF1F7),
+      slotBg: Color(0xFFD3DCE8),
+      cardBg: Color(0xFFFFFFFF),
+      accent: Color(0xFF1E3A8A),
+      secondaryAccent: Color(0xFF92400E),
+      textPrimary: Color(0xFF0F172A),
+      textMuted: Color(0xFF475569),
+      pattern: ThemePattern.rings,
+    ),
+    ClearLaneTheme(
+      id: 'nebula_cosmos',
+      name: 'Nebula Cosmos',
+      isDark: true,
+      unlockType: ThemeUnlockType.coins,
+      coinCost: 3800,
+      bgTop: Color(0xFF070516),
+      bgBottom: Color(0xFF1C1242),
+      glowColor: Color(0xFF67E8F9),
+      boardBg: Color(0xFF110D2B),
+      slotBg: Color(0xFF08061A),
+      cardBg: Color(0xFF0E0A24),
+      accent: Color(0xFF67E8F9),
+      secondaryAccent: Color(0xFFF9A8D4),
+      textPrimary: Color(0xFFF5F3FF),
+      textMuted: Color(0xFFB8B1DE),
+      pattern: ThemePattern.starfield,
     ),
     ClearLaneTheme(
       id: 'cyber_neon',
@@ -608,6 +793,87 @@ class _ThemeBackdropPainter extends CustomPainter {
             Offset(d, 0),
             Offset(d + size.height * 0.5, size.height),
             goldStroke,
+          );
+        }
+      case ThemePattern.petals:
+        final petalPaint = Paint()
+          ..color = theme.glowColor.withAlpha(theme.isDark ? 24 : 34);
+        final accentPetal = Paint()
+          ..color = theme.accent.withAlpha(theme.isDark ? 18 : 24);
+        for (var i = 0; i < 16; i++) {
+          final px = ((i * 89.0 + phase * 18.0) % (size.width + 60)) - 30;
+          final py = ((i * 137.0 + phase * 26.0) % (size.height + 60)) - 30;
+          canvas.save();
+          canvas.translate(px, py);
+          canvas.rotate(phase * 0.6 + i * 0.8);
+          canvas.drawOval(
+            const Rect.fromLTWH(-7, -3.5, 14, 7),
+            i.isEven ? petalPaint : accentPetal,
+          );
+          canvas.restore();
+        }
+      case ThemePattern.hex:
+        final hp = Paint()
+          ..color = theme.accent.withAlpha(18)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.9;
+        const r = 28.0;
+        const dx = r * 1.5;
+        const dy = r * 1.732;
+        for (double x = -r; x < size.width + r; x += dx) {
+          final colIdx = (x / dx).round();
+          final yOffset = colIdx.isOdd ? dy * 0.5 : 0.0;
+          for (double y = -dy + yOffset; y < size.height + dy; y += dy) {
+            final path = Path();
+            for (var k = 0; k < 6; k++) {
+              final a = k * pi / 3;
+              final vx = x + cos(a) * r * 0.88;
+              final vy = y + sin(a) * r * 0.88;
+              if (k == 0) {
+                path.moveTo(vx, vy);
+              } else {
+                path.lineTo(vx, vy);
+              }
+            }
+            path.close();
+            canvas.drawPath(path, hp);
+          }
+        }
+      case ThemePattern.terrazzo:
+        final colors = [
+          theme.accent.withAlpha(24),
+          theme.secondaryAccent.withAlpha(22),
+          theme.glowColor.withAlpha(20),
+        ];
+        for (var i = 0; i < 24; i++) {
+          final cx = ((i * 73.0 + 19.0) % size.width);
+          final cy = ((i * 113.0 + 29.0) % size.height);
+          final s = 6.0 + (i % 4) * 3.0;
+          canvas.save();
+          canvas.translate(cx, cy);
+          canvas.rotate(i * 1.1);
+          final chip = Path()
+            ..moveTo(-s, -s * 0.4)
+            ..lineTo(s * 0.8, -s * 0.7)
+            ..lineTo(s * 0.9, s * 0.6)
+            ..lineTo(-s * 0.5, s * 0.8)
+            ..close();
+          canvas.drawPath(chip, Paint()..color = colors[i % colors.length]);
+          canvas.restore();
+        }
+      case ThemePattern.starfield:
+        for (var i = 0; i < 36; i++) {
+          final sx = ((i * 97.0 + 13.0) % size.width);
+          final sy = ((i * 151.0 + 7.0) % size.height);
+          final twinkle = 0.5 + 0.5 * sin(phase * 2.4 + i * 1.7);
+          final rad = (i % 5 == 0 ? 2.1 : 1.15);
+          final starColor = i % 7 == 0
+              ? theme.secondaryAccent
+              : (i % 5 == 0 ? theme.accent : Colors.white);
+          canvas.drawCircle(
+            Offset(sx, sy),
+            rad,
+            Paint()..color = starColor.withAlpha((45 + 115 * twinkle).round()),
           );
         }
     }
